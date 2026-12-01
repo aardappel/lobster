@@ -221,6 +221,23 @@ Node *IdentRef::Optimize(Optimizer &) {
     return con;
 }
 
+Node *IsType::Optimize(Optimizer &opt) {
+    child = child->Optimize(opt);
+    VTValue cval;
+    bool unknown;
+    if (ConstVal(&opt.tc, cval, unknown) != V_INT || unknown) return this;
+    auto ic = new IntConstant(line, cval.i);
+    ic->from = opt.st.default_bool_type->Lookup(cval.i);
+    Node *r = opt.Typed(exptype, LT_ANY, ic);
+    if (child->SideEffectRec() || child->MayTrapRec()) {
+        r = opt.Typed(exptype, LT_ANY, new Seq(child->line, child, r));
+        child = nullptr;
+    }
+    delete this;
+    opt.Changed();
+    return r;
+}
+
 Node *Call::Optimize(Optimizer &opt) {
     Node::Optimize(opt);
     assert(sf->numcallers > 0);

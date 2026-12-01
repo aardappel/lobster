@@ -230,15 +230,24 @@ struct CodeGenOps : virtual CodeGenBase {
 
     void GenMathOp(const BinOp *n, size_t retval, MathOp op) {
         if (retval && (op == MOP_EQ || op == MOP_NE) && GenStringConstCompare(n, op)) return;
-        Gen(n->left, retval);
-        Gen(n->right, retval);
-        if (retval) {
-            // The final tree already contains folded constants. Derive this here so cloning
-            // and substitution need no separate proof to preserve or invalidate. DivCheck
-            // can only fail on zero or minus one.
-            auto divisor = op == MOP_DIV || op == MOP_MOD ? Is<IntConstant>(n->right) : nullptr;
-            auto divisor_safe = divisor && divisor->integer != 0 && divisor->integer != -1;
-            GenMathOp(n->left->exptype, n->right->exptype, n->exptype, op, divisor_safe);
+        // The final tree already contains folded constants. Derive this here so cloning
+        // and substitution need no separate proof to preserve or invalidate. DivCheck
+        // can only fail on zero or minus one.
+        auto divisor = op == MOP_DIV || op == MOP_MOD ? Is<IntConstant>(n->right) : nullptr;
+        auto divisor_safe = divisor && divisor->integer != 0 && divisor->integer != -1;
+        auto ltype = n->left->exptype;
+        auto rtype = n->right->exptype;
+        auto vectype = ltype->t == V_STRUCT_S ? ltype : (rtype->t == V_STRUCT_S ? rtype : TypeRef());
+        // Integer division and modulo can trap at runtime even when their result is unused.
+        auto must_eval = retval || ((op == MOP_DIV || op == MOP_MOD) && !divisor_safe &&
+                                    (ltype->t == V_INT ||
+                                     (!vectype.Null() && vectype->udt->sametype->t == V_INT)));
+        Gen(n->left, must_eval ? 1 : 0);
+        Gen(n->right, must_eval ? 1 : 0);
+        if (must_eval) {
+            auto ptype = !vectype.Null() && op < MOP_LT ? vectype : (retval ? n->exptype : ltype);
+            GenMathOp(ltype, rtype, ptype, op, divisor_safe);
+            if (!retval) TrackUseDef(ValWidth(ptype), 0);
         }
     }
 

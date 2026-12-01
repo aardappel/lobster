@@ -177,4 +177,21 @@ def inlining_tests():
     test_eq(reused_target("").v, 0)
     test_eq(reused_target(1.0).v, 0)
 
+    // Inlining a call inside `is` that narrows the operand's static type folds
+    // the type test without dropping side effects or runtime traps in the body.
+    abstract struct InlIsBase
+    struct InlIsA : InlIsBase
+        x:int
+    struct InlIsB : InlIsBase
+        y:int
+    var is_effects = 0
+    def make_is_a() -> InlIsA:
+        is_effects++
+        return InlIsA { 7 }
+    def make_is_base() -> InlIsBase:
+        return make_is_a()
+    test_true(make_is_base() is InlIsA)
+    test_true(not (make_is_base() is InlIsB))
+    test_eq(is_effects, 2)
+
 inlining_tests()

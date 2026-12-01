@@ -108,6 +108,7 @@ ValueType Negate::ConstVal(TypeCheckBase *tc, VTValue &val) const {
 }
 
 ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val) const {
+    if (child->SideEffectRec() || child->MayTrapRec()) return V_VOID;
     bool unknown;
     return ConstVal(tc, val, unknown);
 }
@@ -118,9 +119,8 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
         // This may be called from the parser, where we do not support this as a constant.
         return V_VOID;
     }
-    // NOTE: IsType::TypeCheck lifts out the child if it is a side effect, so
-    // we can assume here it doesn't, and thus make the whole exp constant if
-    // the type comparison is a constant.
+    // Decides whether the type test itself has a compile-time result; IsType::TypeCheck and
+    // IsType::Optimize lift out `child` into a Seq when it has side effects or may trap.
     if (resolvedtype->t == V_ANY) {
         val = VTValue(true);
         return V_INT;

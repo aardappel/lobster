@@ -420,4 +420,12 @@ def errors_tests():
     test_eq(rerr, nil)
     test_eq(rret, "3")
 
+    // Compile-time constant `is` tests and unused expression statements still
+    // evaluate subexpressions that may trap at runtime.
+    expect_error("var z = 0\nz = 0\nreturn (1 / z) is int", "division by zero")
+    expect_error("let v = [ 1 ]\nreturn v[5] is int", "out of range")
+    expect_error("return (assert false) is bool", "assertion failed")
+    expect_error("var z = 0\nz = 0\n1 / z\nreturn 1", "division by zero")
+    expect_error("let v = [ 1 ]\nv[5]\nreturn 1", "out of range")
+
 errors_tests()
