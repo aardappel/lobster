@@ -31,12 +31,25 @@ def modules_tests():
     test_eq(nsvars.y, 3)
     nsvars.y = 10
     test_eq(nsvars.sum(), 14)
+    test_eq(nsvars.secret_check(), 77)
+    // A local variable with the same unqualified name as a private enum value in
+    // an imported module is not shadowed by that enum value.
+    let secret_val = 5
+    test_eq(secret_val, 5)
     if not vm_compiled_mode():
         // The dir this file is in relative to the main dir differs between an
         // unittest.lobster run and running deep/test.lobster directly.
         let dir = if read_file("deep/modules.lobster"): "deep" else: "."
         expect_errors("import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.z",
                       [ "unknown identifier `nsvars.z`" ])
+        expect_errors("import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.secret_val",
+                      [ "unknown identifier `nsvars.secret_val`" ])
+        expect_errors("import from \"{dir}\"\nimport relimport.nsvars\nlet x:nsvars.SecretAbs? = nil\nreturn 1",
+                      [ "unknown type: nsvars.SecretAbs" ])
+        expect_errors("private class P\nclass P:\n    x = 1\nreturn 1",
+                      [ "private doesn\'t match pre-declaration" ])
+        expect_errors("class P\nprivate abstract class P\nreturn 1",
+                      [ "private doesn\'t match pre-declaration" ])
         let nsret, nsrerr = compile_run_code(
             "import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.sum()", [], 1)
         test_eq(nsrerr, nil)

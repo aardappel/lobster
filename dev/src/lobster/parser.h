@@ -827,11 +827,13 @@ struct Parser {
         }
         bool was_predeclaration;
         auto gudt = &StructDecl(sname, is_struct, was_predeclaration);
+        if (was_predeclaration && isprivate != gudt->isprivate)
+            Error("private doesn\'t match pre-declaration");
+        gudt->isprivate = isprivate;
         UDT *udt = nullptr;
         if (Either(T_COLON, T_LT)) {
             // A regular struct declaration
             gudt->is_abstract = is_abstract;
-            gudt->isprivate = isprivate;
             if (IsNext(T_LT)) {
                 if (was_predeclaration)
                     Error("pre-declared type cannot be made generic afterwards");
@@ -1001,6 +1003,8 @@ struct Parser {
                                     bool is_abstract) {
         bool was_predeclaration;
         auto gudt = &StructDecl(sname, is_struct, was_predeclaration);
+        if (was_predeclaration && isprivate != gudt->isprivate)
+            Error("private doesn\'t match pre-declaration");
         gudt->is_abstract = is_abstract;
         gudt->isprivate = isprivate;
         return { gudt, SingleSpecialization(gudt, sname, was_predeclaration) };

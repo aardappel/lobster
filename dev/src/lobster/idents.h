@@ -1373,6 +1373,7 @@ struct SymbolTable {
         ErasePrivate(gudts);
         ErasePrivate(udts);
         ErasePrivate(enums);
+        ErasePrivate(enumvals);
         // Note: can't remove functions here, because final function lookup is in typechecker.
     }
 
