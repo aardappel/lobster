@@ -259,8 +259,8 @@ struct Lex : LoadedFile {
     static bool IsXDigit(char c) { return IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
     static bool IsAlNum(char c) { return IsAlpha(c) || IsDigit(c); }
 
-    static bool IsIdentStart(char c) { return IsAlpha(c) || c == '_' || c < 0; }
-    static bool IsIdentCont(char c) { return IsAlNum(c) || c == '_' || c < 0; }
+    static bool IsIdentStart(char c) { return IsAlpha(c) || c == '_' || (uint8_t)c >= 0x80; }
+    static bool IsIdentCont(char c) { return IsAlNum(c) || c == '_' || (uint8_t)c >= 0x80; }
 
     TType NextToken() {
         line = tokline;
@@ -562,7 +562,7 @@ struct Lex : LoadedFile {
                         return T_INT;
                     } else {
                         while (IsDigit(*p)) p++;
-                        if (!isfloat && *p == '.' && *(p + 1) != '.' && !IsAlpha(*(p + 1))) {
+                        if (!isfloat && *p == '.' && *(p + 1) != '.' && !IsIdentStart(*(p + 1))) {
                             p++;
                             isfloat = true;
                             while (IsDigit(*p)) p++;
@@ -570,6 +570,7 @@ struct Lex : LoadedFile {
                         if (isfloat && (*p == 'e' || *p == 'E')) {
                             p++;
                             if (*p == '+' || *p == '-') p++;
+                            if (!IsDigit(*p)) Report("float exponent has no digits");
                             while (IsDigit(*p)) p++;
                         }
                         sattr = string_view(tokenstart, p - tokenstart);
@@ -587,9 +588,10 @@ struct Lex : LoadedFile {
                     islf = false;  // Support "builder" APIs.
                     return T_DOT;
                 }
-                auto tok = c < ' ' || c >= 127
-                    ? cat("[ascii ", int(c), "]")
-                    : cat("\'", string(1, char(c)), "\'");
+                auto u = (uint8_t)c;
+                auto tok = u < ' ' || u >= 127
+                    ? cat("[ascii ", int(u), "]")
+                    : cat("\'", string(1, c), "\'");
                 Report("illegal token: " + tok);
                 break;
             }
@@ -764,7 +766,7 @@ struct Lex : LoadedFile {
                 break;
             default:
                 // Allow UTF-8 chars.
-                if ((c >= 0 && c < ' ') || c == 127)
+                if ((uint8_t)c < ' ' || (uint8_t)c == 127)
                     Report("unprintable character in string constant");
                 sval += c;
         };

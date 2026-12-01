@@ -525,8 +525,10 @@ BUILTIN(unicode_to_string, "us", "I]", "S",
     char buf[7];
     string s;
     for (iint i = 0; i < v->len; i++) {
-        auto c = v->AtS(i);
-        auto len = ToUTF8((int)c.ival(), buf);
+        auto c = v->AtS(i).ival();
+        if (c < 0 || c > 0x7FFFFFFF)
+            vm.BuiltinError(cat("unicode_to_string: character value out of range: ", c));
+        auto len = ToUTF8((int)c, buf);
         s += string_view(buf, len);
     }
     return vm.NewString(s);

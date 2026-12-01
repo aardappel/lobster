@@ -61,8 +61,13 @@ def lexical_tests():
     test_eq(one -inf, -inf)
     test_eq(one +inf, inf)
     test_eq(one -infinity, -inf)
-    // "1.e2" is NOT a float literal: a "." followed by an alpha character is
+    // "1.e2" is NOT a float literal: a "." followed by an identifier start is
     // parsed as a field/method dereference on the int 1 instead.
+    def _inc_int(x:int): return x + 1
+    test_eq(1._inc_int(), 2)
+    // UTF-8 identifiers.
+    let ⺆ = 19
+    test_eq(⺆ + 1, 20)
     // "1..2" is also not a float: the ".." token makes it a range (in switch).
     let one_in_range = switch 1:
         case 1..2: "in"

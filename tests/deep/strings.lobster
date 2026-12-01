@@ -195,6 +195,11 @@ def strings_tests():
     let uv, uok = string_to_unicode("A\xFF")  // Invalid UTF-8 after 'A'.
     test_eq(uok, false)
     test_seq(uv, [ 'A' ])
+    let uvc, uokc = string_to_unicode("A\x80B")  // Lone UTF-8 continuation byte.
+    test_eq(uokc, false)
+    test_seq(uvc, [ 'A' ])
+    let uv6 = [ 0x7FFFFFFF ]
+    test_seq(string_to_unicode(unicode_to_string(uv6)), uv6)
 
     // Strings interpolating/concatenating structs and enums.
     test_eq("{int2 { 1, 2 }}", "int2\{1, 2\}")

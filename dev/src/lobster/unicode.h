@@ -18,9 +18,9 @@ inline int ToUTF8(int u, char *out /* must have space for 7 chars */) {
     assert(u >= 0);                   // top bit can't be set
     for (int i = 0; i < 6; i++) {     // 6 possible encodings: http://en.wikipedia.org/wiki/UTF-8
         int maxbits = 6 + i * 5 + !i; // max bits this encoding can represent
-        if (u < (1 << maxbits)) {     // does it fit?
+        if ((uint32_t)u < (1U << maxbits)) { // does it fit?
             int remainbits = i * 6;   // remaining bits not encoded in the first byte, store 6 each
-            *out++ = char((0xFE << (maxbits - remainbits)) + (u >> remainbits));      // first byte
+            *out++ = char((0xFEU << (maxbits - remainbits)) + ((uint32_t)u >> remainbits)); // first byte
             for (int j = i - 1; j >= 0; j--) *out++ = ((u >> (j * 6)) & 0x3F) | 0x80; // other bytes
             *out++ = 0;     // terminate it
             return i + 1;   // len
@@ -33,18 +33,18 @@ inline int ToUTF8(int u, char *out /* must have space for 7 chars */) {
 inline int FromUTF8(string_view &in) {  // returns -1 upon corrupt UTF-8 encoding
     if (in.empty()) return 0;
     int len = 0;
-    auto c = in.front();
+    auto c = (uint8_t)in.front();
     for (int mask = 0x80; mask >= 0x04; mask >>= 1) { // count leading 1 bits
         if (c & mask) len++;
         else break;
     }
-    if ((c << len) & 0x80) return -1;      // bit after leading 1's must be 0
+    if (len == 1 || ((c << len) & 0x80)) return -1;  // lone continuation byte, or bit after leading 1's not 0
     in.remove_prefix(1);
     if (!len) return c;
     int r = c & ((1 << (7 - len)) - 1);  // grab initial bits of the code
     for (int i = 0; i < len - 1; i++) {
         if (in.empty()) return -1;
-        c = in.front();
+        c = (uint8_t)in.front();
         if ((c & 0xC0) != 0x80) return -1; // upper bits must 1 0
         r <<= 6;
         r |= c & 0x3F;                   // grab 6 more bits of the code
@@ -102,6 +102,9 @@ inline void unit_test_unicode() {
     p = "\xC2\xA2";         assert(FromUTF8(p) == 0xA2    && p.empty());
     p = "\xE2\x82\xAC";     assert(FromUTF8(p) == 0x20AC  && p.empty());
     p = "\xF0\xA4\xAD\xA2"; assert(FromUTF8(p) == 0x24B62 && p.empty());
+    ToUTF8(0x7FFFFFFF, buf); p = buf; assert(FromUTF8(p) == 0x7FFFFFFF && p.empty());
+    p = "\x80";             assert(FromUTF8(p) == -1);
+    p = "\xBF";             assert(FromUTF8(p) == -1);
     (void)p;
 
     std::wstring dest;

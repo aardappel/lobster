@@ -428,4 +428,10 @@ def errors_tests():
     expect_error("var z = 0\nz = 0\n1 / z\nreturn 1", "division by zero")
     expect_error("let v = [ 1 ]\nv[5]\nreturn 1", "out of range")
 
+    // Malformed float exponents and out-of-range unicode_to_string codepoints.
+    expect_error("return 1.5e+", "float exponent has no digits")
+    expect_error("return 1.5e", "float exponent has no digits")
+    expect_error("return unicode_to_string([ -1 ])", "character value out of range")
+    expect_error("return unicode_to_string([ 0x80000000 ])", "character value out of range")
+
 errors_tests()
