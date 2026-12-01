@@ -342,7 +342,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
     }
 
     // A break or continue, which leaves the innermost loop of the function it is in.
-    Node *TypeCheckLoopExit(Node &node) {
+    Node *TypeCheckLoopExit(Node &node, size_t /*reqret*/) {
         if (scopes.back().loop_flow.empty())
             Error(node, Q(node.Name()), " must occur inside a ", Q("while"), " or ", Q("for"));
         else

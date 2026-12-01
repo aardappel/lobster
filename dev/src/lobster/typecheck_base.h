@@ -106,10 +106,6 @@ struct TypeCheckBase {
     // Implemented by TypeCheckFunctions.
     virtual void ReplayReturns(const SubFunction *sf, const Node &call_context) = 0;
 
-    // Implemented by TypeCheckCalls.
-    virtual TypeRef TypeCheckCall(SubFunction *&csf, List &call_args, size_t reqret, int &vtable_idx,
-                                  vector<UnTypeRef> *specializers, bool super) = 0;
-
     // Implemented by TypeCheckLocations.
     virtual string DemotionNote(const Node &n, SharedField *field = nullptr) = 0;
 
@@ -791,7 +787,7 @@ struct TypeCheckBase {
 
     // Shared operator lookup and function specialization utilities.
 
-    Node *OperatorOverload(Node &n) {
+    Node *OperatorOverload(Node &n, size_t reqret) {
         TT(n.Children()[0], 1, LT_ANY);
         // If this is not an overload, we return nullptr and the first child
         // will already have been typechecked with LT_BORROW.
@@ -827,16 +823,17 @@ struct TypeCheckBase {
         have_candidates:
         if (n.SideEffect() && IsStruct(ctype->t))
             Error(n, "struct types can\'t model side effecting overloaded operators");
-        if (n.Arity() > 1) TT(n.Children()[1], 1, LT_ANY);
         auto c = new Call(n.line, f->overloads[0]->sf);
         c->children.append(n.Children(), n.Arity());
         n.ClearChildren();
-        int vtable_idx = -1;
-        vector<UnTypeRef> specializers;
-        c->exptype = TypeCheckCall(c->sf, *c, 1, vtable_idx, &specializers, false);
-        c->lt = LT_KEEP;
+        if (c->Arity() > 1) {
+            arglists.push_back(c);
+            TT(c->children[1], 1, LT_ANY);
+            arglists.pop_back();
+        }
+        auto r = c->TypeCheck(ASTChecker(), reqret, {});
         delete &n;
-        return c;
+        return r;
     }
 
     SubFunction *CloneFunction(Overload &ov) {

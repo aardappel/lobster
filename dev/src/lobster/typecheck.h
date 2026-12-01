@@ -101,7 +101,7 @@ struct TypeChecker final : TypeCheckFunctions, TypeCheckCalls, TypeCheckConstruc
 // The nodes that share a check with others, which is all there is to theirs, go straight
 // to it.
 #define TYPECHECK_NODE_AS(T, CHECK) \
-    Node *T::TypeCheck(TypeChecker &tc, size_t, TypeRef) { return tc.CHECK(*this); }
+    Node *T::TypeCheck(TypeChecker &tc, size_t reqret, TypeRef) { return tc.CHECK(*this, reqret); }
 
 TYPECHECK_NODE(Block)
 TYPECHECK_NODE(Or)

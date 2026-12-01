@@ -101,8 +101,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return Union(ltype, rtype, "lhs", "rhs", CF_COERCIONS, nullptr);
     }
 
-    Node *TypeCheckMathOp(BinOp &n) {
-        if (auto nn = OperatorOverload(n)) return nn;
+    Node *TypeCheckMathOp(BinOp &n, size_t reqret) {
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
         TT(n.right, 1, LT_BORROW);
         n.exptype = MathOperandType(n);
         bool unionchecked = false;
@@ -114,14 +114,14 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &n;
     }
 
-    Node *TypeCheckMathOpEqBit(BinOp &n) {
-        auto nn = TypeCheckBitOp(n);
+    Node *TypeCheckMathOpEqBit(BinOp &n, size_t reqret) {
+        auto nn = TypeCheckBitOp(n, reqret);
         if (&n == nn) CheckLval(n.left);
         return nn;
     }
 
-    Node *TypeCheckMathOpEq(BinOp &n) {
-        if (auto nn = OperatorOverload(n)) return nn;
+    Node *TypeCheckMathOpEq(BinOp &n, size_t reqret) {
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
         if (auto idr = Is<IdentRef>(n.left)) FlipSpeculative(idr->sid);
         DecBorrowers(n.left->lt, n);
         TT(n.right, 1, LT_BORROW);
@@ -150,8 +150,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         }
     }
 
-    Node *TypeCheckComp(BinOp &n) {
-        if (auto nn = OperatorOverload(n)) return nn;
+    Node *TypeCheckComp(BinOp &n, size_t reqret) {
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
         TT(n.right, 1, LT_BORROW);
         n.exptype = &st.default_bool_type->thistype;
         auto u = MathOperandType(n);
@@ -188,8 +188,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &n;
     }
 
-    Node *TypeCheckBitOp(BinOp &n) {
-        if (auto nn = OperatorOverload(n)) return nn;
+    Node *TypeCheckBitOp(BinOp &n, size_t reqret) {
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
         TT(n.right, 1, LT_BORROW);
         auto u = Union(n.left->exptype, n.right->exptype, "lhs", "rhs", CF_COERCIONS, nullptr);
         // Enum operands take part as ints; only `& | ^` on two values of the same enum_flags
@@ -205,8 +205,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &n;
     }
 
-    Node *TypeCheckPlusPlus(Unary &n) {
-        if (auto nn = OperatorOverload(n)) return nn;
+    Node *TypeCheckPlusPlus(Unary &n, size_t reqret) {
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
         CheckLval(n.child);
         n.exptype = n.child->exptype;
         if (!n.exptype->Numeric())
@@ -215,8 +215,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &n;
     }
 
-    Node *Check(Not &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node)) return nn;
+    Node *Check(Not &node, size_t reqret, TypeRef /*parent_bound*/) {
+        if (auto nn = OperatorOverload(node, reqret)) return nn;
         DecBorrowers(node.child->lt, node);
         NoStruct(*node.child, "not");
         node.exptype = &st.default_bool_type->thistype;
@@ -224,8 +224,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &node;
     }
 
-    Node *Check(Negate &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node)) return nn;
+    Node *Check(Negate &node, size_t reqret, TypeRef /*parent_bound*/) {
+        if (auto nn = OperatorOverload(node, reqret)) return nn;
         SubType(node.child, type_int, "negated value", node);
         DecBorrowers(node.child->lt, node);
         // Only an enum_flags value keeps its type, any other enum becomes a plain int.
@@ -235,8 +235,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         return &node;
     }
 
-    Node *Check(UnaryMinus &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node)) return nn;
+    Node *Check(UnaryMinus &node, size_t reqret, TypeRef /*parent_bound*/) {
+        if (auto nn = OperatorOverload(node, reqret)) return nn;
         node.exptype = node.child->exptype;
         if (!node.exptype->Numeric() &&
             (node.exptype->t != V_STRUCT_S || !node.exptype->udt->sametype->Numeric()))

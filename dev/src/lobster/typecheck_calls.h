@@ -658,7 +658,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     }
 
     TypeRef TypeCheckCall(SubFunction *&csf, List &call_args, size_t reqret, int &vtable_idx,
-                          vector<UnTypeRef> *specializers, bool super) override {
+                          vector<UnTypeRef> *specializers, bool super) {
         STACK_PROFILE;
         Function &f = *csf->parent;
         vtable_idx = -1;

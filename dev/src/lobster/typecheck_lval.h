@@ -223,8 +223,8 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         return nn;
     }
 
-    Node *Check(Assign &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node)) return nn;
+    Node *Check(Assign &node, size_t reqret, TypeRef /*parent_bound*/) {
+        if (auto nn = OperatorOverload(node, reqret)) return nn;
         if (LvalueLifetime(*node.left, false) == LT_UNDEF) {
             // A variable that is not initialized yet, or of a function not even typechecked
             // yet, which the left side reported: there is nothing to assign to.
@@ -305,8 +305,8 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         return &node;
     }
 
-    Node *Check(Indexing &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node)) return nn;
+    Node *Check(Indexing &node, size_t reqret, TypeRef /*parent_bound*/) {
+        if (auto nn = OperatorOverload(node, reqret)) return nn;
         TT(node.index, 1, LT_BORROW);
         DecBorrowers(node.index->lt, node);
         auto vtype = node.object->exptype;

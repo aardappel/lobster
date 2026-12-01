@@ -78,6 +78,40 @@ struct OvS:
 
     def operator[](i:int): return a * 100 + i
 
+// Dynamic dispatch of overloaded operators across a class hierarchy and an
+// abstract struct family, plus multi-statement void compound assignment.
+abstract class OvDispBase:
+    v:int
+
+class OvDispAdd : OvDispBase
+    def operator+(x:int): return v + x
+    def operator-(): return -v
+    def operator[](i:int): return v + i
+    def operator+=(x:int):
+        let step = x
+        v += step
+
+class OvDispMul : OvDispBase
+    def operator+(x:int): return v * x
+    def operator-(): return v * 10
+    def operator[](i:int): return v * i
+    def operator+=(x:int):
+        let step = x * 2
+        v += step
+
+abstract struct OvSDispBase
+
+struct OvSDisp1 : OvSDispBase
+    v:int
+    def operator+(x:int): return v + x
+    def operator-(): return -v
+
+struct OvSDisp2 : OvSDispBase
+    a:int
+    b:int
+    def operator+(x:int): return a + b + x
+    def operator-(): return -(a + b)
+
 def overloads_tests():
     suite("overloads")
 
@@ -198,5 +232,29 @@ def overloads_tests():
     test_eq(ma * ma.inverse(), mat2x2_identity)
     test_eq(ma * float2 { 2.0, 3.0 }, float2 { 8.0, 18.0 })
     test_eq(mat2x2_identity * float2 { 5.0, 7.0 }, float2 { 5.0, 7.0 })
+
+    // Dynamic dispatch on overloaded operators (classes and abstract structs),
+    // including void compound assignment in statement position.
+    let ditems:[OvDispBase] = [ OvDispAdd { 5 }, OvDispMul { 5 } ]
+    test_eq(ditems[0] + 3, 8)
+    test_eq(ditems[1] + 3, 15)
+    test_eq(-ditems[0], -5)
+    test_eq(-ditems[1], 50)
+    test_eq(ditems[0][4], 9)
+    test_eq(ditems[1][4], 20)
+    ditems[0] += 4
+    ditems[1] += 4
+    test_eq(ditems[0].v, 9)
+    test_eq(ditems[1].v, 13)
+
+    let sitems:[OvSDispBase] = [ OvSDisp1 { 7 }, OvSDisp2 { 3, 8 } ]
+    test_eq(sitems[0] + 2, 9)
+    test_eq(sitems[1] + 2, 13)
+    test_eq(-sitems[0], -7)
+    test_eq(-sitems[1], -11)
+
+    // Borrowed left operand whose container is mutated by the right operand.
+    let cvec = [ OvC { 10 }, OvC { 25 } ]
+    test_eq((cvec[0] + cvec.pop()).a, 35)
 
 overloads_tests()
