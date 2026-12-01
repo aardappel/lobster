@@ -63,6 +63,9 @@ struct DeclChecker {
         };
         for (auto ut : st.untypelist) collapse(*ut);
         for (auto gudt : st.gudttable) collapse(gudt->unspecialized_type);
+        // Recompute sametype now that inherited fields, family roots, and collapsed
+        // pre-declared struct fields are all in place.
+        for (auto udt : st.udttable) st.UpdateUDTSameType(*udt);
         for (auto f : st.functiontable) {
             if (f->anonymous || f->overloads.empty()) continue;
             auto &fs = st.functions_by_name[f->name];
@@ -163,7 +166,6 @@ struct DeclChecker {
             // The root's declaration may have followed the member's (a pre-declared
             // struct that was then declared abstract).
             udt->family_root = FamilyRootOf(udt);
-            if (udt->family_root) udt->sametype = type_undefined;
         }
         // A struct becoming one of references can make a family that holds it one, which
         // makes more structs so, whether they are in a family or hold a member of one.

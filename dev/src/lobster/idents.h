@@ -1866,7 +1866,9 @@ struct SymbolTable {
                 break;
             }
             if (IsStruct(ftype->t)) {
-                if (rec == 16) {  // We only for self-referential in the TypeChecker :(
+                // A member of an abstract struct family has hidden/type slots (see below),
+                // and a pre-declared struct has no fields yet.
+                if (rec == 16 || ftype->udt->family_root || ftype->udt->sfields.empty()) {
                     sametype = type_undefined;
                     break;
                 }
@@ -1882,6 +1884,17 @@ struct SymbolTable {
             }
         }
         return slot;
+    }
+
+    void UpdateUDTSameType(UDT &udt) {
+        udt.sametype = type_undefined;
+        // NOTE: all users of sametype will only act on it if it is numeric, since
+        // otherwise it would allow a scalar field to become any without boxing.
+        // A member of an abstract struct family is never numeric: its layout has slots
+        // that are not its fields.
+        if (udt.sfields.size() >= 1 && !udt.family_root) {
+            CheckUDTSameTypeRec(udt, udt.sametype, 0, 0);
+        }
     }
 
     void ResolveFields(UDT &udt, const Line &errl) {
@@ -1926,13 +1939,7 @@ struct SymbolTable {
             }
         }
         udt.family_root = FamilyRootOf(&udt);
-        // NOTE: all users of sametype will only act on it if it is numeric, since
-        // otherwise it would a scalar field to become any without boxing.
-        // A member of an abstract struct family is never numeric: its layout has slots
-        // that are not its fields.
-        if (udt.sfields.size() >= 1 && !udt.family_root) {
-            CheckUDTSameTypeRec(udt, udt.sametype, 0, 0);
-        }
+        UpdateUDTSameType(udt);
         // Update the type to the correct struct type.
         if (udt.g.is_struct) {
             // A member of an abstract struct family is a struct of references if any member

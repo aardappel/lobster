@@ -489,4 +489,24 @@ def declcheck_order_tests():
                  "class L:\n    late_field = 8\n" +
                  "return get_field(L \{\})", "8")
 
+    // Numeric struct status (sametype) updates once pre-declared field structs,
+    // pre-declared superclasses, and abstract struct roots are resolved.
+    expect_dk_ok("struct Pre\n" +
+                 "struct Outer:\n    p:Pre\n    y:int\n" +
+                 "struct Pre:\n    x:int\n" +
+                 "let a = Outer \{ Pre \{ 10 \}, 20 \} + Outer \{ Pre \{ 1 \}, 2 \}\n" +
+                 "return a.p.x + a.y + a[0] + a[1]", "66")
+    expect_error("struct Base\n" +
+                 "struct Sub : Base\n    x:int\n" +
+                 "struct Outer:\n    s:Sub\n    y:int\n" +
+                 "struct Base:\n    f:float\n" +
+                 "let o = Outer \{ Sub \{ 1.5, 2 \}, 3 \}\n" +
+                 "return o + o", "requires type")
+    expect_error("struct Base\n" +
+                 "struct Sub : Base\n    x:int\n" +
+                 "struct Outer:\n    s:Sub\n    y:int\n" +
+                 "abstract struct Base\n" +
+                 "let o = Outer \{ Sub \{ 2 \}, 3 \}\n" +
+                 "return o[0]", "numeric struct")
+
 declcheck_order_tests()

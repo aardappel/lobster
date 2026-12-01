@@ -625,5 +625,20 @@ def abstract_structs_tests():
                "serializable attribute value must be an integer, found `\"2\"`",
                "serializable attribute value must be an integer, found `3.5`",
                "serializable attribute value out of range" ])
+    // A struct containing a member of an abstract struct family is not a numeric
+    // struct (the member's hidden type/padding slots are not fields).
+    expect_errors("""
+        abstract struct V
+        struct B : V
+            x:int
+        struct Outer:
+            b:B
+            y:int
+        let o = Outer { B { 10 }, 20 }
+        let s = o + o
+        let k = o[0]
+        return 1
+        """, [ "requires type `numeric/string/struct`",
+               "requires type `vector/string/numeric struct`" ])
 
 abstract_structs_tests()
