@@ -57,7 +57,9 @@ inline bool IsStruct(ValueType t) { return t == V_STRUCT_R || t == V_STRUCT_S; }
 inline bool IsUDT(ValueType t) { return t == V_CLASS || IsStruct(t); }
 inline bool IsUnBoxedOrStruct(ValueType t) { return IsUnBoxed(t) || IsStruct(t); }
 inline bool IsRuntime(ValueType t) { return t < V_STRUCT_NUM; }
-inline bool IsRuntimeConcrete(ValueType t) { return t < V_STRUCT_NUM && t >= V_STRUCT_R; }
+inline bool IsRuntimeConcrete(ValueType t) {
+    return t < V_STRUCT_NUM && t >= V_STRUCT_R && t != V_VECTOR && t != V_NIL;
+}
 
 // This would be mostly called during codegen.
 // For now a direct mapping, later something more complicated with asserts etc.
@@ -209,7 +211,11 @@ struct Type {
     bool Wrapped() const { return t == V_VECTOR || t == V_NIL; }
 
     const Type *UnWrapped() const { return Wrapped() ? sub : this; }
-    const Type *UnWrapAll() const { return Wrapped() ? sub->UnWrapped() : this; }
+    const Type *UnWrapAll() const {
+        auto u = this;
+        while (u->Wrapped()) u = u->sub;
+        return u;
+    }
 
     bool Numeric() const { return t == V_INT || t == V_FLOAT; }
 
@@ -224,7 +230,9 @@ struct Type {
     }
 
     bool IsConcrete() const {
-        return IsRuntimeConcrete(t) || (Wrapped() && Element()->IsConcrete());
+        if (Wrapped()) return Element()->IsConcrete();
+        if (t == V_TYPEID) return sub->t == V_ANY || sub->IsConcrete();
+        return IsRuntimeConcrete(t);
     }
 
     // Whether an error was reported for (part of) the expression this is the type of.

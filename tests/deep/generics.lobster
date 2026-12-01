@@ -243,4 +243,19 @@ def generics_tests():
     test_eq(tpt.pa, 2)
     test_eq(tpt.pb, "t")
 
+    // Type variables nested two or three wrappers deep in method signatures and
+    // typeof field defaults.
+    class DeepWrap<T>:
+        vec_tid = typeof [T]
+        def head2(v:[[T]]) -> T: return v[0][0]
+        def head3(v:[[[T]]]) -> T: return v[0][0][0]
+    let dwi = DeepWrap<int> {}
+    let dws = DeepWrap<string> {}
+    test_eq(dwi.vec_tid, typeof [int])
+    test_eq(dws.vec_tid, typeof [string])
+    test_eq(dwi.head2([[ 42 ]]), 42)
+    test_eq(dws.head2([[ "hi" ]]), "hi")
+    test_eq(dwi.head3([[[ 7 ]]]), 7)
+    test_eq(dws.head3([[[ "ok" ]]]), "ok")
+
 generics_tests()
