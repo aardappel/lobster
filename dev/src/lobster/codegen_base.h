@@ -254,10 +254,8 @@ struct CodeGenBase {
             }
             assert(rettypes.size() == retval);
             // Copy return types on temp stack.
-            while (rettypes.size()) {
-                temptypestack.push_back(rettypes.front());
-                rettypes.erase(rettypes.begin());
-            }
+            temptypestack.insert(temptypestack.end(), rettypes.begin(), rettypes.end());
+            rettypes.clear();
         }
         assert(rettypes.empty());
     }

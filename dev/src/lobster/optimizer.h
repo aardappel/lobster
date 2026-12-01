@@ -403,8 +403,9 @@ Node *Call::Optimize(Optimizer &opt) {
             opt.Changed();
         }
         if (removed) {
-            for (size_t i = list->children.size(); i-- > 0; )
-                if (!list->children[i]) list->children.erase(i);
+            size_t keep = 0;
+            for (auto c : list->children) if (c) list->children[keep++] = c;
+            list->children.truncate(keep);
         }
     }
     Node *r = opt.Typed(exptype, LT_KEEP, list);

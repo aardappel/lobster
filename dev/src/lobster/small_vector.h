@@ -197,6 +197,11 @@ template<typename T, int N> class small_vector {
         len--;
     }
 
+    void truncate(size_t n) {
+        assert(n <= len);
+        len = (uint32_t)n;
+    }
+
     // For use with map.
     bool operator<(const small_vector<T, N> &o) const {
         const auto a = data();
