@@ -27,14 +27,14 @@ template <typename T> class Accumulator {
         Buf *next;
         size_t size, unused;
 
-        T *Elems() { return this + 1; }
+        T *Elems() { return (T *)(this + 1); }
     };
 
     Buf *first = nullptr, *last = nullptr, *iterator = nullptr;
     size_t mingrowth;
     size_t totalsize = 0;
 
-    Buf *NewBuf(size_t _size, size_t numelems, T *elems, Buf *_next) {
+    Buf *NewBuf(size_t _size, size_t numelems, const T *elems, Buf *_next) {
         Buf *buf = (Buf *)malloc(sizeof(Buf) + sizeof(T) * _size);
         buf->size = _size;
         buf->unused = _size - numelems;
@@ -70,14 +70,16 @@ template <typename T> class Accumulator {
             // Note: copy constructor skipped, if any.
             t_memcpy(last->Elems() + (last->size - last->unused), newelems, fit);
             last->unused -= fit;
+            newelems += fit;
             amount -= fit;
         }
         // If there are more elements left, create a new block of mingrowth or bigger size.
         if (amount) {
             size_t allocsize = max(mingrowth, amount);
-            Buf *buf = NewBuf(allocsize, min(amount, allocsize), newelems, nullptr);
+            Buf *buf = NewBuf(allocsize, amount, newelems, nullptr);
             if (last) last->next = buf;
-            else last = first = buf;
+            else first = buf;
+            last = buf;
         }
     }
 
@@ -117,3 +119,19 @@ template <typename T> class Accumulator {
 };
 
 typedef Accumulator<uint8_t> ByteAccumulator;
+
+inline void unit_test_accumulator() {
+    Accumulator<int> acc(4);
+    int a[] = { 1, 2 };
+    int b[] = { 3, 4, 5, 6, 7 };  // Partially fills first block (2 slots), overflows 3 into second.
+    int c[] = { 8, 9, 10 };       // Fills remaining 1 slot in second block, overflows 2 into third.
+    int pre[] = { -1, 0 };
+    acc.Append(a, 2);
+    acc.Append(b, 5);
+    acc.Append(c, 3);
+    acc.Prepend(pre, 2);
+    assert(acc.Size() == 12);
+    vector<int> out(acc.Size());
+    acc.CopyTo(out.data());
+    for (int i = 0; i < 12; i++) assert(out[i] == i - 1);
+}

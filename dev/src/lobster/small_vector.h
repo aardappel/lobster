@@ -83,9 +83,8 @@ template<typename T, int N> class small_vector {
 
     small_vector(const vector<T> &o) {
         if ((uint32_t)o.size() > cap) grow((uint32_t)o.size());
-        for (auto e : o) {
-            push_back(e);
-        }
+        len = (uint32_t)o.size();
+        t_memcpy(data(), o.data(), len);
     }
 
     ~small_vector() {
@@ -93,20 +92,19 @@ template<typename T, int N> class small_vector {
     }
 
     small_vector &operator=(const small_vector<T, N> &o) {
+        if (&o == this) return *this;
         len = 0;
         if (o.len > cap) grow(o.len);
-        for (auto e : o) {
-            push_back(e);
-        }
+        len = o.len;
+        t_memcpy(data(), o.data(), len);
         return *this;
     }
 
     small_vector &operator=(const vector<T> &o) {
         len = 0;
         if ((uint32_t)o.size() > cap) grow((uint32_t)o.size());
-        for (auto e : o) {
-            push_back(e);
-        }
+        len = (uint32_t)o.size();
+        t_memcpy(data(), o.data(), len);
         return *this;
     }
 
@@ -221,4 +219,14 @@ template<typename T, int N>
 void reset_from_small_vector(vector<T> &d, const small_vector<T, N> &v) {
     d.clear();
     for (auto e : v) d.push_back(e);
+}
+
+inline void unit_test_small_vector() {
+    small_vector<int, 2> sv;
+    sv.push_back(1);
+    sv.push_back(2);
+    sv.push_back(3);
+    auto &alias = sv;
+    sv = alias;
+    assert(sv.size() == 3 && sv[0] == 1 && sv[1] == 2 && sv[2] == 3);
 }

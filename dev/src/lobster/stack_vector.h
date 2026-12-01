@@ -72,7 +72,7 @@ template<typename T> class stack_vector {
     size_t didx = 0;  // Index into storage.
     size_t len = 0;   // In T elements.
 
-    constexpr stack_vector_storage &svs() {
+    static stack_vector_storage &svs() {
         return get_stack_vector_storage(alignof(T));
     }
 
@@ -115,7 +115,7 @@ template<typename T> class stack_vector {
         assert(false);
     }
 
-    stack_vector(const vector<T> &o) {
+    stack_vector(const vector<T> &o) : didx(svs().size()) {
         grow(o.size());
         t_memcpy(data(), o.data(), len);
     }
@@ -150,7 +150,7 @@ template<typename T> class stack_vector {
         return (T *)(svs().data() + didx);
     }
 
-    bool empty() {
+    bool empty() const {
         return len == 0;
     }
 
@@ -211,7 +211,7 @@ template<typename T> class stack_vector {
         assert(at <= len);
         grow(1);
         auto d = data();
-        if (at != len - 1) t_memmove(d + at + 1, d + at, size() - at);
+        if (at != len - 1) t_memmove(d + at + 1, d + at, size() - at - 1);
         d[at] = e;
     }
 
@@ -227,12 +227,12 @@ template<typename T> class stack_vector {
     }
 };
 
-template<typename T, int N>
+template<typename T>
 ssize_t ssize(const stack_vector<T> &v) {
     return v.size();
 }
 
-template<typename T, int N>
+template<typename T>
 void reset_from_stack_vector(vector<T> &d, const stack_vector<T> &v) {
     d.clear();
     for (auto e : v) d.push_back(e);
@@ -248,6 +248,16 @@ inline void unit_test_stack_vector() {
     stack_vector<double> sv3;
     sv3.push_back(3.0);
     sv2.push_back(4);
+    sv2.insert(0, 10);
+    sv2.insert(2, 30);
+    sv2.insert(4, 50);
+    assert(ssize(sv2) == 5 && sv2[0] == 10 && sv2[1] == 2 && sv2[2] == 30 && sv2[3] == 4 && sv2[4] == 50);
+    sv2.erase(2);
+    assert(ssize(sv2) == 4 && sv2[2] == 4 && sv2[3] == 50);
+    vector<int> out;
+    reset_from_stack_vector(out, sv2);
+    stack_vector<int> sv4(out);
+    assert(ssize(sv4) == 4 && sv4[0] == 10 && sv4[3] == 50);
     // This would assert.
     //sv1.push_back(5);
 }

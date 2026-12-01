@@ -285,7 +285,7 @@ class SlabAlloc {
     void dealloc_sized(void *p) {
         auto t = (iint *)p;
         auto size = *--t;
-        size += isizeof<size_t>();
+        size += isizeof<iint>();
         dealloc(t, size);
     }
 

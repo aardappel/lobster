@@ -45,7 +45,9 @@ void unit_test_all() {
     unit_test_varint();
     unit_test_unicode();
     unit_test_packed_vector();
+    unit_test_small_vector();
     unit_test_stack_vector();
+    unit_test_accumulator();
 }
 
 int main(int argc, char* argv[]) {
