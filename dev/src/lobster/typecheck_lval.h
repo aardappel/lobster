@@ -316,23 +316,18 @@ struct TypeCheckLval : virtual TypeCheckLocations {
             (!IsStruct(vtype->t) || !vtype->udt->sametype->Numeric())) {
             RequiresError("vector/string/numeric struct", vtype, node, "container", "", node.object);
             node.exptype = type_error;
-        } else switch (itype->t) {
-            case V_INT:
-                node.exptype = vtype->t == V_VECTOR
-                    ? vtype->Element()
-                    : (IsUDT(vtype->t) ? vtype->udt->sametype : type_int);
-                break;
-            case V_STRUCT_S: {
-                if (vtype->t != V_VECTOR) {
-                    Error(node, "multi-dimensional indexing on non-vector");
-                    node.exptype = type_error;
-                    break;
-                }
-                auto &udt = *itype->udt;
+        } else if (itype->t == V_INT) {
+            node.exptype = vtype->t == V_VECTOR
+                ? vtype->Element()
+                : (IsUDT(vtype->t) ? vtype->udt->sametype : type_int);
+        } else if (itype->t == V_STRUCT_S && itype->udt->sametype->t == V_INT) {
+            if (vtype->t != V_VECTOR) {
+                Error(node, "multi-dimensional indexing on non-vector");
+                node.exptype = type_error;
+            } else {
+                EnsureUDTChecked(*itype->udt, node);
                 node.exptype = vtype;
-                for (auto &field : udt.sfields) {
-                    if (field.type->t != V_INT)
-                        RequiresError("int field", field.type, node, "index");
+                for (int i = 0; i < itype->udt->numslots; i++) {
                     if (node.exptype->t != V_VECTOR) {
                         RequiresError("nested vector", node.exptype, node, "container");
                         node.exptype = type_error;
@@ -340,11 +335,10 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                     }
                     node.exptype = node.exptype->Element();
                 }
-                break;
             }
-            default:
-                RequiresError("int/struct of int", itype, node, "index");
-                node.exptype = type_error;
+        } else {
+            RequiresError("int/struct of int", itype, node, "index");
+            node.exptype = type_error;
         }
         // The element borrows from the vector's elements as one location (see elem_field), which
         // a write to any element, or a builtin that drops elements, is a write to. Only when

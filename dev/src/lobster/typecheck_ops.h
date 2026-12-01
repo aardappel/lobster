@@ -142,11 +142,12 @@ struct TypeCheckOps : virtual TypeCheckLocations {
     }
 
     void StructCompResult(BinOp &n, TypeRef u) {
-        auto nfields = u->udt->sfields.size();
-        n.exptype = st.GetVectorType(V_INT, 0, (int)nfields);
+        EnsureUDTChecked(*u->udt, n);
+        auto nslots = u->udt->numslots;
+        n.exptype = st.GetVectorType(V_INT, 0, nslots);
         if (n.exptype.Null()) {
             n.exptype = type_error;
-            Error(n, "no suitable struct of int type of size ", nfields, " known");
+            Error(n, "no suitable struct of int type of size ", nslots, " known");
         }
     }
 

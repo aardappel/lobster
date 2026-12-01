@@ -781,5 +781,21 @@ def typecheck_recovery_tests():
         return v or err
         """, [ "`parse_data` returns a value of the type its typeid is of, which a `typeid`",
                "requires type `float`, got `string`" ])
+    // Packed structs and abstract struct family members are not structs of int
+    // for multi-dimensional vector indexing.
+    expect_errors("""
+        struct PackedIdx:
+            x:int<8>
+            y:int<8>
+        abstract struct FamIdx
+        struct FamSub : FamIdx
+            x:int
+            y:int
+        let g = [ [ 1, 2 ], [ 3, 4 ] ]
+        let a = g[PackedIdx { 0, 1 }]
+        let b = g[FamSub { 0, 1 }]
+        return a + b
+        """, [ "requires type `int/struct of int`, got `PackedIdx`",
+               "requires type `int/struct of int`, got `FamSub`" ])
 
 typecheck_recovery_tests()

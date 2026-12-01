@@ -239,4 +239,14 @@ def vectors_tests():
     cyc.next = nil
     cyc2.next = nil  // Break the references again to avoid leak reports.
 
+    // Multi-dimensional vector indexing with nested numeric int structs (both
+    // reading and writing).
+    struct VIdx3:
+        xy:int2
+        z:int
+    let grid3 = [ [ [ 1, 2 ], [ 3, 4 ] ], [ [ 5, 6 ], [ 7, 8 ] ] ]
+    test_eq(grid3[VIdx3 { int2 { 1, 0 }, 1 }], 6)
+    grid3[VIdx3 { int2 { 0, 1 }, 0 }] = 30
+    test_eq(grid3[0][1][0], 30)
+
 vectors_tests()

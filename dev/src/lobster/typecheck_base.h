@@ -1022,7 +1022,11 @@ struct TypeCheckBase {
         // How wide the given struct is, which is the slots it takes rather than the fields it
         // declares, since the slots are what a builtin taking a numeric struct is given. Those
         // differ when a field is a struct of its own, which takes as many slots as it has.
-        auto slots = !e.Null() && e->t == V_STRUCT_S ? e->udt->numslots : -1;
+        auto slots = -1;
+        if (!e.Null() && e->t == V_STRUCT_S) {
+            EnsureUDTChecked(*e->udt, errorn);
+            slots = e->udt->numslots;
+        }
         auto flen = vt->ns->flen;
         // Check if we allow any vector length.
         if (flen == -1) flen = slots;

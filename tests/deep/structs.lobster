@@ -280,6 +280,19 @@ def structs_tests():
         b:int
     let sn = SNest { int2 { 1, 2 }, 3 }
     test_eq((sn + sn).b, 6)
+    test_eq(sn < SNest { int2 { 2, 1 }, 4 }, int3 { 1, 0, 1 })
+    struct SNest4:
+        a:float2
+        b:float2
+    test_eq(SNest4 { float2 { 1.0, 4.0 }, float2 { 2.0, 3.0 } } <
+            SNest4 { float2 { 2.0, 3.0 }, float2 { 3.0, 1.0 } }, int4 { 1, 0, 1, 0 })
+    // Numeric struct builtins work even before any value of the struct has been
+    // constructed yet.
+    struct SBeforeConstruct:
+        x:float
+        y:float
+    def round_before_construct(v:SBeforeConstruct): return round(v)
+    test_eq(round_before_construct(SBeforeConstruct { 1.6, -2.4 }), int2 { 2, -2 })
 
     // Vector math builtins.
     test_eq(dot(float2 { 1.0, 2.0 }, float2 { 3.0, 4.0 }), 11.0)
