@@ -797,5 +797,35 @@ def typecheck_recovery_tests():
         return a + b
         """, [ "requires type `int/struct of int`, got `PackedIdx`",
                "requires type `int/struct of int`, got `FamSub`" ])
+    // Compound assignments and ++/-- do not coerce/flip the target lvalue or
+    // forge non-enum values into enum or typeid variables.
+    expect_errors("""
+        enum col:
+            red = 1
+            green
+        enum_flags bits:
+            f1
+            f2
+        var t = typeof int
+        t |= 1
+        var c = red
+        c |= 999
+        c += green
+        c++
+        var f = f1
+        f |= 999
+        f <<= 1
+        var x = 5
+        x += int2 { 1, 2 }
+        x += float2 { 1.0, 2.0 }
+        return x
+        """, [ "`|=` (left argument) requires type `int/enum_flags`, got `typeid<int>`",
+               "`|=` (left argument) requires type `int/enum_flags`, got `col`",
+               "`+=` (left argument) requires type `int/float/string/struct`, got `col`",
+               "`++` requires type `int/float`, got `col`",
+               "`|=` (right argument) requires type `bits`, got `int`",
+               "`<<=` (left argument) requires type `int`, got `bits`",
+               "`+=` (right argument) requires type `int`, got `int2`",
+               "`+=` (right argument) requires type `int`, got `float2`" ])
 
 typecheck_recovery_tests()

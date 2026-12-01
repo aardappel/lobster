@@ -105,6 +105,12 @@ def enums_tests():
     test_true((de_f1 & de_f2) is de_bits)
     test_true((de_f1 ^ de_f2) is de_bits)
     test_true((~de_f1) is de_bits)
+    var fmut = de_f1
+    fmut |= de_f4
+    fmut ^= de_f2
+    fmut &= ~de_f1
+    test_eq(fmut, de_f2 | de_f4)
+    test_true(fmut is de_bits)
     test_true((de_red | de_green) is int)
     test_true((~de_red) is int)
     test_true((de_f1 | 8) is int)

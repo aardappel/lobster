@@ -47,7 +47,7 @@ struct TypeCheckOps : virtual TypeCheckLocations {
             return nullptr;
         if (IsStruct(type->t) && type->udt->sametype->Numeric())
             return nullptr;
-        if (MathCheckVector(type, n.left, n.right)) {
+        if (MathCheckVector(type, n.left, n.right, !typechangeallowed)) {
             unionchecked = true;
             return nullptr;
         }
@@ -115,9 +115,24 @@ struct TypeCheckOps : virtual TypeCheckLocations {
     }
 
     Node *TypeCheckMathOpEqBit(BinOp &n, size_t reqret) {
-        auto nn = TypeCheckBitOp(n, reqret);
-        if (&n == nn) CheckLval(n.left);
-        return nn;
+        if (auto nn = OperatorOverload(n, reqret)) return nn;
+        if (auto idr = Is<IdentRef>(n.left)) FlipSpeculative(idr->sid);
+        DecBorrowers(n.left->lt, n);
+        TT(n.right, 1, LT_BORROW);
+        CheckLval(n.left);
+        auto ltype = n.left->exptype;
+        auto is_shift = Is<ShiftLeftEq>(&n) || Is<ShiftRightEq>(&n);
+        if (ltype->t == V_INT && (!ltype->e || (ltype->e->flags && !is_shift))) {
+            n.exptype = ltype;
+            SubType(n.right, ltype, "right", n);
+        } else {
+            RequiresError(is_shift ? "int" : "int/enum_flags", ltype, n, "left", "", n.left);
+            n.exptype = type_error;
+        }
+        assert(!Is<IdentRef>(n.left) || LifetimeType(Is<IdentRef>(n.left)->sid->lt) != LT_BORROW);
+        DecBorrowers(n.right->lt, n);
+        n.lt = PushBorrow(n.left);
+        return &n;
     }
 
     Node *TypeCheckMathOpEq(BinOp &n, size_t reqret) {
@@ -127,7 +142,11 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         TT(n.right, 1, LT_BORROW);
         CheckLval(n.left);
         n.exptype = n.left->exptype;
-        if (!MathCheckVector(n.exptype, n.left, n.right)) {
+        if (n.exptype->IsEnum()) {
+            RequiresError(Is<PlusEq>(&n) ? "int/float/string/struct" : "int/float/struct",
+                          n.exptype, n, "left", "", n.left);
+            n.exptype = type_error;
+        } else if (!MathCheckVector(n.exptype, n.left, n.right, true)) {
             bool unionchecked = false;
             MathError(n.exptype, n, unionchecked, false);
             if (!unionchecked) SubType(n.right, n.exptype, "right", n);
@@ -195,8 +214,7 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         auto u = Union(n.left->exptype, n.right->exptype, "lhs", "rhs", CF_COERCIONS, nullptr);
         // Enum operands take part as ints; only `& | ^` on two values of the same enum_flags
         // type keep that type.
-        auto is_shift = Is<ShiftLeft>(&n) || Is<ShiftRight>(&n) || Is<ShiftLeftEq>(&n) ||
-                        Is<ShiftRightEq>(&n);
+        auto is_shift = Is<ShiftLeft>(&n) || Is<ShiftRight>(&n);
         if (u->t != V_INT || (u->e && (!u->e->flags || is_shift))) u = type_int;
         SubTypeLR(u, n);
         n.exptype = u;
@@ -210,8 +228,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         if (auto nn = OperatorOverload(n, reqret)) return nn;
         CheckLval(n.child);
         n.exptype = n.child->exptype;
-        if (!n.exptype->Numeric())
-            RequiresError("numeric", n.exptype, n);
+        if (!n.exptype->Numeric() || n.exptype->IsEnum())
+            RequiresError("int/float", n.exptype, n);
         n.lt = n.child->lt;
         return &n;
     }
