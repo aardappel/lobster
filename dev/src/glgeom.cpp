@@ -149,9 +149,9 @@ void BindAsSSBO(Shader *sh, string_view_nt name, int id) {
     #endif
 }
 
-void Mesh::Render(Shader *sh) {
+void Mesh::Render(Shader *sh, bool set_shader) {
     if (prim == PRIM_POINT) SetPointSprite(pointsize);
-    sh->Set();
+    if (set_shader) sh->Set();
     if (sh->bones_i >= 0 && numbones && numframes) {
         auto blend_frame = [this](float fr, float3x4 *out) {
             int frame1 = ffloor<int>(fr);

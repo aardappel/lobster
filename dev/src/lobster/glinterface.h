@@ -225,7 +225,8 @@ struct Mesh : lobster::Resource {
         : geom(_g), prim(_prim) {}
     ~Mesh();
 
-    void Render(Shader *sh);
+    // Pass false for set_shader if sh is already set up for this transform, see render_meshes.
+    void Render(Shader *sh, bool set_shader = true);
     string Save(string_view filename, ModelFormat format);
 
     size_t2 MemoryUsage() const {

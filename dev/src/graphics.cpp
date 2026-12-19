@@ -1053,6 +1053,16 @@ BUILTIN(render_mesh, "m", "R:mesh", "",
     GetMesh(i).Render(gs->currentshader.get());
 }
 
+BUILTIN(render_meshes, "ms", "R:mesh]", "",
+    "renders the specified meshes, like render_mesh does each, but sets up the current shader only"
+    " once for all of them, which makes it faster for many meshes with the same shader, uniforms"
+    " and transform")
+(VM &vm, LVector *ms) {
+    TestGL(vm);
+    auto sh = gs->currentshader.get();
+    for (iint i = 0; i < ms->len; i++) GetMesh(ms->AtS(i)).Render(sh, i == 0);
+}
+
 BUILTIN(save_mesh, "m,name,format", "R:meshSI?", "S?",
     "saves the mesh to a file in the specified format (ply by default). for other "
     "supported formats, see modules/gl.lobster. "
