@@ -102,6 +102,9 @@ def recovery_tests():
         """, [ "`\{` expected, found `indentation`", "unknown identifier `z`" ])
 
     // Declarations with errors in them still get declared.
+    expect_errors("let x\nlet x:int = 1\nprint(z)\n",
+                  [ "a variable pre-declaration must have a type specified", "unknown identifier `z`" ])
+    expect_errors("let y:int\nlet y = 1\n", [ "must specify same type as pre-declaration" ])
     expect_errors("""
         class A:
             x:int

@@ -662,7 +662,7 @@ struct Parser {
             if (id->predeclaration) {
                 if (iscond)
                     Error("can\'t define pre-declaration in condition");
-                if (type.Null() || !type->Equal(*id->giventype))
+                if (!id->giventype.Null() && (type.Null() || !type->Equal(*id->giventype)))
                     Error("must specify same type as pre-declaration");
                 if (isconst != id->constant)
                     Error("let/var doesn\'t match pre-declaration");
