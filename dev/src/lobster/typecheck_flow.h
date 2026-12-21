@@ -286,8 +286,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
     Node *Check(For &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
         TT(node.iter, 1, LT_BORROW);
         auto itertype = node.iter->exptype;
-        if (itertype->t == V_INT) {}
-        else if (itertype->t == V_STRING)
+        if (itertype->t == V_INT || itertype->t == V_STRING)
             itertype = type_int;
         else if (itertype->t == V_VECTOR)
             itertype = itertype->Element();

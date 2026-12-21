@@ -52,6 +52,9 @@ def enums_tests():
     test_eq(de_green, 4)
     test_eq(de_blue, 10)
     test_eq(de_cyan, 11)
+    // Iteration over an enum count gives integer indices, including unnamed values.
+    for(de_red) i:
+        test_eq(i is int, true)
     test_eq(de_a, 0)
     test_eq(de_b, 1)
     test_eq(de_f1, 1)
