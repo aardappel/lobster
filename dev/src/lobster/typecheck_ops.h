@@ -164,10 +164,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
         EnsureUDTChecked(*u->udt, n);
         auto nslots = u->udt->numslots;
         n.exptype = st.GetVectorType(V_INT, 0, nslots);
-        if (n.exptype.Null()) {
-            n.exptype = type_error;
-            Error(n, "no suitable struct of int type of size ", nslots, " known");
-        }
+        if (n.exptype.Null())
+            ErrorNode(n, "no suitable struct of int type of size ", nslots, " known");
     }
 
     Node *TypeCheckComp(BinOp &n, size_t reqret) {

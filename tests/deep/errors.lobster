@@ -251,6 +251,10 @@ def errors_tests():
     expect_error("break\nreturn 1", "must occur inside")
     // A struct cannot contain itself.
     expect_error("struct s:\n    n:s\nreturn 1", "self-referential")
+    // A component-wise comparison needs a result struct with one int per slot.
+    expect_error("struct S:\n    a:int\n    b:int\n    c:int\n    d:int\n    e:int\n" +
+                 "let s = S \{ 1, 2, 3, 4, 5 \}\nreturn s < s",
+                 "no suitable struct of int type of size 5")
     // Unknown fields, and wrong argument counts.
     expect_error("class c:\n    x = 1\nreturn (c \{\}).y", "does not have field")
     expect_error("def f(a, b): return a\nreturn f(1)", "takes 1 argument")
