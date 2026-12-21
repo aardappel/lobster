@@ -208,7 +208,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     }
 
     void BindTypeVar(UnTypeRef otype, TypeRef atype,
-                     vector<GenericTypeVariable> &generics, GUDT *parent = nullptr) {
+                     vector<GenericTypeVariable> &generics) {
         // A non-nil argument may omit a nil wrapper, e.g. [int] passed to [T]?.
         while (otype->Wrapped()) {
             if (otype->t == atype->t) atype = atype->Element();
@@ -218,7 +218,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         if (otype->t == V_TYPEID) {
             // A `typeid` says nothing about the type its variable would be.
             if (atype->t == V_TYPEID && atype->sub->t != V_ANY)
-                BindTypeVar({ otype->sub }, atype->sub, generics, parent);
+                BindTypeVar({ otype->sub }, atype->sub, generics);
             return;
         }
         if (otype->t == V_TYPEVAR) {
@@ -228,9 +228,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     break;
                 }
             }
-        } else if (otype->t == V_UUDT &&
-                   IsUDT(atype->t) &&
-                   otype->spec_udt->gudt != parent) {  // Avoid recursion!
+        } else if (otype->t == V_UUDT && IsUDT(atype->t)) {
             // The argument may be of a subtype of the given type, in which case the type
             // variables take their values from the specialization of the given type it
             // derives from.
@@ -238,7 +236,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 if (otype->spec_udt->gudt != &udt->g) continue;
                 assert(otype->spec_udt->specializers.size() == udt->bound_generics.size());
                 for (auto [i, s] : enumerate(otype->spec_udt->specializers)) {
-                    BindTypeVar({ s }, udt->bound_generics[i], generics, otype->spec_udt->gudt);
+                    BindTypeVar({ s }, udt->bound_generics[i], generics);
                 }
                 break;
             }

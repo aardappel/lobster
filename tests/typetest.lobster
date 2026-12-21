@@ -341,3 +341,9 @@ run_test("types"):
         foo({ nil })
         foo({ { nil } })
         foo({ { nil, b: 2 } })
+
+    do():
+        class Box<V>:
+            value:V
+        def unbox<T>(b:Box<Box<T>>) -> T: return b.value.value
+        assert unbox(Box<Box<int>> { Box<int> { 7 } }) == 7
