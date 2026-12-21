@@ -459,10 +459,10 @@ struct CodeGenTypeTable : virtual CodeGenBase {
         }
     }
 
-    void Generate(const TypeOf &node, size_t /*retval*/) {
+    void Generate(const TypeOf &node, size_t retval) {
         // This is typically a TypeAnnotation or IdentRef, but
         // the IdentRef can also have been folded into various constants.
-        EmitPushInt(GetTypeTableOffset(node.child->exptype));
+        if (retval) EmitPushInt(GetTypeTableOffset(node.child->exptype));
     }
 };
 

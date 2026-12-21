@@ -22,6 +22,10 @@ class DReflTypeIds:
 def reflection_tests():
     suite("reflection")
 
+    def int_type(): return typeof int
+    int_type()
+    test_eq(int_type(), typeof int)
+
     // is on scalars and references.
     test_true(1 is int)
     test_true(1.5 is float)
