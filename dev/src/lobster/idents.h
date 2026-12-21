@@ -2258,14 +2258,16 @@ inline string Signature(const NativeFun &nf) {
     string r = nf.name;
     r += "(";
     for (auto [i, arg] : enumerate(nf.args)) {
-        FormatArg(r, arg.name, i, arg.vttype);
+        if (i) r += ", ";
+        r += arg.name;
+        if (arg.vttype->t != V_ANY) append(r, ":", BuiltinTypeName(arg));
     }
     r += ")";
     if (nf.retvals.size() > 0) {
         r += " -> ";
         for (auto [i, retval] : enumerate(nf.retvals)) {
             if (i) r += ", ";
-            r += TypeName(retval.vttype);
+            r += BuiltinTypeName(retval);
         }
     }
     return r;

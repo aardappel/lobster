@@ -90,6 +90,13 @@ queryDefinition(settings, 'testFixture/valid.lobster', 'valid.lobster', 12, 'pri
 			"Incorrect type for parameter?", signature.parameters[0]);
 	});
 
+queryDefinition(settings, 'testFixture/valid.lobster', 'valid.lobster', 12, 'set_print_quoted')
+	.then(result => {
+		const signature = result.signature as LobsterFunctionSignature;
+		assert(signature?.parameters[0].type == 'bool' && signature.returns?.join() == 'bool',
+			"Boolean parameter and return type?", result);
+	});
+
 console.log("Splitting signatures");
 assert(splitList("d:dictionary<K, V>, f:function(x:int, y:int) -> int").length == 2,
 	"Split inside brackets?");

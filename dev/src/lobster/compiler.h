@@ -87,6 +87,11 @@ extern pair<string, iint> RunJIT(NativeRegistry &nfr, string_view fn,
 // The name of a type as the language writes it, see idents.h.
 extern string TypeName(UnTypeRef type, bool tuple_brackets = true, int depth = 0);
 
+inline string BuiltinTypeName(const Narg &arg, bool strip_nil = false) {
+    if (arg.flags & NF_BOOL) return "bool";
+    return TypeName(strip_nil ? arg.vttype->ElementIfNil() : arg.vttype.get());
+}
+
 // The pakfile: the generated code and every file the program asked for in one
 // file, see pakfile.cpp.
 extern string BuildPakFile(string &pakfile, set<string> &files,
