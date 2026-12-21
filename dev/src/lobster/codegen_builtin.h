@@ -454,9 +454,10 @@ struct CodeGenBuiltin : virtual CodeGenBase {
     // differently since the C one has a mirror of that header of its own.
     void EmitTypeId(const Types &args, const Types &rets) {
         auto base = regso - 1;
-        auto ref = ReadAs(SlotVar(base, args[0]), VK_REF);
-        Write(cb, SlotVar(base, rets[0]),
-              cat("((", CType(VK_REF), ")", ref, ")->", cpp ? "tti" : "typeinfo"), "");
+        // Both allocated strings and literals (TYPE_ELEM_STRING_CONST) have type string.
+        auto id = args[0] == RTT_STRING ? IntLiteral(TYPE_ELEM_STRING)
+                                        : TypeIdOf(Read(SlotVar(base, args[0])));
+        Write(cb, SlotVar(base, rets[0]), id, "");
         comment("type_id");
     }
 
