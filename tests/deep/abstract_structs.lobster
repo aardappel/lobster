@@ -625,6 +625,14 @@ def abstract_structs_tests():
                "serializable attribute value must be an integer, found `\"2\"`",
                "serializable attribute value must be an integer, found `3.5`",
                "serializable attribute value out of range" ])
+    expect_errors("""
+        class A:
+            attribute serializable = 65535
+        class B:
+            attribute serializable
+        class C:
+            attribute serializable
+        """, [ "serializable attribute value out of range" ])
     // A struct containing a member of an abstract struct family is not a numeric
     // struct (the member's hidden type/padding slots are not fields).
     expect_errors("""
