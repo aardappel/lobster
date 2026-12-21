@@ -257,11 +257,9 @@ struct CodeGenOps : virtual CodeGenBase {
         auto strs = FlattenConcat(n);
         // TODO: we can even detect any ToString nodes here and generate an even more efficient
         // call that does I2S etc inline with even fewer allocations.
-        for (auto s : strs) {
-            Gen(s, retval);
-            TakeTemp(retval, false);
-        }
+        for (auto s : strs) Gen(s, retval);
         if (!retval) return;
+        TakeTemp(strs.size(), false);
         auto nstrs = (int)strs.size();
         TrackUseDef(nstrs, 1);
         auto d = SlotVar(regso - nstrs, RTT_STRING);
