@@ -718,10 +718,11 @@ struct Define : Unary {
 struct Member : Unary {
     SpecIdent *this_sid = nullptr;
     GUDT *gudt = nullptr;
-    size_t field_idx = 0;
+    size_t own_field_idx = 0;
     bool frame = false;
     Member(const Line &ln, Node *init) : Unary(ln, init) {}
-    Field *field() const { return &gudt->fields[field_idx]; }
+    size_t FieldIndex() const { return gudt->inherited_fields + own_field_idx; }
+    Field *field() const { return &gudt->fields[FieldIndex()]; }
     void Dump(string &sd) const {
         append(sd, field()->id->name, " ");
         sd += Name();

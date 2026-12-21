@@ -1091,7 +1091,7 @@ struct CodeGenLval : virtual CodeGenBase {
         if (node.frame) {
             GenPushVar(1, node.this_sid->type, node.this_sid->Idx(),
                        node.this_sid->used_as_freevar);
-            auto &sfield = node.this_sid->type->udt->sfields[node.field_idx];
+            auto &sfield = node.this_sid->type->udt->sfields[node.FieldIndex()];
             // The marker is the var right after this one.
             auto lab = EmitJumpIfSetThisFrame(true, sfield.slot + ValWidth(sfield.type));
             Gen(node.child, 1);

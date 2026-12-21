@@ -102,22 +102,19 @@ struct DeclChecker {
         auto sup = GetGUDTAny(gudt->gsuperclass);
         if (!sup) return;
         InheritSuperFields(sup);
-        size_t k = 0;
-        while (k < gudt->fields.size() && k < sup->fields.size() &&
-               gudt->fields[k].id == sup->fields[k].id) {
-            k++;
-        }
-        if (k == sup->fields.size()) return;
-        for (size_t i = k; i < sup->fields.size(); i++) {
-            auto &fld = sup->fields[i];
-            // Inserted regardless, such that the field layout stays that of the superclass
-            // followed by the subclass's own fields, which the typechecker assumes.
+        if (gudt->inherited_fields == sup->fields.size()) return;
+        // A superclass can itself have gained fields before the ones already copied.
+        // Compare against only this class's own fields before replacing the prefix.
+        auto &fields = gudt->fields;
+        fields.erase(fields.begin(), fields.begin() + gudt->inherited_fields);
+        for (auto &fld : sup->fields) {
             if (gudt->Has(fld.id) >= 0)
                 Error(cat("field ", Q(fld.id->name), " of ", Q(gudt->name),
                           " is also a field of superclass ", Q(sup->name)),
                       gudt->line);
-            gudt->fields.insert(gudt->fields.begin() + i, Field(fld));
         }
+        fields.insert(fields.begin(), sup->fields.begin(), sup->fields.end());
+        gudt->inherited_fields = sup->fields.size();
         // Any specializations resolved against the old field list must be
         // redone from scratch. This is safe here since no sfield has a
         // typechecked defaultval yet.
@@ -329,8 +326,7 @@ struct DeclChecker {
             // Only this class's own defaults belong to its declaration scope. Inherited
             // defaults share their superclass's expression, so receive its bindings there.
             if (!gr->predeclaration && field_defaults_walked.insert(gr->gudt).second) {
-                auto sup = GetGUDTAny(gr->gudt->gsuperclass);
-                auto inherited = sup ? sup->fields.size() : 0;
+                auto inherited = gr->gudt->inherited_fields;
                 for (size_t i = inherited; i < gr->gudt->fields.size(); i++) {
                     auto &field = gr->gudt->fields[i];
                     if (field.gdefaultval) ResolveRec(*field.gdefaultval);

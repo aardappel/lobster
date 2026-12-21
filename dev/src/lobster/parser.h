@@ -575,7 +575,7 @@ struct Parser {
                 // in a free-standing method we can't allow new fields to be added when a subclass
                 // has already copied them. We can maybe lift this restriction.
                 if (gudt->has_subclasses) Error("member cannot be added in freestanding method to class that has been subclassed");
-                auto field_idx = gudt->fields.size();
+                auto own_field_idx = gudt->fields.size() - gudt->inherited_fields;
                 {
                     SymbolTable::BoundTypeVars btv(st, gudt->generics);
                     // FIXME: this will lookup idents in this exp in the current context, and it should do so
@@ -599,7 +599,7 @@ struct Parser {
                 }
                 auto member = new Member(lex, initc);
                 member->gudt = gudt;
-                member->field_idx = field_idx;
+                member->own_field_idx = own_field_idx;
                 member->frame = frame;
                 member->this_sid = this_sid;
                 for (UDT *udt = gudt->first; udt; udt = udt->next) {
@@ -931,10 +931,10 @@ struct Parser {
                     }
                 });
             }
-            // A struct with an abstract struct superclass has the type field, so it may be
-            // without fields of its own, like a value of an enum.
+            // A superclass supplies at least one field (the type field for an abstract
+            // struct), even if it is only pre-declared here.
             if (gudt->fields.empty() && gudt->is_struct && !gudt->is_abstract &&
-                !FamilyRootOf(gudt))
+                !GetGUDTAny(gudt->gsuperclass))
                 Error("structs cannot be empty");
         } else {
             // Abstract or pre-declaration.
@@ -973,9 +973,8 @@ struct Parser {
     // Makes `gudt` a subclass of `gsup`: it starts out with the fields of `gsup`.
     void InheritFrom(GUDT *gudt, GUDT *gsup) {
         gsup->has_subclasses = true;
-        for (auto &fld : gsup->fields) {
-            gudt->fields.push_back(fld);
-        }
+        gudt->fields.insert(gudt->fields.begin(), gsup->fields.begin(), gsup->fields.end());
+        gudt->inherited_fields = gsup->fields.size();
     }
 
     // The end of any type declaration, once its generics and fields are known: gives the

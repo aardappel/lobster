@@ -302,6 +302,23 @@ def declcheck_order_tests():
                  "class Sub : Base\n    y = 2\n" +
                  "class Base:\n    x = 1\n" +
                  "let s = Sub \{\}\nreturn s.x + s.y", "3")
+    expect_dk_ok("""
+        class Base
+        class Middle : Base
+            y = 2
+        class Sub : Middle
+            z = 3
+            def bump():
+                member_frame n = 4
+                return ++n
+        class Base:
+            x = 1
+        let s = Sub {}
+        return s.x + s.y + s.z + s.bump()
+        """, "11")
+    expect_error("class Base\nclass Sub : Base\n    x = 2\nclass Base:\n    x = 1\nreturn 0",
+                 "is also a field of superclass")
+    expect_dk_ok("struct Base\nstruct Sub : Base\nstruct Base:\n    x = 1\nreturn Sub \{\}.x", "1")
 
     // A pre-declared class whose definition statement sits in a position the
     // typechecker visits after the constructing call can still be constructed.

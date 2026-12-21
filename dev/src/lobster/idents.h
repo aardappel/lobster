@@ -278,6 +278,9 @@ struct GUDT : Named {
     vector<GenericTypeVariable> generics;
     UDT *first = nullptr;  // Specializations
     vector<Field> fields;
+    // Size of the prefix copied from the superclass. It can grow in the declchecker
+    // when an ancestor was only pre-declared at the time the fields were copied.
+    size_t inherited_fields = 0;
     UnTypeRef gsuperclass;
     bool is_struct = false;
     bool is_abstract = false;
