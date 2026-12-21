@@ -810,10 +810,15 @@ struct Parser {
         auto sname = st.MaybeMakeNameSpace(ExpectId(), true);
         if (IsNext(T_ASSIGN)) {
             // A specialization of an existing struct
-            // ParseSup's result is unpacked by hand rather than with a structured binding,
-            // since capturing one in a lambda (below) is not allowed before C++20, and the NDK's
-            // clang enforces that.
             auto gsup = ParseSup(is_struct).first;
+            // A non-generic declaration, including a pre-declaration awaiting its fields,
+            // has exactly one specialization shared by all its uses.
+            if (!gsup->IsGeneric()) {
+                if (gsup->predeclaration) Error("must specialize fully defined type");
+                else Error("concrete type ", Q(gsup->name), " does not take generic parameters");
+                if (IsNext(T_LT)) ParseSpecializerList([&]() { ParseType(false); });
+                return;
+            }
             auto udt = st.MakeSpecialization(*gsup, sname, true, true);
             Expect(T_LT);
             SpecUDT specializers(gsup);
@@ -821,7 +826,6 @@ struct Parser {
             udt->bound_generics.assign(specializers.specializers.begin(),
                                        specializers.specializers.end());
             if (isprivate != gsup->isprivate) Error("specialization must have same privacy level");
-            if (gsup->predeclaration) Error("must specialize fully defined type");
             if (is_abstract) Error("specialization cannot be abstract");
             st.ResolveFields(*udt, lex);
             parent_list->Add(new UDTRef(line, udt));
@@ -860,7 +864,7 @@ struct Parser {
                 udt = SingleSpecialization(gudt, sname, was_predeclaration);
             }
             if (lex.token == T_IDENT) {
-                // Unpacked by hand, see the lambda capture comment above.
+                // Capturing a structured binding in a lambda requires C++20.
                 auto sup = ParseSup(is_struct);
                 auto gsup = sup.first;
                 auto ssup = sup.second;

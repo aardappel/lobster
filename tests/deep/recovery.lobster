@@ -146,6 +146,14 @@ def recovery_tests():
         print(a.x)
         """, [ "too few type specializers" ])
     expect_errors("""
+        class A
+        class Bad = A<int>
+        class A:
+            x = 1
+        class AlsoBad = A<int>
+        print(A {}.x)
+        """, [ "must specialize fully defined type", "does not take generic parameters" ])
+    expect_errors("""
         enum E:
             a
             b = "x"
