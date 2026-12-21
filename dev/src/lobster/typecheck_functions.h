@@ -128,7 +128,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         }
     }
 
-    void RetVal(TypeRef type, SubFunction *sf, const Node &err) {
+    void RetVal(TypeRef type, SubFunction *sf, const Node &err, bool vector_alias = false) {
         for (auto &isc : reverse(scopes)) {
             if (isc.sf->parent == sf->parent) break;
             // isc.sf is a function in the call chain between the return statement and the
@@ -143,18 +143,26 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
             // Check if return event already exists, which may happen for multiple similar return
             // statement of when called from ReplayReturns in a similar call context.
             for (auto &rre : isc.sf->reuse_return_events) {
-                if (rre.first == sf && rre.second->Equal(*type)) goto found;
+                if (rre.target == sf && rre.type->Equal(*type)) {
+                    rre.vector_alias |= vector_alias;
+                    goto found;
+                }
             }
-            isc.sf->reuse_return_events.push_back({ sf, type });
+            isc.sf->reuse_return_events.push_back({ sf, type, vector_alias });
             found:;
         }
         sf->num_returns++;
         if (sf != scopes.back().sf) sf->num_returns_non_local++;
         if (sf->returngiventype.Null()) {
             if (sf->reqret) {
-                // We can safely generalize the type if needed, though not with coercions.
-                sf->returntype = Union(type, sf->returntype, "return expression",
+                auto previous = sf->returntype;
+                sf->returntype = Union(type, previous, "return expression",
                                         "function return type", CF_NONE, &err);
+                // SubType checks the current expression. Earlier returns must also be
+                // compatible with the widened type, since the caller may mutate the vector.
+                if (sf->returned_vector_alias)
+                    SubTypeT(previous, sf->returntype, err, "", "previous return");
+                sf->returned_vector_alias |= vector_alias;
             } else {
                 // The caller doesn't want return values.
                 sf->returntype = type_void;
@@ -393,12 +401,12 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
     void ReplayReturns(const SubFunction *sf, const Node &call_context) override {
         // Apply effects of return statements for functions being reused, see
         // RetVal above.
-        for (auto [isf, type] : sf->reuse_return_events) {
+        for (auto [isf, type, vector_alias] : sf->reuse_return_events) {
             if (auto isc = ActiveScopeOf(isf->parent)) {
                 auto dest_sf = isc->sf;
                 // NOTE: will have to re-apply lifetimes as well if we change
                 // from default of LT_KEEP.
-                RetVal(type, dest_sf, call_context);
+                RetVal(type, dest_sf, call_context, vector_alias);
                 // RetVal takes a return for a local one when the function it returns from
                 // is the current scope, which here it is only because the function that
                 // holds the return is being reused rather than typechecked. The return is
@@ -422,7 +430,8 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
                             " can\'t find destination ", Q(isf->parent->name));
             }
         }
-        for (auto [isf, type] : sf->reuse_return_events) {
+        for (auto &event : sf->reuse_return_events) {
+            auto isf = event.target;
             auto start_sf = scopes.back().sf;
             auto nretslots = ValWidthMulti(isf->returntype, isf->returntype->NumValues());
             if (!RecursiveCheckReturns(start_sf, nretslots, isf, call_context))
@@ -542,7 +551,9 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
                         SubType(mr, node.sf->returntype->Get(i), ArgName(i), node);
                 }
             } else {
-                RetVal(node.child->exptype, node.sf, node);
+                auto type = node.child->exptype;
+                auto vector_alias = type->ElementIfNil()->t == V_VECTOR && !Is<VectorConstructor>(scchild);
+                RetVal(type, node.sf, node, vector_alias);
                 SubType(node.child, node.sf->returntype, "", node);
             }
         } else {

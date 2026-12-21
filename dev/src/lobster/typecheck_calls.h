@@ -89,7 +89,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     // context of functions.
     bool CompatibleReturns(const SubFunction &ssf) {
         for (auto &re : ssf.reuse_return_events) {
-            auto sf = re.first;
+            auto sf = re.target;
             if (auto isc = ActiveScopeOf(sf->parent)) {
                 if (isc->sf->reqret != sf->reqret) return false;
             } else if (!checking_dead_code) {

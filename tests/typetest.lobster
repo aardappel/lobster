@@ -309,6 +309,11 @@ run_test("types"):
         f([ B {} ])
         // Or from a union:
         f(if as[0].a == 1: [ A {} ] else: [ B {} ])
+        def choose(c:int):
+            if c: return [ B {} ]
+            return [ A {} ]
+        let cs:[A] = choose(1)
+        assert cs.length == 1
 
     do():
         // Classes may have attributes.
