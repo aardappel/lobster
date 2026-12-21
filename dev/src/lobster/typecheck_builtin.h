@@ -220,13 +220,17 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                 argtype = type_string;
                 typed = true;
             }
-            auto cf_const = arg.flags & NF_CONST ? CF_COVARIANT : CF_NONE;
+            auto variance = [](const Narg &a) { return a.flags & NF_CONST ? CF_COVARIANT : CF_NONE; };
             int flag = NF_SUBARG1;
             for (int sa = 0; sa < 3; sa++) {
                 if (arg.flags & flag) {
                     if (arg.flags & NF_UNION) {
                         argtypes[sa] = Union(argtypes[sa], c->exptype, "left", "right",
                                                 CF_NONE, &node);
+                        // append copies the outer vector but shares its elements. The
+                        // widened type must also accept the first argument's elements.
+                        SubType(node.children[sa], argtypes[sa], ArgName(sa), node.nf->name,
+                                variance(node.nf->args[sa]));
                     }
                     SubType(c,
                                node.nf->args[sa].vttype->t == V_VECTOR && argtypes[sa]->t == V_VECTOR && argtype->t != V_VECTOR
@@ -234,7 +238,7 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                                 : argtypes[sa],
                             ArgName(i),
                             node.nf->name,
-                            cf_const);
+                            variance(arg));
                     // Stop these generic params being turned into any by SubType below.
                     typed = true;
                 }
@@ -266,7 +270,7 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
             if (arg.vttype->t != V_STRUCT_NUM && !(arg.flags & NF_ANYWIDTH))
                 NoStruct(*c, node.nf->name);
             if (!typed) {
-                SubType(c, argtype, ArgName(i), node.nf->name, cf_const);
+                SubType(c, argtype, ArgName(i), node.nf->name, variance(arg));
             }
             argtypes[i] = c->exptype;
             StorageType(c->exptype, node);
