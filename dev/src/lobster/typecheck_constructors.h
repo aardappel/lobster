@@ -150,7 +150,12 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
         // A superclass must be complete first: field defaults get checked
         // against superclass field types below, and dispatch code relies on
         // superclasses being complete.
-        if (udt.ssuperclass) EnsureUDTChecked(*udt.ssuperclass, errn);
+        if (udt.ssuperclass) {
+            EnsureUDTChecked(*udt.ssuperclass, errn);
+            // Completing an abstract struct checks all its family members, including
+            // this one if it was declared before the root was fully defined.
+            if (udt.state == UDTState::CHECKED) return;
+        }
         udts_in_progress.push_back(&udt);
         // The stored defaultval gets its constant values extracted by codegen
         // for the VM (de)serializers, which needs the resolved constructor
@@ -189,6 +194,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             // itself doesn't say which specialization it was being resolved for.
             SymbolTable::ResolveScope rs(
                 st, { .what = "default value of field", .udt = &udt, .name = f.id->name });
+            assert(!sfield.defaultval);
             sfield.defaultval = clone_default(f.gdefaultval.get());
             if (!sfield.type.Null()) {
                 // Type was specified explicitly or CFType succeeded, we are done.

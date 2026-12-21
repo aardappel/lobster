@@ -536,4 +536,8 @@ def declcheck_order_tests():
                  "let o = Outer \{ Sub \{ 2 \}, 3 \}\n" +
                  "return o[0]", "numeric struct")
 
+    // Completing the family root also checks the earlier member's field default.
+    expect_dk_ok("struct Base\nstruct Sub : Base\n    x = 42\n" +
+                 "abstract struct Base\nreturn Sub \{\}.x", "42")
+
 declcheck_order_tests()
