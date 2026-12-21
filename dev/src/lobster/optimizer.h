@@ -382,7 +382,8 @@ Node *Call::Optimize(Optimizer &opt) {
         auto def = AssertIs<Define>(list->children[i]);
         assert(def->tsids.size() == 1);
         auto sid = def->tsids[0].sid;
-        if (!sid->id->single_assignment || opt.freevar_reads[sid->idx]) continue;
+        if (!sid->id->single_assignment || sid->id->struct_field_assign ||
+            opt.freevar_reads[sid->idx]) continue;
         bs.push_back({ i, sid, def->child->IsConstProp(sid->type) ? def->child : nullptr, false });
     }
     if (!bs.empty()) {

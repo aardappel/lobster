@@ -8,6 +8,18 @@ import std
 def inlining_tests():
     suite("inlining")
 
+    // A write to a field needs the argument's local copy, even for a constant constructor.
+    def move_x(p:int2):
+        p.x++
+        return p
+    test_eq(move_x(int2 { 1, 2 }), int2 { 2, 2 })
+    test_eq(move_x(int2 { 3, 4 }), int2 { 4, 4 })
+
+    def set_component(p:int2, i:int):
+        p[i] = 9
+        return p.x + p.y
+    test_eq(set_component(int2 { 1, 2 }, 1), 10)
+
     def clamp_step(v:int, lo:int, hi:int) -> int:
         if v < lo: return lo
         if v > hi: return hi
