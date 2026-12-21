@@ -436,9 +436,13 @@ struct CodeGenBuiltin : virtual CodeGenBase {
     // div(), which divides two ints as floats.
     void EmitDiv(const Types &args, const Types &rets) {
         auto base = regso - 2;
-        WriteExpr(SlotVar(base, rets[0]),
-                  Op(3, "/", Cast(VK_FLOAT, Term(SlotVar(base, Kind(args[0])))),
-                             Cast(VK_FLOAT, Term(SlotVar(base + 1, Kind(args[1]))))));
+        auto x = Term(SlotVar(base, Kind(args[0])));
+        auto y = Term(SlotVar(base + 1, Kind(args[1])));
+        // As in BinExpr, MSVC rejects a literal zero divisor even after a float cast.
+        auto e = IsZero(base + 1)
+            ? Combine(1, cat(cpp ? "lobster::" : "", "RtFDiv(", x.text, ", ", y.text, ")"), x, y)
+            : Op(3, "/", Cast(VK_FLOAT, std::move(x)), Cast(VK_FLOAT, std::move(y)));
+        WriteExpr(SlotVar(base, rets[0]), e);
     }
 
     // length(): the field of the string or vector, which is not an expression that can wait,

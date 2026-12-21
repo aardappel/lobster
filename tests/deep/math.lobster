@@ -114,6 +114,9 @@ def math_tests():
 
     // div forces float division on ints.
     test_eq(div(7, 2), 3.5)
+    test_true(div(1, 0) > 1.0e300)
+    let undefined_division = div(0, 0)
+    test_true(undefined_division != undefined_division)
     test_true(div(4, 2) is float)
 
     // clamp / in_range.
