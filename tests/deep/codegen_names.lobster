@@ -6,6 +6,18 @@ import std
 def codegen_name_tests():
     suite("codegen names")
 
+    // The C backend also uses the fun_ prefix for its own functions and typedef.
+    def entry(i:int) -> int:
+        if i: return 1 + dummy(i - 1)
+        return 0
+    def dummy(i:int) -> int:
+        if i: return 1 + base_t(i - 1)
+        return 0
+    def base_t(i:int) -> int:
+        if i: return 1 + entry(i - 1)
+        return 0
+    test_eq(entry(5), 5)
+
     // Field and nested-vector assignments require the compiler's lo/lidx/lvec
     // scratch locals in the same function as these legal source names.
     class NameBox:

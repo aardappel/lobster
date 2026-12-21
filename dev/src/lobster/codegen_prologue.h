@@ -449,11 +449,7 @@ struct CodeGenPrologue : virtual CodeGenBase {
         }
         if (st.functiontable.empty()) sd += "    0\n";
         sd += "};\n\n";
-        auto fieldsname = [](UDT *udt) {
-            auto n = cat(udt->name, "_fields", udt->idx);
-            std::replace(n.begin(), n.end(), '.', '_');
-            return n;
-        };
+        auto fieldsname = [](UDT *udt) { return cat("fields_", udt->idx); };
         for (auto udt : st.udttable) {
             if (udt->sfields.empty()) continue;
             append(sd, "static const VMField ", fieldsname(udt), "[] = {\n");
@@ -486,11 +482,7 @@ struct CodeGenPrologue : virtual CodeGenBase {
         }
         if (sids.empty()) sd += "    { 0, 0, 0, 0, 0, 0 }\n";
         sd += "};\n\n";
-        auto enumvalsname = [](Enum *e) {
-            auto n = cat(e->name, "_vals", e->idx);
-            std::replace(n.begin(), n.end(), '.', '_');
-            return n;
-        };
+        auto enumvalsname = [](Enum *e) { return cat("enumvals_", e->idx); };
         for (auto e : st.enumtable) {
             if (e->vals.empty()) continue;
             append(sd, "static const VMEnumVal ", enumvalsname(e), "[] = {\n");

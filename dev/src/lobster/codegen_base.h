@@ -872,7 +872,7 @@ struct CodeGenBase {
             "wchar_t", "xor", "xor_eq", "override", "final", "NULL",
             "vm", "lv", "lo", "lvec", "lidx", "locals", "ctx", "tsld", "top", "rs", "ret",
             "epilogue", "main", "argc", "argv", "vmmeta", "Value", "VMRef", "StackPtr",
-            "RefObj", "LVector", "LString", "LObject", "VMBase", "fun_base_t", "type_elem_t",
+            "RefObj", "LVector", "LString", "LObject", "LResource", "VMBase", "fun_base_t", "type_elem_t",
             "object_dec_t", "vec", "VMSpan", "VMString", "VMField", "VMUDT", "VMSpecIdent",
             "VMEnumVal", "VMEnum", "VMMetaData",
             "vtables", "object_decs", "const_strings", "funinfo_table", "compiled_entry_point",
@@ -991,7 +991,7 @@ struct CodeGenBase {
     // the elements of a vector are, see Elem.
     string UDTName(const UDT &udt) {
         MembersOf(udt);
-        auto name = cat(udt.g.is_struct ? "elem_" : "udt_", udt.name, udt.idx);
+        auto name = cat(udt.g.is_struct ? "elem_" : "udt_", udt.name, "_", udt.idx);
         for (auto &c : name) if (!isalnum((uint8_t)c) && c != '_') c = '_';
         return name;
     }

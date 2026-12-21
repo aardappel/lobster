@@ -175,7 +175,9 @@ struct CodeGen final : CodeGenBuiltin, CodeGenTypeTable, CodeGenOps, CodeGenRefC
         // Generate all used functions.
         vector<SubFunction *> sf_used;
         fun_names.resize(st.subfunctiontable.size());
-        set<string> fun_names_used;
+        set<string> fun_names_used { FunName(CODEGEN_SPECIAL_FUNCTION_ID_DUMMY),
+                                     FunName(CODEGEN_SPECIAL_FUNCTION_ID_ENTRY),
+                                     "fun_base_t" };
         for (auto f : st.functiontable) {
             if (!f->istype) {
                 for (auto ov : f->overloads) for (auto sf = ov->sf; sf; sf = sf->next) {
