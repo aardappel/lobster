@@ -246,6 +246,19 @@ run_test("types"):
         assert a1.dict.get("a", 0) == a2.dict.get("a", 0)
 
     do():
+        // A later, closer overload takes precedence over all earlier ties.
+        class Root:
+            a = 1
+        class Mid : Root
+            b = 2
+        class Leaf : Mid
+            c = 3
+        def pick(a:int, b:Root, c:int): return 1
+        def pick(a:int, b:Root, c:string): return 2
+        def pick(a:int, b:Mid, c:int): return 3
+        assert pick(0, Leaf {}, 4) == 3
+
+    do():
         // Instantiate generics while choosing an overload.
         def make_set<T>(size:int): return 1
         def make_set<T>(xs:[T]): return 2

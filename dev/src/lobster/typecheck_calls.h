@@ -757,26 +757,19 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             // Of the overloads whose argument `type` is a subtype of, the closest one in its
             // class hierarchy wins, `distance` giving how far up the argument of an overload
             // is; equally close ones all stay, for the next argument to decide between.
-            auto pick_closest = [&](Overload *ov, auto distance) {
-                if (matches.size() != 1) {
-                    matches.push_back(ov);
-                    return;
-                }
-                auto dist = distance(ov), odist = distance(matches[0]);
-                if (dist < odist) matches[0] = ov;
-                else if (dist == odist) matches.push_back(ov);
+            int best_dist = INT_MAX;
+            auto pick_closest = [&](Overload *ov, int dist) {
+                if (dist < 0 || dist > best_dist) return;
+                if (dist < best_dist) matches.clear();
+                best_dist = dist;
+                matches.push_back(ov);
             };
             // Then see if there's a match by subtyping.
             if (matches.empty()) {
                 for (auto ov : pickfrom) {
                     auto arg = ov->givenargs[argidx];
                     if (arg->t != V_UUDT || !IsDynamicType(type)) continue;
-                    if (DistanceToSpecializedSuper(arg->spec_udt->gudt, type->udt) < 0) continue;
-                    pick_closest(ov, [&](Overload *o) {
-                        // Only what this loop added is in matches, so this is a V_UUDT too.
-                        return DistanceToSpecializedSuper(o->givenargs[argidx]->spec_udt->gudt,
-                                                          type->udt);
-                    });
+                    pick_closest(ov, DistanceToSpecializedSuper(arg->spec_udt->gudt, type->udt));
                 }
             }
             if (matches.empty()) {
@@ -786,12 +779,9 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                         matches.push_back(ov);
                         continue;
                     }
-                    pick_closest(ov, [&](Overload *o) {
-                        // A class or family struct converts only to a superclass, or to a
-                        // nilable one, which is a step further up than the class itself.
-                        auto a = o->givenargs[argidx];
-                        return SuperDistance(a->ElementIfNil()->udt, type->udt) + (a->t == V_NIL);
-                    });
+                    // A nilable superclass is a step further up than the class itself.
+                    auto a = ov->givenargs[argidx];
+                    pick_closest(ov, SuperDistance(a->ElementIfNil()->udt, type->udt) + (a->t == V_NIL));
                 }
             }
             // Then see if there's a match if we'd instantiate a fully generic arg.
