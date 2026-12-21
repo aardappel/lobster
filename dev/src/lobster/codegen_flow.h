@@ -173,9 +173,13 @@ struct CodeGenFlow : virtual CodeGenBase {
 
     void Generate(const While &node, size_t retval) {
         auto loopback = EmitLabelDefBackwards();
-        loops.push_back({ &node, temptypestack.size(), loopback });
+        LoopState loop { &node, temptypestack.size(), loopback };
+        // The condition repeats, so EmitKeep needs a loop here. A break or continue
+        // in it still targets the enclosing loop, as in TypeCheckFlow::Check.
+        loops.push_back(loops.empty() ? loop : loops.back());
         auto jumpout = Label();
         GenCondJump(node.condition, true, jumpout);
+        loops.back() = loop;
         auto break_level = breaks.size();
         Gen(node.wbody, 0);
         loops.pop_back();
