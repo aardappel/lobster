@@ -513,6 +513,8 @@ LString *CompileRunCCode(VM &vm, LString **result, Value code, Value input) {
             "unsigned long long strlen(const char *s);\n"
             "#line 1 \"c_code\"\n";
         auto source = prelude + string(code.sval()->strv());
+        // MIR diagnoses a missing final newline even for a one-line snippet.
+        if (source.back() != '\n') source += '\n';
         // memmove is already added by RunC() itself.
         static const void *imports[] = {
             "input_buf", (const void *)CCodeInputBuf,

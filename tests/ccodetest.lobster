@@ -6,6 +6,9 @@ import testing
 run_test("c_code"):
     guard not vm_compiled_mode()
 
+    let empty, err = compile_run_c_code("int main(void) \{ return 0; \}", "")
+    assert not empty and not err
+
     // Allocate an output buffer with realloc() and return it thru output_buf():
     // reverse the input string.
     let rev, rev_err = compile_run_c_code("""
