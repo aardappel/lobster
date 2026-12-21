@@ -288,9 +288,8 @@ struct TypeCheckLval : virtual TypeCheckLocations {
             EnsureUDTChecked(*udt, node);
             node.exptype = udt->sfields[fieldidx].type;
             if (node.exptype.Null()) {
-                node.exptype = type_error;
-                Error(node, "type of field ", Q(field.id->name),
-                                " cannot be inferred here, give it an explicit type");
+                return ErrorNode(node, "type of field ", Q(field.id->name),
+                                 " cannot be inferred here, give it an explicit type");
             }
         }
         FlowItem fi(node, node.exptype);
