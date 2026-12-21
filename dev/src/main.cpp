@@ -192,8 +192,13 @@ int main(int argc, char* argv[]) {
                     opts.jit_options.mir = true;
                     // The optimization level is optional, so only take the next argument if it
                     // could not be anything else.
-                    if (arg + 1 < argc && IsDigitsOnly(argv[arg + 1]))
-                        opts.jit_options.optimize_level = parse_int<int>(string_view(argv[++arg]));
+                    if (arg + 1 < argc && IsDigitsOnly(argv[arg + 1])) {
+                        std::errc ec;
+                        auto level = parse_int<int>(string_view(argv[++arg]), 10, &ec);
+                        if (ec != std::errc() || level > 3)
+                            THROW_OR_ABORT("MIR optimization level must be in 0..3");
+                        opts.jit_options.optimize_level = level;
+                    }
                 }
                 else if (a == "--c-out") { c_out = true; }
                 else if (a == "--rcstats") { opts.rcstats = true; g_rcstats_enabled = true; }
