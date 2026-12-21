@@ -129,6 +129,7 @@ def math_tests():
     test_true(not in_range(10, 10))   // Range is exclusive.
     test_true(in_range(5, 10, 5))     // Bias is inclusive.
     test_true(not in_range(4, 10, 5))
+    test_true(not in_range(0x7fffffffffffffff, 2, 0x7fffffffffffffff))
     test_true(in_range(5.0, 10.0, 1.0))
     test_true(not in_range(11.0, 10.0, 1.0))
 

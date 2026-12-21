@@ -267,9 +267,9 @@ struct CodeGenBuiltin : virtual CodeGenBase {
             auto x = Reused(base + j, k);
             auto range = SlotVar(base + width + j, k);
             auto zero = IsZero(base + width * 2 + j);
-            auto bias = zero ? Zero(k) : Term(Reused(base + width * 2 + j, k));
-            auto lo = bias;
-            auto hi = zero ? Term(range) : Op(4, "+", std::move(bias), Term(range));
+            auto bias = SlotVar(base + width * 2 + j, k);
+            auto lo = zero ? Zero(k) : Term(Reused(bias.slot, k));
+            auto hi = zero ? Term(range) : BinExpr(k == VK_FLOAT, MOP_ADD, bias, range);
             Fold(e, j, 11, "&&", Op(11, "&&", Op(6, ">=", Term(x), std::move(lo)),
                                               Op(6, "<", Term(x), std::move(hi))));
         }
@@ -330,25 +330,24 @@ struct CodeGenBuiltin : virtual CodeGenBase {
 
     // manhattan(), the sum of the absolute values of the elements, and volume(), the product of
     // them.
-    void EmitManhattan(const Types &args, const Types &rets) {
+    void EmitReduction(const Types &args, const Types &rets, bool volume) {
         auto width = (int)args.size();
         auto base = regso - width;
+        auto k = Kind(args[0]);
+        auto wrap = k == VK_INT && width > 1;
         Expr e = {};
         for (int j = 0; j < width; j++) {
-            auto v = Reused(base + j, Kind(args[j]));
-            Fold(e, j, 4, "+", Abs(v));
+            auto term = volume ? Term(SlotVar(base + j, k)) : Abs(Reused(base + j, k));
+            // With a 64-bit unsigned first operand every step wraps at Lobster's
+            // integer width, even when all components are small C literals.
+            if (!j && wrap) {
+                Parens(term, 2);
+                term.text = cat("(", UType(), ")", term.text);
+                term.prec = 2;
+            }
+            Fold(e, j, volume ? 3 : 4, volume ? "*" : "+", std::move(term));
         }
-        WriteExpr(SlotVar(base, rets[0]), std::move(e));
-    }
-
-    void EmitVolume(const Types &args, const Types &rets) {
-        auto width = (int)args.size();
-        auto base = regso - width;
-        Expr e = {};
-        for (int j = 0; j < width; j++) {
-            Fold(e, j, 3, "*", Term(SlotVar(base + j, Kind(args[j]))));
-        }
-        WriteExpr(SlotVar(base, rets[0]), std::move(e));
+        WriteExpr(SlotVar(base, rets[0]), wrap ? Cast(VK_INT, std::move(e)) : std::move(e));
     }
 
     // The smallest or largest element of a value, folded in a local since every step compares
@@ -535,10 +534,8 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 EmitNormalize(args, rets);
                 return true;
             case BCG_MANHATTAN:
-                EmitManhattan(args, rets);
-                return true;
             case BCG_VOLUME:
-                EmitVolume(args, rets);
+                EmitReduction(args, rets, nf->def.codegen == BCG_VOLUME);
                 return true;
             case BCG_MIN_OF:
                 EmitMinMaxOf(args, rets, false);

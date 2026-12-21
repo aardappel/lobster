@@ -302,6 +302,10 @@ def structs_tests():
     test_eq(manhattan(int3 { 1, -2, 3 }), 6)
     test_eq(cross(float3 { 1.0, 0.0, 0.0 }, float3 { 0.0, 1.0, 0.0 }), float3 { 0.0, 0.0, 1.0 })
     test_eq(volume(int3 { 2, 3, 4 }), 24)
+    test_eq(volume(int2 { 65536, 65536 }), 4294967296)
+    test_eq(volume(int3 { -50000, 50000, 2 }), -5000000000)
+    test_eq(volume(int2 { 0x4000000000000000, 2 }), 0x8000000000000000)
+    test_eq(manhattan(int2 { 0x7fffffffffffffff, -1 }), 0x8000000000000000)
     test_eq(volume(float2 { 2.5, 4.0 }), 10.0)
     test_approx(normalize(float2 { 3.0, 4.0 }), float2 { 0.6, 0.8 })
     test_eq(normalize(float2_0), float2_0)  // Zero vector passes through.
