@@ -1191,7 +1191,8 @@ struct Parser {
                     default_args.push_back(ErrorExp());
                 }
                 if (!IsNext(T_COMMA)) break;
-                if (sf->args.size() == maxargs) Error("too many arguments for ", Q(*name));
+                if (nargs == maxargs)
+                    Error("too many arguments for ", name ? Q(*name) : "anonymous function");
             }
         }
         if (parens) ExpectClosing(T_RIGHTPAREN);

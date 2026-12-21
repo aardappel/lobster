@@ -73,6 +73,8 @@ def recovery_tests():
     expect_errors("def f(x:int) -> int\ndef f(x:int):",
                   [ "declared both as function type and regular function" ])
     expect_errors("let f = fn(x) x + 1\nprint(f(1))\n", [ "`:` expected, found `x`" ])
+    let params = concat_string(map(1025) i: "p{i}:int", ",")
+    expect_errors("let f = fn({params}): 1", [ "too many arguments for anonymous function" ])
     expect_errors("""
         let x = 1
         if x
