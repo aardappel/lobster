@@ -596,7 +596,7 @@ struct CodeGenFlow : virtual CodeGenBase {
     void Generate(const Case &node, size_t retval) {
         if (node.cbody->Arity()) {
             Gen(node.cbody, retval);
-            if (retval) TakeTemp(1, true);
+            TakeTemp(retval, true);
         } else {
             // An empty default case signals runtime error for enums. An `out_of_range` case takes
             // the exact same slot, but has a user block to run instead, so it is never empty.

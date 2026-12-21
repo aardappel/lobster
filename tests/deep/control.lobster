@@ -272,6 +272,19 @@ def control_tests():
         case 4..6, 8: "maybe"
         default: "what?"
     test_seq(st, [ "what?", "no", "yes2", "yes3", "maybe", "maybe", "maybe", "what?", "maybe", "what?" ])
+    // Multiple results from both jump table and comparison cases.
+    def pair(n): return n, string(n)
+    for(4) i:
+        let n, s = switch i:
+            case 0..2: pair(i)
+            default: pair(3)
+        let m, t = switch s:
+            case "3": pair(3)
+            default: pair(i)
+        test_eq(n, i)
+        test_eq(m, i)
+        test_eq(t, string(i))
+
     // switch on floats, with exact cases and inclusive float ranges.
     def swf(f:float): return switch f:
         case 10.0..20.0: true
