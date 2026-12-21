@@ -32,7 +32,7 @@ struct SpecIdent;
 
 struct UDT;
 
-extern SlabAlloc *g_current_slaballoc;
+extern thread_local SlabAlloc *g_current_slaballoc;
 
 #ifdef NDEBUG
     #define USE_CURRENT_SLABALLOCATOR \

@@ -34,7 +34,7 @@
 
 namespace lobster {
 
-SlabAlloc *g_current_slaballoc = nullptr;
+thread_local SlabAlloc *g_current_slaballoc = nullptr;
 
 const Type g_type_int(V_INT);
 const Type g_type_float(V_FLOAT);
