@@ -203,14 +203,6 @@ ValueType ToFloat::ConstVal(TypeCheckBase *tc, VTValue &val) const {
     return V_FLOAT;
 }
 
-ValueType ToInt::ConstVal(TypeCheckBase *tc, VTValue &val) const {
-    auto t = child->ConstVal(tc, val);
-    if (t == V_VOID) return t;
-    assert(t == V_FLOAT);
-    val = VTValue((iint)val.f);
-    return V_INT;
-}
-
 ValueType ToBool::ConstVal(TypeCheckBase *tc, VTValue &val) const {
     auto t = child->ConstVal(tc, val);
     if (t == V_VOID) return t;

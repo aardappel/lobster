@@ -321,7 +321,8 @@ UNARY_NODE(UnaryMinus, TName(T_MINUS), false, INITMETHOD SIMPLEMETHOD CONSTMETHO
 COER_NODE(ToFloat, "tofloat", CONSTMETHOD)
 COER_NODE(ToString, "tostring", )
 COER_NODE(ToBool, "tobool", CONSTMETHOD)
-COER_NODE(ToInt, "toint", CONSTMETHOD)
+// A typeid already occupies an integer slot. Its value is assigned during code generation.
+COER_NODE(ToInt, "toint", )
 NARY_NODE(Block, "block", false, RETURNSMETHOD CONSTMETHOD OPTMETHOD)
 BINARY_NODE_T(IfThen, "if", false, Node, condition, Block, truepart, STATEMENTMETHOD)
 TERNARY_NODE_T(IfElse, "if", false, Node, condition, Block, truepart, Block, falsepart, RETURNSMETHOD STATEMENTMETHOD)
