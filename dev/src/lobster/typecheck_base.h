@@ -57,6 +57,7 @@ struct TypeCheckBase {
     struct LoopFlow {
         vector<TypeRef> entry;
         vector<FlowDemotion> demoted;
+        bool has_break = false;
     };
     struct Scope {
         SubFunction *sf = nullptr;

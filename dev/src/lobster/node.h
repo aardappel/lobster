@@ -327,7 +327,9 @@ COER_NODE(ToInt, "toint", )
 NARY_NODE(Block, "block", false, RETURNSMETHOD CONSTMETHOD OPTMETHOD)
 BINARY_NODE_T(IfThen, "if", false, Node, condition, Block, truepart, STATEMENTMETHOD)
 TERNARY_NODE_T(IfElse, "if", false, Node, condition, Block, truepart, Block, falsepart, RETURNSMETHOD STATEMENTMETHOD)
-BINARY_NODE_T(While, "while", false, Node, condition, Block, wbody, RETURNSMETHOD STATEMENTMETHOD)
+BINARY_NODE_T(While, "while", false, Node, condition, Block, wbody, \
+    bool has_break = false; \
+    RETURNSMETHOD STATEMENTMETHOD)
 BINARY_NODE_T(For, "for", false, Node, iter, Block, fbody, STATEMENTMETHOD)
 // The borrow of the elements of the vector being iterated, when that is a variable or field
 // path and the elements are references, which the loop variable may borrow rather than own,

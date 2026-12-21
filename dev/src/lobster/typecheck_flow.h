@@ -278,6 +278,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         TypeCheckCondition(node.condition, &node, "while");
         EnterLoop();
         TypeCheckBranch(true, node.condition, node.wbody, 0);
+        node.has_break = scopes.back().loop_flow.back().has_break;
         LeaveLoop();
         return VoidNode(node);
     }
@@ -346,7 +347,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         if (scopes.back().loop_flow.empty())
             Error(node, Q(node.Name()), " must occur inside a ", Q("while"), " or ", Q("for"));
         else
-            RecordLoopFlowExit();
+            RecordLoopFlowExit(Is<Break>(node) != nullptr);
         return VoidNode(node);
     }
 
@@ -657,11 +658,9 @@ bool IfElse::Terminal(TypeCheckBase &tc) const {
 }
 
 bool While::Terminal(TypeCheckBase &tc) const {
-    // NOTE: if wbody is terminal, that does not entail the loop is, since
-    // condition may be false on first iteration.
-    // Instead, it is only terminal if this is an infinite loop.
+    // Only a break targeting this loop can leave it when the condition is always true.
     VTValue val;
-    return condition->ConstVal(&tc, val) != V_VOID && val.i;
+    return !has_break && condition->ConstVal(&tc, val) != V_VOID && val.i;
 }
 
 bool Break::Terminal(TypeCheckBase &) const {

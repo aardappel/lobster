@@ -319,8 +319,9 @@ struct TypeCheckLocations : virtual TypeCheckBase {
     // writes still reach the loop exit (directly or over a later iteration).
     // Save those demotions at the actual jump, before a branch restores the
     // incoming types for its siblings. Only the innermost loop is its target.
-    void RecordLoopFlowExit() {
+    void RecordLoopFlowExit(bool is_break) {
         auto &loop = scopes.back().loop_flow.back();
+        if (is_break) loop.has_break = true;
         for (auto [i, was] : enumerate(loop.entry)) {
             auto &fi = flowstack[i];
             if (!fi.now->Equal(*was)) loop.demoted.push_back({ i, fi.demoted_by });

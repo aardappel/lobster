@@ -153,6 +153,9 @@ def errors_tests():
     expect_error("class N:\n    v = 1\nvar a:N? = N \{\}\n" +
                  "if a:\n    while rnd(2):\n        a = nil\n    return a.v\nreturn 0",
                  "dereferencing nillable")
+    // A break lets a branch ending in an unconditional loop fall through.
+    expect_error("class N:\n    x = 1\ndef get(n:N?):\n    if not n:\n        while true: break\n" +
+                 "    return n.x\nreturn get(N \{\})", "dereferencing nillable")
     // A call to a specialization typechecked for an earlier call replays its writes
     // against this call's promotions.
     expect_error("class N:\n    v = 1\nvar a:N? = N \{\}\ndef f(): a = nil\n" +
