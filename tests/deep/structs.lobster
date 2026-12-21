@@ -374,6 +374,9 @@ def structs_tests():
     test_eq(dsrd.s, "hellohello")
     test_seq(dsrd.v, [ 123, 123 ])
     let dsrs = [ DSR { "one", [ 1 ] }, DSR { "two", [ 2 ] } ]
+    dsrs.top()  // Discard a borrowed struct. Its fields still belong to the vector.
+    test_eq(dsrs[1].s, "two")
+    test_seq(dsrs[1].v, [ 2 ])
     dsrd = dsr_double(dsrs[1])
     test_eq(dsrd.s, "twotwo")
     let dsrn = DSRN { "A", DSR { "B", [ 64 ] } }
