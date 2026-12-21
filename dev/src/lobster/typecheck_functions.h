@@ -544,16 +544,18 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
             RecordInactiveReturn(*node.sf->parent);
         } else if (!Is<DefaultVal>(node.child)) {
             auto scchild = (Node *)SkipCoercions(node.child);
-            if (auto mrs = Is<MultipleReturn>(scchild)) {
-                RetVal(mrs->exptype, node.sf, node);
+            auto mrs = Is<MultipleReturn>(scchild);
+            auto type = node.child->exptype;
+            // TT can keep just the first value of a multiple return.
+            auto value = mrs ? mrs->children[0] : scchild;
+            auto vector_alias = type->ElementIfNil()->t == V_VECTOR && !Is<VectorConstructor>(value);
+            RetVal(type, node.sf, node, vector_alias);
+            if (mrs) {
                 for (auto [i, mr] : enumerate(mrs->children)) {
                     if (i < node.sf->reqret)
                         SubType(mr, node.sf->returntype->Get(i), ArgName(i), node);
                 }
             } else {
-                auto type = node.child->exptype;
-                auto vector_alias = type->ElementIfNil()->t == V_VECTOR && !Is<VectorConstructor>(scchild);
-                RetVal(type, node.sf, node, vector_alias);
                 SubType(node.child, node.sf->returntype, "", node);
             }
         } else {
