@@ -290,11 +290,10 @@ int main(int argc, char* argv[]) {
             string dump;
             string pakfile;
             auto start_time = SecondsSinceStart();
-            dump.clear();
-            pakfile.clear();
             opts.query = !query.kind.empty() ? &query : nullptr;
             for (;;) {
                 c_codegen.clear();
+                pakfile.clear();  // Each compilation appends its own files and directory.
                 auto err = Compile(nfr, fn, {}, opts, c_codegen,
                                    parsedump ? &dump : nullptr, lpak ? &pakfile : nullptr);
                 if (!err.empty()) return fail(err);
