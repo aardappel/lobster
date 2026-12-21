@@ -205,13 +205,6 @@ struct SharedField : Named {
 // check treats as the same location as every element (see LValContext::IsPrefix). All markers
 // have idx -1, which is what tells them apart from real fields.
 inline SharedField elem_field { "[..]", -1 };
-inline SharedField *ElemField(int64_t i) {
-    // Map nodes never move, so the pointers stay valid for the life of the program.
-    static map<int64_t, SharedField> fields;
-    auto it = fields.find(i);
-    if (it == fields.end()) it = fields.try_emplace(i, cat("[", i, "]"), -1).first;
-    return &it->second;
-}
 inline bool IsElemField(const SharedField *f) { return f->idx == -1; }
 
 struct Overload;
@@ -959,6 +952,13 @@ struct SymbolTable {
 
     unordered_map<string_view, SharedField *> fields;  // Key points to value!
     vector<SharedField *> fieldtable;
+    // Constant indices share a stable marker for the lifetime of this compilation.
+    map<int64_t, SharedField> elem_fields;
+    SharedField *ElemField(int64_t i) {
+        auto it = elem_fields.find(i);
+        if (it == elem_fields.end()) it = elem_fields.try_emplace(i, cat("[", i, "]"), -1).first;
+        return &it->second;
+    }
 
     unordered_map<string, vector<Function *>> functions;
     // All named functions incl. ones in nested scopes, grouped per name

@@ -308,6 +308,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
     Node *Check(Indexing &node, size_t reqret, TypeRef /*parent_bound*/) {
         if (auto nn = OperatorOverload(node, reqret)) return nn;
         TT(node.index, 1, LT_BORROW);
+        if (auto ic = Is<IntConstant>(node.index)) node.elem = st.ElemField(ic->integer);
         DecBorrowers(node.index->lt, node);
         auto vtype = node.object->exptype;
         auto itype = node.index->exptype;

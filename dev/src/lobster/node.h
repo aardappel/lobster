@@ -314,7 +314,8 @@ ZERO_NODE(ErrorValue, "error", false, )
 UNARY_NODE(TypeOf, TName(T_TYPEOF), false, )
 
 BINARY_NODE(Seq, "statements", false, head, tail, )
-BINARY_NODE(Indexing, "indexing operation", false, object, index, TRAPMETHOD)
+BINARY_NODE(Indexing, "indexing operation", false, object, index, TRAPMETHOD
+    SharedField *elem = &elem_field;)
 UNARY_NODE(PostIncr, TName(T_INCR), true, )
 UNARY_NODE(PostDecr, TName(T_DECR), true, )
 UNARY_NODE(UnaryMinus, TName(T_MINUS), false, INITMETHOD SIMPLEMETHOD CONSTMETHOD)
@@ -1125,8 +1126,7 @@ LValContext::LValContext(const Node &n) {
             derefs.insert(0, dot->fld);
             t = dot->child;
         } else if (auto idx = Is<Indexing>(t)) {
-            auto ic = Is<IntConstant>(idx->index);
-            derefs.insert(0, ic ? ElemField(ic->integer) : &elem_field);
+            derefs.insert(0, idx->elem);
             t = idx->object;
         } else {
             break;
