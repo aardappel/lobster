@@ -137,6 +137,15 @@ run_test("types"):
         f(a)  // Promoted type should be passed.
 
     do():
+        class Box:
+            v = 1
+        let b = Box {}
+        def box(): return b
+        var s:string? = "hello"
+        box().v, s = 2, nil
+        assert b.v == 2 and s == nil
+
+    do():
         // Use of type variables:
         class A<T>:
             ts:[T]             // Type vars may occur nested.

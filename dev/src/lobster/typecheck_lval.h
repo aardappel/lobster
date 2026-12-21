@@ -167,8 +167,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                 RecordOwningAlias(*idr->sid, mr->children[i], nullptr);
             CheckLval(left, righttype);
             FlowItem fi(*left, left->exptype);
-            assert(fi.IsValid());
-            AssignFlowDemote(fi, righttype, CF_NONE, node);
+            if (fi.IsValid()) left->exptype = AssignFlowDemote(fi, righttype, CF_NONE, node);
             SubTypeT(righttype, left->exptype, node, "right");
             StorageType(left->exptype, *left);
             // TODO: should call tc.AssignFlowPromote(*left, vartype) here?
