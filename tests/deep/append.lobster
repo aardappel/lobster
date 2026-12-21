@@ -63,6 +63,12 @@ def append_tests():
         return x
     order += side("a") + side("b")
     test_eq(order, "[a][b]ab")
+    var digit = 0
+    def next_digit(): return string(digit++)
+    var digits = next_digit() + next_digit() + next_digit() + next_digit() + next_digit()
+    digits += next_digit() + next_digit() + next_digit()
+    digits = digits + next_digit() + next_digit()
+    test_eq(digits, "0123456789")
     // `s = s + ..` is the same append.
     var u = "x"
     u = u + "y" + 1 + "z"

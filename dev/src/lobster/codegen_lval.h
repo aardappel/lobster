@@ -928,15 +928,13 @@ struct CodeGenLval : virtual CodeGenBase {
     // appended, so a side effect on the string being appended to lands before the append, as
     // it did when the right hand side was a value of its own.
     void GenStringAppend(const Node *lval, const Node *rhs, size_t retval) {
-        node_small_vector ops;
-        FlattenConcat(rhs, ops);
-        GenStringAppendOps(lval, ops, retval);
+        GenStringAppendOps(lval, FlattenConcat(rhs), retval);
     }
 
     // The pieces stay on the temp stack for the assignment to take, the way a right hand side
     // it generated itself would, so the list of them is only handed over once they are all
     // there: generating one may append to a string of its own.
-    void GenStringAppendOps(const Node *lval, const node_small_vector &ops, size_t retval) {
+    void GenStringAppendOps(const Node *lval, const ConcatOperands &ops, size_t retval) {
         vector<AppendOp> pieces;
         int values = 0;
         // A string on the stack the appends may find to be the one they append to: a borrow,
@@ -996,8 +994,7 @@ struct CodeGenLval : virtual CodeGenBase {
         // `s = s + ..` is `s += ..`, which appends in place, see GenStringAppend.
         if (node.left->exptype->t == V_STRING) {
             if (auto idr = Is<IdentRef>(node.left)) {
-                node_small_vector ops;
-                FlattenConcat(node.right, ops);
+                auto ops = FlattenConcat(node.right);
                 auto first = Is<IdentRef>(ops[0]);
                 if (ops.size() > 1 && first && first->sid == idr->sid) {
                     ops.erase(0);

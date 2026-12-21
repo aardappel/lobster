@@ -1198,19 +1198,18 @@ struct CodeGenBase {
 
     // The operands of a chain of string concatenations, in order: what GenConcatOp allocates
     // one string for, and GenStringAppendOps appends one by one.
-    static void FlattenConcat(const Node *n, node_small_vector &strs) {
-        strs.push_back((Node *)n);
-        for (;;) {
-            auto c = SkipDecrefWrapper(strs[0]);
-            auto p = Is<Plus>(c);
-            if (p && p->left->exptype->t == V_STRING && p->right->exptype->t == V_STRING) {
-                strs.erase(0);
-                strs.insert(0, p->right);
-                strs.insert(0, p->left);
-            } else {
-                break;
-            }
+    using ConcatOperands = small_vector<const Node *, 4>;
+    static ConcatOperands FlattenConcat(const Node *n) {
+        ConcatOperands strs;
+        // Walking the left spine encounters right operands in reverse evaluation order.
+        while (auto p = Is<Plus>(SkipDecrefWrapper(n))) {
+            if (p->left->exptype->t != V_STRING || p->right->exptype->t != V_STRING) break;
+            strs.push_back(p->right);
+            n = p->left;
         }
+        strs.push_back(n);
+        std::reverse(strs.begin(), strs.end());
+        return strs;
     }
 
     int TempStackSize() {
