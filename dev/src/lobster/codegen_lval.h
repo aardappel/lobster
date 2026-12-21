@@ -596,9 +596,7 @@ struct CodeGenLval : virtual CodeGenBase {
         TrackUseDef(op == LV_SADD ? sappend_slots : LvalModifierUses(op, width), 0);
         if (f_lval_packed) {
             GenLvalModifierPacked(op, type);
-            return;
-        }
-        if (op == LV_WRITE) {
+        } else if (op == LV_WRITE) {
             CopyConsumed(cb, Lval(0, type), Slot(1, type));
         } else if (op == LV_WRITEREF) {
             // Whatever was there loses a reference to make way for what is written over it.
