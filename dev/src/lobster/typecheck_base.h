@@ -519,13 +519,13 @@ struct TypeCheckBase {
             }
             case V_STRUCT_R:
             case V_STRUCT_S: {
-                if (type->t != bound->t) return false;
+                // A mutable vector must retain its element type even for identical layouts.
+                if (type->t != bound->t || (cf & CF_EXACTTYPE)) return false;
                 auto sd = SuperDistance(bound->udt, type->udt);
                 if (sd < 0) return false;
                 // The members of an abstract struct family all have the family's layout, so
-                // a value converts to any of its supertypes in it, like an object does (and
-                // like for those, only to the exact type as a vector element).
-                if (bound->udt->family_root) return cf & CF_EXACTTYPE ? sd == 0 : true;
+                // a value converts to any of its supertypes in it, like an object does.
+                if (bound->udt->family_root) return true;
                 // A struct is exactly its fields, so a subclass only converts to a superclass
                 // that adds none: losing the extra ones would be a silent truncation.
                 return type->udt->sfields.size() == bound->udt->sfields.size();

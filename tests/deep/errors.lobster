@@ -363,6 +363,10 @@ def errors_tests():
     expect_error("let a = 1\nreturn a()", "doesn\'t have a function type")
     // struct types cannot be made nilable.
     expect_error("struct S:\n    s:string\nlet z = nil::S\nreturn 1", "nillable")
+    // Equal slot layouts don't make mutable vectors interchangeable.
+    expect_error("struct S:\n    x:int\nstruct T : S\nlet a = [ T \{ 1 \} ]\n" +
+                 "let b:[S] = a\nb.push(S \{ 2 \})\nreturn a",
+                 "requires type `[S]`, got `[T]`")
     // A struct with more fields than the one wanted is never shortened for you,
     // not for a function and not to pick an overload of a builtin.
     expect_error("import vec\ndef f(v:int2): return v.x\nreturn f(int3 \{ 1, 2, 3 \})",
