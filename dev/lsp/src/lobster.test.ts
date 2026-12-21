@@ -347,6 +347,20 @@ console.log("Querying functions and their parameters");
 	query(6, 'c').then(r => assert(r.declartionLocation?.line == 6, "Parameter of an uncalled function?", r));
 }
 
+console.log("Indexing calls through variables");
+{
+	const file = path.resolve('testFixture/callbacks.lobster');
+	const indexFile = path.resolve('out', 'callbacks-index.json');
+	parseLobster(settings, file, indexFile).then(() => {
+		const program = ProgramIndex.read(indexFile, name => path.resolve('testFixture', name))!;
+		const calls = (name: string) =>
+			program.defs.find(d => d.kind == 'var' && d.name == name)?.uses.map(u => u.line).join();
+		assert(calls('callback') == '3', "Call through a function type?", calls('callback'));
+		assert(calls('increment') == '4', "Call through an inferred function?", calls('increment'));
+		assert(calls('f') == '6', "Call in an unused function?", calls('f'));
+	});
+}
+
 console.log("Indexing definitions");
 {
 	const dir = path.resolve('testFixture/unused');

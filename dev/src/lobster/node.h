@@ -522,6 +522,12 @@ struct GenericCall : List {
     // has the variable scopes: what is called when no function or builtin
     // takes precedence over it, see TypeCheck.
     SpecIdent *cand_var = nullptr;
+    // A function opens a scope of its own, so one declared in the same block as the
+    // variable counts as deeper and wins. A builtin wins over both.
+    bool CallsVariable() const {
+        return cand_var && !cand_native &&
+               (!cand_function || cand_var->id->scopelevel >= cand_function->scopelevel);
+    }
     GenericCall(const Line &ln, string_view name, string_view ns, bool fromdot, bool noparens,
                 bool super, vector<UnTypeRef> *spec)
         : List(ln), name(name), ns(ns), fromdot(fromdot), noparens(noparens), super(super) {
@@ -603,6 +609,7 @@ struct AutoConstructor : List {
 struct Call : List {
     int vtable_idx = -1;
     SubFunction *sf;
+    Ident *called_var = nullptr;  // The name used to call a statically resolved function value.
     vector<UnTypeRef> specializers;
     bool super = false;
     // Typechecking gave up on this call (see TypeChecker::GiveUpCall), so `sf` says nothing

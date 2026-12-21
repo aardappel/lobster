@@ -79,11 +79,15 @@ struct Indexer {
             if (auto ir = Is<IdentRef>(n)) {
                 Ref(n->line, ir->sid->id);
             } else if (auto c = Is<Call>(n)) {
+                if (c->called_var) Ref(n->line, c->called_var);
                 if (!c->failed) Ref(n->line, c->sf->overload);
+            } else if (auto dc = Is<DynCall>(n)) {
+                Ref(n->line, dc->sid->id);
             } else if (auto fr = Is<FunRef>(n)) {
                 Ref(n->line, fr->sf->overload);
             } else if (auto gc = Is<GenericCall>(n)) {
-                if (gc->cand_function) Ref(n->line, gc->cand_function->overloads[0]);
+                if (gc->CallsVariable()) Ref(n->line, gc->cand_var->id);
+                else if (gc->cand_function) Ref(n->line, gc->cand_function->overloads[0]);
             } else if (auto d = Is<Dot>(n)) {
                 auto type = d->child->exptype;
                 if (!type.Null() && IsUDT(type->t)) {

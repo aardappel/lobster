@@ -906,6 +906,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             return dc;
         } else {
             auto c = new Call(dc->line, sf);
+            c->called_var = dc->sid->id;
             c->children.append(dc->children.data(), dc->children.size());
             dc->children.clear();
             c->exptype =
@@ -925,11 +926,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         auto nf = node.cand_native;
         auto fld = node.cand_field;
         auto ff = node.cand_function;
-        // A variable holding a function value is what gets called when there is one in scope and
-        // no function of the name is declared in a deeper scope: a function opens a scope of its
-        // own, so one declared in the same block as the variable counts as deeper and wins. A
-        // builtin wins over both.
-        if (node.cand_var && !nf && (!ff || node.cand_var->id->scopelevel >= ff->scopelevel)) {
+        if (node.CallsVariable()) {
             if (node.super) ErrorAlways(node, "super must precede function call");
             // This node stays in the tree while the new one is typechecked, as it does in the
             // other cases below: what walks the argument lists it may be in meanwhile (see
