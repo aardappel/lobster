@@ -393,6 +393,11 @@ def errors_tests():
     expect_error("def f(v:[typeid]): v.push(typeof int)\nlet v = [ typeof float ]\nf(v)\n" +
                  "return v", "requires type `[typeid]`, got `[typeid<float>]`")
     expect_error("let t:typeid<int, float> = typeof int\nreturn t", "takes a single type")
+    // An alias cannot add nil or a different class to a mutable vector.
+    expect_error("let a = [ \"x\" ]\nlet b:[string?] = a\nb[0] = nil\nreturn a",
+                 "requires type `[string?]`, got `[string]`")
+    expect_error(tidclasses + "let a:[S?] = [ S \{\} ]\nlet b:[B?] = a\nb[0] = B \{\}\nreturn a",
+                 "requires type `[B?]`, got `[S?]`")
 
     // Declaring a variable or function with the same name as a namespace (or
     // declaring a namespace over an existing declaration) is an error, since

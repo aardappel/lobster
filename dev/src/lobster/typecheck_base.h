@@ -479,6 +479,11 @@ struct TypeCheckBase {
                        type->sf->returntype->t == V_VOID &&
                        type->sf->args.empty();
             case V_NIL: {
+                // An alias of a mutable vector must accept exactly the same elements,
+                // both nil itself and the same type of non-nil values.
+                if (cf & CF_EXACTTYPE)
+                    return type->t == V_NIL &&
+                           UnConvertsTo(type->Element(), bound->Element(), cf, V_NIL, V_NIL);
                 auto scf = ConvertFlags(cf & CF_UNIFICATION);
                 return (type->t == V_NIL && UnConvertsTo(type->Element(), bound->Element(), scf, V_NIL, V_NIL)) ||
                        (!type->Numeric() && type->t != V_VOID && !IsStruct(type->t) &&
