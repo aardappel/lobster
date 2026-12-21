@@ -259,10 +259,8 @@ struct GenericTypeVariable {
 };
 
 struct DispatchEntry {
-    // A method implementation or a switch case. Both absent for unused entries, including
-    // abstract types that only serve as dispatch roots.
+    // Null for unused entries, including abstract types that only serve as dispatch roots.
     SubFunction *sf = nullptr;
-    int case_index = -1;
     UDT *dispatch_root = nullptr;
     // Shared return type if root of dispatch.
     TypeRef returntype = nullptr;

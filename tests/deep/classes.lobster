@@ -242,6 +242,11 @@ def classes_tests():
             case DCCircle: s.area2x()
             case DCSquare: s.area2x()
     test_seq(areas, [ 24, 18 ])
+    def circle() -> DCShape: return DCCircle {}
+    let area = switch circle():
+        case DCSquare: 0
+        case DCCircle: 24
+    test_eq(area, 24)
     // Superclass method via super.
     test_eq((DCSquare {}).sup(), "sqabstract")
     // Fields from the abstract base.

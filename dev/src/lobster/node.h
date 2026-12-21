@@ -341,7 +341,8 @@ ZERO_NODE(ForLoopElem, "for loop element", false, \
 ZERO_NODE(ForLoopCounter, "for loop counter", false, )
 BINARY_NODE_T(Switch, "switch", false, Node, value, List, cases, \
     STATEMENTMETHOD \
-    int vtable_idx = -1; \
+    struct TypeCase { UDT *type; int index; }; \
+    vector<TypeCase> type_cases; \
     RETURNSMETHOD)
 // An `out_of_range` case has an empty pattern like `default` does (so it lands in the same
 // jump table slot), but unlike `default` it doesn't switch off enum exhaustiveness checking.

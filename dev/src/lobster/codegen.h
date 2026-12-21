@@ -215,12 +215,7 @@ struct CodeGen final : CodeGenBuiltin, CodeGenTypeTable, CodeGenOps, CodeGenRefC
         // Now fill in the vtables.
         for (auto udt : st.udttable) {
             for (auto [i, de] : enumerate(udt->dispatch_table)) {
-                if (de->sf) {
-                    vtables[udt->vtable_start + i] = de->sf->idx;
-                    assert(de->case_index < 0);
-                } else if (de->case_index >= 0) {
-                    vtables[udt->vtable_start + i] = -de->case_index - 2;
-                }
+                if (de->sf) vtables[udt->vtable_start + i] = de->sf->idx;
             }
         }
 

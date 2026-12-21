@@ -891,8 +891,6 @@ struct TypeCheckBase {
         return !arg.sid->id->single_assignment || argtype->t == V_STRUCT_R;
     }
 
-    // Dispatch tables, shared by dynamic dispatch and switches on types.
-
     // Adds an entry to the dispatch table of each class in root.subudts (which includes
     // `root`), at the first index free in all of them, with `entry(i)` giving the one for
     // root.subudts[i]. Returns the entry of `root`, which stands for the whole dispatch.

@@ -468,7 +468,6 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         if (on_types) {
             auto &dispatch_udt = *ptype->udt;
             dispatch_udt.subudts_dispatched_where = "switch";
-            vector<int> case_picks;
             for (auto udt : dispatch_udt.subudts) {
                 int pick = -1;
                 if (!udt->g.is_abstract) {
@@ -492,15 +491,9 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
                     }
                     if (pick < 0) pick = default_case;
                     if (pick < 0) Error(node, "no case applies to ", Q(udt->name));
+                    else node.type_cases.push_back({ udt, pick });
                 }
-                case_picks.push_back(pick);
             }
-            // FIXME: check here if any vtable entries are equal so we don't need to store
-            // a new one.
-            // Add cases to all vtables.
-            node.vtable_idx = AddDispatchEntries(dispatch_udt, [&](size_t i) {
-                return DispatchEntry{ nullptr, case_picks[i] };
-            })->vtable_idx;
         } else if (default_loc < 0) {
             if (ptype->IsEnum()) {
                 for (auto [i, ev] : enumerate(ptype->e->vals)) {

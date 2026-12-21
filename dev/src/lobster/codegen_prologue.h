@@ -19,7 +19,7 @@ namespace lobster {
 
 struct CodeGenPrologue : virtual CodeGenBase {
     vector<type_elem_t> ser_ids;
-    vector<int> vtables;  // -1 = uninit, -2 and lower is case idx, positive is code offset.
+    vector<int> vtables;  // Subfunction indices, -1 for unused slots.
     // The string constants the code carries as objects, see EmitConstantStrings, and the index
     // of the one for each distinct string, so a literal that occurs more than once has one.
     vector<string_view> constant_strings;
@@ -367,7 +367,6 @@ struct CodeGenPrologue : virtual CodeGenBase {
                   "extern void DecDeleteStr(VMRef, LString *);\n"
                   "extern void AssertFailed(VMRef, int, int, LString *);\n"
                   "extern void RestoreBackup(VMRef, int);\n"
-                  "extern int GetTypeSwitchID(VMRef, LObject *, int);\n"
                   "extern void PushFunId(VMRef, const int *, StackPtr);\n"
                   "extern void PopFunId(VMRef);\n"
                   #if LOBSTER_FRAME_PROFILER
@@ -394,8 +393,6 @@ struct CodeGenPrologue : virtual CodeGenBase {
             sd += "    ";
             if (id >= 0) {
                 append(sd, "(fun_base_t)", FunName(id));
-            } else if (id <= -2) {
-                append(sd, "(fun_base_t)", -id - 2);  // Bit of a hack, would be nice to separate.
             } else {
                 sd += "0";
             }

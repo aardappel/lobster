@@ -1180,7 +1180,6 @@ void CRtAssertFailed(VM *vm, int line, int fileidx, LString *text) {
     vm->AssertFailed(line, fileidx, text);
 }
 void CRtRestoreBackup(VM *vm, int i) { RestoreBackup(*vm, i); }
-int CRtGetTypeSwitchID(VM *vm, LObject *self, int vtable_idx) { return GetTypeSwitchID(*vm, self, vtable_idx); }
 void CRtPushFunId(VM *vm, const int *id, StackPtr locals) { PushFunId(*vm, id, locals); }
 void CRtPopFunId(VM *vm) { PopFunId(*vm); }
 #if LOBSTER_FRAME_PROFILER
@@ -1335,7 +1334,6 @@ const void *vm_ops_jit_table[] = {
     "DecDeleteStr", (void *)CRtDecDeleteStr,
     "AssertFailed", (void *)CRtAssertFailed,
     "RestoreBackup", (void *)CRtRestoreBackup,
-    "GetTypeSwitchID", (void *)CRtGetTypeSwitchID,
     "PushFunId", (void *)CRtPushFunId,
     "PopFunId", (void *)CRtPopFunId,
     #if LOBSTER_ENGINE

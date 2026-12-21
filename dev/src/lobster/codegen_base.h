@@ -882,7 +882,7 @@ struct CodeGenBase {
             "span", "uint64_t", "int64_t", "memcpy", "memmove", "GLFrame", "Entry", "IDXErr",
             "IDXErrS", "BackupVar", "DecOwned", "RcStat", "DecDelete", "DecDeleteVec", "DecDeleteObj",
             "DecDeleteStr", "AssertFailed",
-            "RestoreBackup", "GetTypeSwitchID", "PushFunId", "PopFunId", "StartProfile",
+            "RestoreBackup", "PushFunId", "PopFunId", "StartProfile",
             "EndProfile", "STRING_DATA", "pctx",
         };
         if (reserved.count(name)) return true;

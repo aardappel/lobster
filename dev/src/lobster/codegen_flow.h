@@ -524,28 +524,13 @@ struct CodeGenFlow : virtual CodeGenBase {
     }
 
     void GenerateTypeDispatch(const Switch &node, size_t retval) {
-        auto dispatch_udt = node.value->exptype->udt;
-        auto de = dispatch_udt->dispatch_table[node.vtable_idx].get();
-        assert(de->dispatch_root && !de->sf && de->returntype.Null() &&
-               de->subudts_size == dispatch_udt->subudts.size());
-        (void)de;
         // The value is borrowed, so its slots are just given up.
         TrackUseDef(ValWidth(node.value->exptype), 0);
-        int range = (int)node.cases->children.size();
-        // Which case each type the value can have belongs to is known right here, and so is the
-        // type index each of those types carries, so the switch tests that index directly. Going
-        // thru GetTypeSwitchID instead would be two dependent loads at runtime (the type table for
-        // the vtable offset, then the vtable for the case) to arrive at the same constant.
-        vector<vector<int>> case_values(range);
-        for (auto sub : dispatch_udt->subudts) {
-            auto sde = sub->dispatch_table[node.vtable_idx].get();
-            if (!sde || sde->case_index < 0) continue;
-            assert(sde->case_index < range);
-            // A struct in an abstract struct family carries its family index instead, which
-            // makes for a dense switch.
-            case_values[sde->case_index].push_back(IsStruct(node.value->exptype->t)
-                                                       ? sub->FamilyIndex()
-                                                       : (int)GetTypeTableOffset(&sub->thistype));
+        // Use the cases selected during typechecking, even if inlining narrowed the receiver.
+        vector<vector<int>> case_values(node.cases->children.size());
+        for (auto [sub, index] : node.type_cases) {
+            case_values[index].push_back(sub->family_root ? sub->FamilyIndex()
+                                                         : (int)GetTypeTableOffset(&sub->thistype));
         }
         GenerateJumpTableMain(node, retval, case_values);
     }
