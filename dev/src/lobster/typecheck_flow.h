@@ -48,7 +48,16 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         TypeRef tleft, tright;
         TypeCheckAndOrSub(ao.left, Is<Or>(ao), true, tleft);
         auto flowstart = CheckFlowTypeChanges(Is<And>(ao), ao.left);
+        auto left_end = flowstack.size();
         TypeCheckAndOrSub(ao.right, only_true_type, reqret, tright);
+        // Replaying the left condition alone would undo a write by the right,
+        // e.g. `x != nil and clear_x()`. Save only the exceptional cases.
+        changed_left_flow.erase(&ao);
+        for (auto i = flowstart; i < left_end; i++) {
+            if (!flowstack[i].demoted_by) continue;
+            changed_left_flow[&ao].assign(flowstack.begin() + flowstart, flowstack.begin() + left_end);
+            break;
+        }
         CleanUpFlow(flowstart);
         if (only_true_type && Is<And>(ao)) {
             ao.exptype = tright;

@@ -22,6 +22,8 @@ namespace lobster {
 
 struct TypeCheckLocations : virtual TypeCheckBase {
     vector<FlowItem> flowstack;
+    // Left operand promotions that changed while checking the right operand.
+    unordered_map<const BinOp *, vector<FlowItem>> changed_left_flow;
     // What FlowItem::demoted_by points to.
     vector<unique_ptr<Demotion>> demotions;
     // The function whose writes ReplayAssigns is checking at the current call site.
@@ -223,12 +225,11 @@ struct TypeCheckLocations : virtual TypeCheckBase {
     void CheckFlowTypeChangesAndOr(bool iftrue, const BinOp *condition) {
         // AND only works for then, and OR only for else.
         if (iftrue == (Is<And>(condition) != nullptr)) {
-            // This allows for a chain of and's without allowing mixed operators.
-            auto cleft = SkipCoercions(condition->left);
-            if (typeid(*cleft) == typeid(*condition)) {
-                CheckFlowTypeChanges(iftrue, condition->left);
+            auto it = changed_left_flow.find(condition);
+            if (it != changed_left_flow.end()) {
+                flowstack.insert(flowstack.end(), it->second.begin(), it->second.end());
             } else {
-                CheckFlowTypeChangesSub(iftrue, condition->left);
+                CheckFlowTypeChanges(iftrue, condition->left);
             }
             CheckFlowTypeChangesSub(iftrue, condition->right);
         }
