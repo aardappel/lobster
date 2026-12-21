@@ -452,37 +452,31 @@ struct CodeGenFlow : virtual CodeGenBase {
         int64_t range = maxi - mini + 1;
         if (num < min_vals || range / num > min_load_factor)
             return false;
-        // Emit jump table version.
-        TrackUseDef(1, 0);
-        GenerateJumpTableMain(node, retval, (int)range, (int)mini, (int)maxi);
-        return true;
-    }
-
-    void GenerateJumpTableMain(const Switch &node, size_t retval, int range, int mini, int maxi,
-                               const vector<vector<int>> *case_values = nullptr) {
-        auto deflab = Label();
-        vector<int> ilab(range + 1, deflab);
-        // Figure out labels first, so we can generate code for it all at once.
-        vector<int> labels;
+        // Inlining can turn different expressions into overlapping constant patterns
+        // after type checking. As in the sequential switch, the first match wins.
+        vector<vector<int>> case_values(node.cases->children.size());
+        vector<bool> claimed((size_t)range);
         for (auto [i, n] : enumerate(node.cases->children)) {
-            auto cas = AssertIs<Case>(n);
-            auto lab = Label();
-            labels.push_back(lab);
-            for (auto c : cas->pattern->children) {
-                if (case_values) {
-                    ilab[i] = lab;
-                } else {
-                    auto [istart, iend] = get_range(c);
-                    assert(istart && iend);
-                    for (auto i = istart->integer; i <= iend->integer; i++) {
-                        ilab[i - mini] = lab;
-                    }
+            for (auto c : AssertIs<Case>(n)->pattern->children) {
+                auto [istart, iend] = get_range(c);
+                for (auto v = istart->integer; v <= iend->integer; v++) {
+                    if (claimed[v - mini]) continue;
+                    claimed[v - mini] = true;
+                    case_values[i].push_back((int)v);
                 }
             }
         }
+        TrackUseDef(1, 0);
+        GenerateJumpTableMain(node, retval, case_values);
+        return true;
+    }
+
+    void GenerateJumpTableMain(const Switch &node, size_t retval,
+                               const vector<vector<int>> &case_values) {
         // The cases are jump targets, so what is on the stack has to be in its slots.
         string on;
-        if (case_values) {
+        auto on_types = IsDynamicType(node.value->exptype);
+        if (on_types) {
             // The case labels are the type indices themselves, so the value to switch on is the one
             // the object carries, or the type slot of a struct in an abstract struct family, which
             // is the first of its slots, see GenerateTypeDispatch.
@@ -490,9 +484,6 @@ struct CodeGenFlow : virtual CodeGenBase {
                 ? FamilyIndexText(Slot(ValWidth(node.value->exptype), VK_INT),
                                   *node.value->exptype->udt->family_root)
                 : TypeIdOf(Read(Slot(1, VK_OBJECT)));
-        } else if (node.vtable_idx >= 0) {
-            on = cat("GetTypeSwitchID(vm, ", Read(Slot(1, VK_OBJECT)), ", ", node.vtable_idx,
-                     ")");
         } else {
             on = Read(Slot(1, VK_INT));
         }
@@ -500,7 +491,7 @@ struct CodeGenFlow : virtual CodeGenBase {
         if (cpp) {
             append(cb, "    switch (", on, ") {\n");
         } else {
-            append(cb, "    { ", node.vtable_idx >= 0 ? "int" : "long long", " top = ", on,
+            append(cb, "    { ", on_types ? "int" : "long long", " top = ", on,
                    "; switch (top) {\n");
         }
         vector<int> exitswitch;
@@ -508,30 +499,14 @@ struct CodeGenFlow : virtual CodeGenBase {
         for (auto [i, n] : enumerate(node.cases->children)) {
             bs.Start();
             auto cas = AssertIs<Case>(n);
-            auto lab = labels[i];
             auto is_last = n == node.cases->children.back();
-            // Don't actually emit labels because C code turns these into "case"
-            if (cas->pattern->children.empty()) {
-                lab = deflab;
-            }
             TrackUseDef(0, 0);
             Flush();
             append(cb, "    ");
-            if (case_values) {
-                for (auto v : (*case_values)[i]) append(cb, "case ", v, ":");
-                // A type dispatch has a case for every type the value can have, so the last one
-                // takes any other value as well, which is also where a default case sits.
-                // Without a default the C compiler has to assume the switch can be skipped, and
-                // then sees the slots the cases write to as possibly uninitialized after it.
-                assert(lab != deflab || is_last);
-                if (is_last) append(cb, "default:");
-            } else {
-                auto t = ilab.data();
-                for (auto v = mini; v <= maxi; v++) {
-                    if (*t++ == lab) append(cb, "case ", v, ":");
-                }
-                if (*t++ == lab) append(cb, "default:");
-            }
+            for (auto v : case_values[i]) append(cb, "case ", v, ":");
+            // A type switch is exhaustive. Mark the last case as the default so the C
+            // compiler knows that the slots holding the result are always initialized.
+            if (cas->pattern->children.empty() || (on_types && is_last)) append(cb, "default:");
             // A case body may stay pending until after the switch, so labels need a statement.
             cb += ";\n";
             Generate(*cas, retval);
@@ -572,7 +547,7 @@ struct CodeGenFlow : virtual CodeGenBase {
                                                        ? sub->FamilyIndex()
                                                        : (int)GetTypeTableOffset(&sub->thistype));
         }
-        GenerateJumpTableMain(node, retval, range, 0, range - 1, &case_values);
+        GenerateJumpTableMain(node, retval, case_values);
     }
 
     void Generate(const Case &node, size_t retval) {
