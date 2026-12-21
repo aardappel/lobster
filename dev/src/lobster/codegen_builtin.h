@@ -398,30 +398,26 @@ struct CodeGenBuiltin : virtual CodeGenBase {
         }
     }
 
-    // floor() and ceiling(), which are the truncation C does plus the step it is off by for a
-    // value on the wrong side of zero. The truncated value lands in the slot the result goes
-    // in, which is a variable of its own from the one the value came in.
-    void EmitFloorCeiling(const Types &args, const Types &rets, bool up) {
+    // The truncated integer and its input occupy separate variables in the same slot.
+    void EmitRounding(const Types &args, const Types &rets, BuiltinCodegen op) {
         auto base = regso - (int)args.size();
         for (int j = 0; j < (int)args.size(); j++) {
             auto v = Reused(base + j, Kind(args[j]));
             auto d = SlotVar(base + j, rets[j]);
             Write(cb, d, Cast(Kind(rets[j]), Term(v)).text, "");
+            if (op == BCG_ROUND) {
+                // Adding 0.5 to the input can round twice near a tie and even change
+                // an exact integer above 2^52. Test the fractional part instead.
+                comment("round");
+                append(cb, "    { double _frac = ", Read(v), " - (double)", Read(d), ";\n");
+                Write(cb, d, cat(Read(d), " + (_frac >= 0.5) - (_frac <= -0.5)"));
+                cb += "    }\n";
+                continue;
+            }
+            auto up = op == BCG_CEILING;
             comment(up ? "ceiling" : "floor");
             Write(cb, d, Op(4, up ? "+" : "-", Term(d),
                             Op(6, up ? ">" : "<", Term(v), Term(d))).text);
-        }
-    }
-
-    // round(), which is the truncation of the value shifted half a step away from zero.
-    void EmitRound(const Types &args, const Types &rets) {
-        auto base = regso - (int)args.size();
-        for (int j = 0; j < (int)args.size(); j++) {
-            auto v = Reused(base + j, Kind(args[j]));
-            auto half = Op(4, "-", Cast(VK_FLOAT, Op(6, ">=", Term(v), Zero(VK_INT))),
-                                   Lit("0.5"));
-            WriteExpr(SlotVar(base + j, rets[j]),
-                      Cast(Kind(rets[j]), Op(4, "+", Term(v), std::move(half))));
         }
     }
 
@@ -550,13 +546,9 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 EmitConvert(args, rets);
                 return true;
             case BCG_FLOOR:
-                EmitFloorCeiling(args, rets, false);
-                return true;
             case BCG_CEILING:
-                EmitFloorCeiling(args, rets, true);
-                return true;
             case BCG_ROUND:
-                EmitRound(args, rets);
+                EmitRounding(args, rets, nf->def.codegen);
                 return true;
             case BCG_SQRT:
                 EmitSqrt(args, rets);

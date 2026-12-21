@@ -81,6 +81,10 @@ def math_tests():
     test_eq(round(2.5), 3)
     test_eq(round(0.5), 1)
     test_eq(round(-0.5), -1)
+    test_eq(round(0.49999999999999994), 0)
+    test_eq(round(-0.49999999999999994), 0)
+    test_eq(round(float2 { 4503599627370497.0, -4503599627370497.0 }),
+            int2 { 4503599627370497, -4503599627370497 })
     test_eq(fraction(1.25), 0.25)
     test_eq(fraction(-1.25), 0.75)  // f - floor(f), so always >= 0.
     test_eq(fraction(2.0), 0.0)
