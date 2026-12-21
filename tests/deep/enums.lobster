@@ -22,6 +22,10 @@ enum de_wide:
     de_min = -9223372036854775807 - 1
     de_max = 9223372036854775807
 
+enum de_wrap:
+    de_last = 9223372036854775807
+    de_wrapped
+
 enum_flags de_bits:
     de_f1         // 1
     de_f2         // 2
@@ -57,6 +61,7 @@ def enums_tests():
     test_eq(de_f32, 32)
     test_eq(de_n, -3)
     test_eq(de_m, -2)
+    test_eq(de_wrapped, 0x8000000000000000)
     test_eq(de_g0, 0)
     test_eq(de_g1, 1)
     test_eq(de_g2, 2)

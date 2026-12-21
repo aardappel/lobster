@@ -461,7 +461,7 @@ struct Parser {
                         }
                         def->vals.emplace_back(ev);
                         if (incremental) {
-                            cur++;
+                            cur = (int64_t)((uint64_t)cur + 1);
                         } else {
                             // The smallest power of two above the previous value, or 1 after
                             // one that is not positive.
