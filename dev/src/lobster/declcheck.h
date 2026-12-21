@@ -77,6 +77,13 @@ struct DeclChecker {
         unordered_map<int, UDT *> ser_ids;
         for (auto udt : st.udttable) {
             if (udt->g.is_abstract || udt->serializable_id < 0) continue;
+            // Only a struct in an abstract family carries its type. The abstract
+            // root may have been just a pre-declaration when the attribute was read.
+            if (udt->g.is_struct && !udt->family_root) {
+                Error("serializable attribute only for non-generic non-abstract classes and"
+                      " structs with an abstract struct superclass", udt->g.line);
+                continue;
+            }
             if (!ser_ids.insert({ udt->serializable_id, udt }).second) {
                 Error(cat(udt->name, " has \"attribute serializable\" with index that is already"
                           " in use: ", udt->serializable_id), udt->g.line);

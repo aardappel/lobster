@@ -409,6 +409,14 @@ def declcheck_order_tests():
 
     // A pre-declaration continued by an abstract declaration has one specialization, which
     // is what its subclasses and every use in between refer to.
+    expect_dk_ok("""
+        struct Root
+        struct Child : Root
+            attribute serializable
+            x = 42
+        abstract struct Root
+        return Child {}.x
+        """, "42")
     expect_dk_ok("class PA\nabstract class PA\nclass PB : PA\n    x = 1\n" +
                  "def pf(a:PA) -> int: return if a is PB: 1 else: 0\n" +
                  "return pf(PB \{\})", "1")

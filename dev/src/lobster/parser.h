@@ -888,10 +888,7 @@ struct Parser {
                     if (IsNext(T_ATTRIBUTE)) {
                         auto [key, value] = ParseAttribute(gudt->attributes);
                         if (key == "serializable") {
-                            // A struct in an abstract struct family carries its type, so it
-                            // can be serialized by id like a class.
-                            if (!udt || gudt->IsGeneric() || is_abstract ||
-                                (is_struct && !FamilyRootOf(gudt))) {
+                            if (!udt || gudt->IsGeneric() || is_abstract) {
                                 Error("serializable attribute only for non-generic non-abstract"
                                       " classes and structs with an abstract struct superclass");
                             } else {
