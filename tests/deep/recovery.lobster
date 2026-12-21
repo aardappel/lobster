@@ -64,6 +64,13 @@ def recovery_tests():
         print(f(1))
         """, [ "`:` expected, found `indentation`" ])
     expect_errors("def f(x) return x\nprint(f(1))\n", [ "`:` expected, found `return`" ])
+    expect_errors("""
+        def f(x:int) -> int
+        def f(x:int): return x
+        print(z)
+        """, [ "declared both as function type and regular function", "unknown identifier `z`" ])
+    expect_errors("def f(x:int) -> int\ndef f(x:int):",
+                  [ "declared both as function type and regular function" ])
     expect_errors("let f = fn(x) x + 1\nprint(f(1))\n", [ "`:` expected, found `x`" ])
     expect_errors("""
         let x = 1

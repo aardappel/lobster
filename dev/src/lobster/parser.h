@@ -1255,7 +1255,10 @@ struct Parser {
             Expected(T_COLON);
             has_body = true;
         }
-        if (!has_body) {
+        if (has_body) {
+            if (f.istype)
+                Error("function ", Q(f.name), " is declared both as function type and regular function");
+        } else {
             // This must be a function type.
             if (f.istype || f.overloads.size() > 1)
                 Error("redefinition of function type ", Q(*name));
@@ -1305,7 +1308,7 @@ struct Parser {
         if (self_withtype) gudtstack.push_back(self);
         // Parse the body.
         Line line = lex;
-        if (!f.istype) {
+        if (has_body) {
             auto block = new Block(lex);
             ov->gbody = block;
             ParseBody(block, -1, false);
