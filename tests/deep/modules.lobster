@@ -54,6 +54,21 @@ def modules_tests():
             "import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.sum()", [], 1)
         test_eq(nsrerr, nil)
         test_eq(nsret, "6")
+        let pathret, patherr = compile_run_code("""
+            namespace foo
+            namespace another.foo.bar
+            let x = 42
+            namespace
+            return another.foo.bar.x
+            namespace
+            """, [])
+        test_eq(patherr, nil)
+        test_eq(pathret, "42")
+        let impret, imperr = compile_run_code(
+            "import from \"{dir}\"\nnamespace relimport\nimport relimport.inner\n" +
+            "return relimport_inner()", [])
+        test_eq(imperr, nil)
+        test_eq(impret, "42")
 
     // color: a 4-float struct, so all float struct math applies.
     test_eq(color_red + color_blue, color { 1.0, 0.0, 1.0, 2.0 })

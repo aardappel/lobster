@@ -299,24 +299,31 @@ struct Parser {
         };
     }
 
+    // A prefix already known as a namespace makes the lexer group several components
+    // into one identifier. Imports and namespace declarations need the whole path.
+    string_view ParseDottedName() {
+        auto first = ExpectId();
+        if (lex.token != T_DOT) return first;
+        string path(first);
+        while (IsNext(T_DOT)) append(path, ".", ExpectId());
+        return st.StoreName(path);
+    }
+
     void ParseTopExp(Block *list, bool isprivate = false) {
         switch(lex.token) {
             case T_NAMESPACE:
                 if (st.scopelevels.size() != 1 || isprivate)
                     Error("namespace must be used at file scope");
                 lex.Next();
-                if (lex.token == T_LINEFEED) {
+                if (lex.token == T_LINEFEED || AtEndOfFile()) {
                     // Allow empty namespace decl to reset namespace to nothing.
                     st.current_namespace = {};
                 } else {
-                    st.current_namespace = lex.sattr;
-                    Expect(T_IDENT);
-                    while (IsNext(T_DOT)) {
-                        lex.namespaces.insert(st.current_namespace);
-                        st.current_namespace = st.StoreName(st.NameSpaced(lex.sattr));
-                        Expect(T_IDENT);
-                    }
-                    lex.namespaces.insert(st.current_namespace);
+                    auto ns = ParseDottedName();
+                    st.current_namespace = ns;
+                    for (size_t dot = ns.find('.'); dot != ns.npos; dot = ns.find('.', dot + 1))
+                        lex.namespaces.insert(ns.substr(0, dot));
+                    lex.namespaces.insert(ns);
                 }
                 break;
             case T_PRIVATE:
@@ -343,13 +350,8 @@ struct Parser {
                     // A leading dot makes the import relative to the directory of
                     // the importing file, e.g. "import .foo" or "import .sub.foo".
                     relative = IsNext(T_DOT);
-                    fn = lex.sattr;
-                    Expect(T_IDENT);
-                    while (IsNext(T_DOT)) {
-                        fn += "/";
-                        fn += lex.sattr;
-                        Expect(T_IDENT);
-                    }
+                    fn = ParseDottedName();
+                    std::replace(fn.begin(), fn.end(), '.', '/');
                     fn += ".lobster";
                     if (relative) {
                         // Prefix the directory of the current file. Normalize any \ to /
