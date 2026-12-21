@@ -211,8 +211,10 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             CheckFlowTypeChangesSub(!iftrue, c->child);
         } else if (auto eq = Is<Equal>(condition)) {
             if (Is<Nil>(eq->right)) CheckFlowTypeChangesSub(!iftrue, eq->left);
+            else if (Is<Nil>(eq->left)) CheckFlowTypeChangesSub(!iftrue, eq->right);
         } else if (auto neq = Is<NotEqual>(condition)) {
             if (Is<Nil>(neq->right)) CheckFlowTypeChangesSub(iftrue, neq->left);
+            else if (Is<Nil>(neq->left)) CheckFlowTypeChangesSub(iftrue, neq->right);
         } else {
             if (iftrue && type->t == V_NIL) CheckFlowTypeIdOrDot(*condition, type->Element());
         }

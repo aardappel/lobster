@@ -69,6 +69,12 @@ def nil_tests():
         test_true(true)
     else:
         test_true(false, "m0 == nil was false")
+    if nil != m1:
+        test_eq(slen(m1), 1)
+    if nil == m1:
+        test_true(false)
+    else:
+        test_eq(slen(m1), 1)
 
     // or with nil as default, and chains of nilables.
     test_eq(maybe(0) or "dflt", "dflt")
