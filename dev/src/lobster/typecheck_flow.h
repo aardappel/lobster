@@ -61,8 +61,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         CleanUpFlow(flowstart);
         if (only_true_type && Is<And>(ao)) {
             ao.exptype = tright;
-            ao.lt = ao.right->lt;
-            DecBorrowers(ao.left->lt, ao);
+            ao.lt = LifetimeUnion(ao.left, ao.right, true);
         } else {
             // A nil (or a variable initialized from an untyped nil) whose element type is
             // still unbound arrives here as that element type (see TypeCheckAndOrSub), which
@@ -143,6 +142,13 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
     }
 
     Lifetime LifetimeUnion(Node *&a, Node *&b, bool is_and) {
+        // The left side of and contributes at most nil. Even when both operands
+        // are owned, only the right one can pass ownership to the result.
+        if (is_and) {
+            AdjustLifetime(a, LT_BORROW);
+            DecBorrowers(a->lt, *a);
+            return b->lt;
+        }
         if (a->lt == b->lt) {
             DecBorrowers(b->lt, *b);
             return a->lt;
@@ -153,17 +159,10 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         } else if (b->lt == LT_ANY && a->lt >= LT_BORROW) {
             // Same.
             return a->lt;
-        } else if (is_and && a->lt >= LT_BORROW && b->lt >= LT_BORROW) {
-            // var_a and var_b never results in var_a.
-            DecBorrowers(a->lt, *a);
-            return b->lt;
         } else {
-            // If it is an and we want to borrow the lhs since it will never be used.
-            // Otherwise default to LT_KEEP for everything.
             // FIXME: for cases where both sides are >= LT_BORROW (in an if-then) we'd like to
             // combine both lifetimes into one, but we currently can't represent that.
-            AdjustLifetime(a, is_and ? LT_BORROW : LT_KEEP);
-            if (is_and) DecBorrowers(a->lt, *a);
+            AdjustLifetime(a, LT_KEEP);
             AdjustLifetime(b, LT_KEEP);
             return LT_KEEP;
         }
