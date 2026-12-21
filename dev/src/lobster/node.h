@@ -74,7 +74,9 @@ struct Node {
         return false;
     }
     bool SideEffectRec() { return Any([](Node *n) { return n->SideEffect(); }); }
-    bool MayTrapRec() { return Any([](Node *n) { return n->MayTrap(); }); }
+    bool MustEvaluate() {
+        return Any([](Node *n) { return n->SideEffect() || n->MayTrap(); });
+    }
     size_t Count() {
         size_t count = 0;
         Iterate([&](Node *) { count++; });

@@ -108,7 +108,7 @@ ValueType Negate::ConstVal(TypeCheckBase *tc, VTValue &val) const {
 }
 
 ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val) const {
-    if (child->SideEffectRec() || child->MayTrapRec()) return V_VOID;
+    if (child->MustEvaluate()) return V_VOID;
     bool unknown;
     return ConstVal(tc, val, unknown);
 }

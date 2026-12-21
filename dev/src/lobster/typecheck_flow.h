@@ -624,7 +624,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
             auto ic = new IntConstant(node.line, cval.i);
             ic->from = st.default_bool_type->Lookup(cval.i);
             auto intc = ic->TypeCheck(ASTChecker(), 1, {});
-            if (node.child->SideEffectRec() || node.child->MayTrapRec()) {
+            if (node.child->MustEvaluate()) {
                 // must retain side effects and runtime traps.
                 auto seq = new Seq(node.child->line, node.child, intc);
                 seq->exptype = node.exptype;
