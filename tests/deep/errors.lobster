@@ -341,6 +341,13 @@ def errors_tests():
     expect_error("class C:\n    def m():\n        member x = 1\n        return x\n" +
                  "    def other():\n        return x\nreturn C \{\}.other()",
                  "declared by a `member` in `m`")
+    // An optional vector parameter still cannot widen an alias, including one
+    // inside a fresh outer vector.
+    let classes = "class A:\n    a = 1\nclass B : A\n    b = 2\nlet bs = [ B \{\} ]\n"
+    expect_error(classes + "def f(v:[A]?): (assert v).push(A \{\})\nf(bs)\nreturn bs",
+                 "requires type `[A]?`, got `[B]`")
+    expect_error(classes + "def f(v:[[A]]?): (assert v)[0].push(A \{\})\nf([bs])\nreturn bs",
+                 "requires type `[[A]]?`, got `[[B]]`")
     // Once a class has a constructor function, plain {} construction elsewhere
     // is disallowed.
     expect_error("class C:\n    a:int\nconstructor C(n:int):\n    return C \{ n \}\n" +

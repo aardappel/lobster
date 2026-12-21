@@ -289,6 +289,13 @@ run_test("types"):
         append(bs, as)
         // RHS is constructor so can't alias:
         let xs:[A] = [ B {} ]
+        // An optional parameter can also receive a fresh vector.
+        def objects(v:[A]?): return (assert v)[0].a
+        def strings(v:[string?]?): return (assert v)[0]
+        def numbers(v:[int]?): return (assert v)[0]
+        assert objects([ B {} ]) == 1
+        assert strings([ "hi" ]) == "hi"
+        assert numbers([ true ]) == 1
         // Same in function call context
         def f(ys:[A]): ys
         f([ B {} ])

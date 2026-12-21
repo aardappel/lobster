@@ -485,6 +485,9 @@ struct TypeCheckBase {
                     return type->t == V_NIL &&
                            UnConvertsTo(type->Element(), bound->Element(), cf, V_NIL, V_NIL);
                 auto scf = ConvertFlags(cf & CF_UNIFICATION);
+                // The nil wrapper doesn't introduce an alias. Only the outermost vector
+                // can be fresh or read-only, so V_VECTOR consumes this flag.
+                if (cf & CF_COVARIANT) scf = ConvertFlags(scf | CF_COVARIANT);
                 return (type->t == V_NIL && UnConvertsTo(type->Element(), bound->Element(), scf, V_NIL, V_NIL)) ||
                        (!type->Numeric() && type->t != V_VOID && !IsStruct(type->t) &&
                         UnConvertsTo(type, bound->Element(), scf, type_parent, V_NIL)) ||
