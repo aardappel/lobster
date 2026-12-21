@@ -237,11 +237,11 @@ struct Parser {
             auto errors_before = lex.num_errors;
             ParseTopExp(block);
             EndOfLine(errors_before);
-            if (lex.token == T_ENDOFINCLUDE) {
+            // An import can be its file's last statement, all the way up the include stack.
+            if (lex.token != T_ENDOFINCLUDE && !IsNext(T_LINEFEED)) break;
+            while (lex.token == T_ENDOFINCLUDE) {
                 st.EndOfInclude();
                 lex.PopIncludeContinue();
-            } else if (!IsNext(T_LINEFEED)) {
-                break;
             }
             if (Either(T_ENDOFFILE, T_DEDENT)) break;
         }

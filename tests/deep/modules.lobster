@@ -40,6 +40,11 @@ def modules_tests():
         // The dir this file is in relative to the main dir differs between an
         // unittest.lobster run and running deep/test.lobster directly.
         let dir = if read_file("deep/modules.lobster"): "deep" else: "."
+        // In a fresh compilation the last import of only_import is itself a new import.
+        let nested, nestederr = compile_run_code(
+            "import from \"{dir}\"\nimport relimport.only_import\nreturn relimport_inner2()", [])
+        test_eq(nestederr, nil)
+        test_eq(nested, "41")
         expect_errors("import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.z",
                       [ "unknown identifier `nsvars.z`" ])
         expect_errors("import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.secret_val",
