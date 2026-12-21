@@ -48,6 +48,19 @@ def modules_tests():
                       [ "unknown type: nsvars.SecretAbs" ])
         expect_errors("private class P\nclass P:\n    x = 1\nreturn 1",
                       [ "private doesn\'t match pre-declaration" ])
+        // Each file can use its own private names on both sides of a nested import.
+        let privret, priverr = compile_run_code("import from \"{dir}\"\n" + """
+            namespace nsvars
+            private let z = 4
+            private enum secret_enum:
+                secret_val = 5
+            private class SecretSub:
+                v = 6
+            import relimport.nsvars
+            return z + secret_val + SecretSub {}.v + secret_check()
+            """, [])
+        test_eq(priverr, nil)
+        test_eq(privret, "92")
         expect_errors("class P\nprivate abstract class P\nreturn 1",
                       [ "private doesn\'t match pre-declaration" ])
         let nsret, nsrerr = compile_run_code(

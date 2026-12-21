@@ -922,21 +922,18 @@ template<typename T> void UnregisterT(const T *x, unordered_map<string_view, T *
     if (it != dict.end() && it->second == x) dict.erase(it);
 }
 
-template<typename T> void ErasePrivate(unordered_map<string_view, T *> &dict) {
-    auto it = dict.begin();
-    while (it != dict.end()) {
-        auto n = it->second;
-        it++;
-        if (n->isprivate) UnregisterT(n, dict);
-    }
-}
+template<typename T> bool IsPrivate(const T *n) { return n->isprivate; }
+inline bool IsPrivate(const UDT *n) { return n->g.isprivate; }
 
-template<> void ErasePrivate(unordered_map<string_view, UDT *> &dict) {
-    auto it = dict.begin();
-    while (it != dict.end()) {
-        auto n = it->second;
-        it++;
-        if (n->g.isprivate) UnregisterT(n, dict);
+template<typename T> void HidePrivate(unordered_map<string_view, T *> &dict,
+                                      vector<T *> *saved = nullptr) {
+    for (auto it = dict.begin(); it != dict.end();) {
+        if (IsPrivate(it->second)) {
+            if (saved) saved->push_back(it->second);
+            it = dict.erase(it);
+        } else {
+            ++it;
+        }
     }
 }
 
@@ -1044,7 +1041,15 @@ struct SymbolTable {
     vector<SpecUDT *> specudts;
 
     string_view current_namespace;
-    vector<string_view> namespace_stack;
+    struct IncludeScope {
+        string_view ns;
+        vector<Ident *> idents;
+        vector<GUDT *> gudts;
+        vector<UDT *> udts;
+        vector<Enum *> enums;
+        vector<EnumVal *> enumvals;
+    };
+    vector<IncludeScope> include_stack;
 
     set<string_view> declared_explicit_free_variables;
 
@@ -1092,7 +1097,7 @@ struct SymbolTable {
         error_context_call_back = [this](string &err) {
             for (auto &rc : reverse(resolve_context)) AddResolveContext(err, rc);
         };
-        namespace_stack.push_back({});
+        include_stack.emplace_back();
     }
 
     ~SymbolTable() {
@@ -1365,19 +1370,33 @@ struct SymbolTable {
     }
 
     void StartOfInclude() {
-        namespace_stack.push_back(current_namespace);
+        // Only public declarations are shared between files. Functions are resolved
+        // later, when the typechecker can check the privacy of the selected overload.
+        auto &scope = include_stack.emplace_back();
+        scope.ns = current_namespace;
         current_namespace = {};
+        HidePrivate(idents, &scope.idents);
+        HidePrivate(gudts, &scope.gudts);
+        HidePrivate(udts, &scope.udts);
+        HidePrivate(enums, &scope.enums);
+        HidePrivate(enumvals, &scope.enumvals);
     }
 
     void EndOfInclude() {
-        current_namespace = namespace_stack.back();
-        namespace_stack.pop_back();
-        ErasePrivate(idents);
-        ErasePrivate(gudts);
-        ErasePrivate(udts);
-        ErasePrivate(enums);
-        ErasePrivate(enumvals);
-        // Note: can't remove functions here, because final function lookup is in typechecker.
+        auto &scope = include_stack.back();
+        current_namespace = scope.ns;
+        auto restore = [&](auto &dict, const auto &saved) {
+            HidePrivate(dict);
+            for (auto n : saved)
+                if (!dict.emplace(n->name, n).second)
+                    lex.Report("import conflicts with private declaration: " + n->name);
+        };
+        restore(idents, scope.idents);
+        restore(gudts, scope.gudts);
+        restore(udts, scope.udts);
+        restore(enums, scope.enums);
+        restore(enumvals, scope.enumvals);
+        include_stack.pop_back();
     }
 
     // A declaration that clashes with an existing one gets parsed into an enum (or value) of its
