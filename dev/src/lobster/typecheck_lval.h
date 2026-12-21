@@ -95,7 +95,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                     }
                     // In addition, the initializer may already cause the type to be promoted.
                     // a:string? = ""
-                    FlowItem fi(p.sid, var.type, node.child->exptype);
+                    FlowItem fi(p.sid, var.type, node.child->exptype->Get(i));
                     AssignFlowPromoteFI(fi);
                 }
             }

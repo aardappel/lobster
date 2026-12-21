@@ -113,6 +113,14 @@ run_test("types"):
         // Multiple return:
         let mr1, mr2 = x.mr()
         assert mr1 == 2 and mr2 == "b"
+
+    do():
+        // Each declared variable is promoted from its own initializer.
+        def pair(): return 123, "abc"
+        let n, s:string? = pair()
+        assert n == 123 and s.length == 3
+
+    do():
         // Static dispatch on generic types!
         class D<T>:
             x:T
