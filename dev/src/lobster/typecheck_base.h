@@ -394,6 +394,22 @@ struct TypeCheckBase {
 
     // Type compatibility, unification, and coercions.
 
+    // Includes every variable unified with `var`: they will all be overwritten together.
+    static bool ContainsVar(UnTypeRef type, UnTypeRef var) {
+        while (type->Wrapped() || type->t == V_TYPEID) type = type->sub;
+        if (type->t == V_TUPLE) {
+            for (auto &e : *type->tup)
+                if (ContainsVar(e.type, var)) return true;
+        } else if (type->t == V_VAR) {
+            auto v = type;
+            do {
+                if (v.get() == var.get()) return true;
+                v = v->sub;
+            } while (v.get() != type.get());
+        }
+        return false;
+    }
+
     // FIXME: unifying UnTypeRef ideally should be fixed in the callers.
     // Binds the type variable `hasvar` to `type`. Returns false, binding nothing, when the
     // variable is the element type of a nil (var_parent == V_NIL) and `type` cannot be
@@ -411,15 +427,9 @@ struct TypeCheckBase {
             if (type->t == V_NIL) type = type->sub;
             if (type->t != V_VAR && type->t != V_TYPEVAR && !st.IsNillable(type)) return false;
         }
-        if (type->t == V_VAR) {
-            // If these two are already part of the same cycle, don't do the swap, which
-            // could disconnect the cycle!
-            auto v = hasvar;
-            do {  // Loop thru all vars in unification cycle.
-                if (&*v == &*type) return true;  // Same cycle.
-                v = v->sub;
-            } while (&*v != &*hasvar);  // Force TypeRef pointer comparison.
-        }
+        // A variable already in this cycle needs no binding. A composite type containing
+        // one would become its own element, e.g. when pushing an empty vector into itself.
+        if (ContainsVar(type, hasvar)) return type->t == V_VAR;
         if (would_bind) {
             *would_bind = true;
             return true;

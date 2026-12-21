@@ -131,6 +131,9 @@ def errors_tests():
     expect_error("let x = 1\nx = 2\nreturn x", "constant")
     expect_error("var x = 1\nx = \"s\"\nreturn x", "error")
     expect_error("return 1 +", "error")
+    // An inferred vector element cannot contain the vector itself.
+    expect_error("let a = []\na.push(a)\nreturn 0", "requires type")
+    expect_error("let a = []\nlet b = []\na.push(b)\nb.push(a)\nreturn 0", "requires type")
     // A promotion only survives a branching statement if every path that can
     // reach the code after it establishes it.
     expect_error("class N:\n    v = 1\nvar a:N? = nil\n" +
