@@ -404,9 +404,11 @@ struct Lex : LoadedFile {
                 second('=', T_DIVEQ);
                 cont = false;
                 if (*p == '/') {
+                    whitespacebefore++;
                     while (*p != '\n' && *p != '\0') p++;
                     break;
                 } else if (*p == '*') {
+                    whitespacebefore++;
                     for (;;) {
                         p++;
                         if (*p == '\0') {

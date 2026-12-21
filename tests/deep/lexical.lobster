@@ -104,8 +104,13 @@ line2""", "line1\nline2")
         indented
         lines""", "indented\nlines")
 
-    // Nested comments. /* outer /* inner */ still a comment */
+    // A comment separates the function name from its argument like a space.
     test_eq(1, /* mid-expression comment */ 1)  // line comment after.
+    def add_one(n): return n + 1
+    test_eq(add_one/* gap */2, 3)
+    test_eq(add_one/**/(2) * 3, 7)
+    test_eq(add_one// gap
+(2) * 3, 7)
 
     // A linefeed after a token that indicates an incomplete expression
     // continues the expression.
