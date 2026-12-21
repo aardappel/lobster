@@ -223,17 +223,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
     }
 
     Node *Check(Assign &node, size_t reqret, TypeRef /*parent_bound*/) {
-        if (auto nn = OperatorOverload(node, reqret)) return nn;
-        if (LvalueLifetime(*node.left, false) == LT_UNDEF) {
-            // A variable that is not initialized yet, or of a function not even typechecked
-            // yet, which the left side reported: there is nothing to assign to.
-            TT(node.right, 1, LT_ANY);
-            return GiveUp(node);
-        }
-        // An assigned variable owns, which decides how the right hand side is adjusted below.
-        if (auto idr = Is<IdentRef>(node.left)) FlipSpeculative(idr->sid);
-        DecBorrowers(node.left->lt, node);
-        TT(node.right, 1, LvalueLifetime(*node.left, false));
+        if (auto nn = CheckAssignmentOperands(node, reqret)) return nn;
         if (node.right->Terminal(*this)) ErrorAlways(node, "assigned expression never completes");
         if (auto idr = Is<IdentRef>(node.left)) RecordOwningAlias(*idr->sid, node.right, nullptr);
         CheckLval(node.left, node.right->exptype);

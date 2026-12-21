@@ -22,6 +22,13 @@ namespace lobster {
 
 struct TypeCheckLocations : virtual TypeCheckBase {
     vector<FlowItem> flowstack;
+    // Promotions used in each assignment target being checked, see CheckAssignmentOperands.
+    struct TargetFlow {
+        size_t depth;
+        struct Read { size_t index; TypeRef type; };
+        small_vector<Read, 2> reads;
+    };
+    vector<TargetFlow> targets;
     // Left operand promotions that changed while checking the right operand.
     unordered_map<const BinOp *, vector<FlowItem>> changed_left_flow;
     // What FlowItem::demoted_by points to.
@@ -136,7 +143,15 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         if (left.now->Numeric() && !left.now->IsEnum()) return left.now;
         for (size_t i = max_flowstack_size; i > 0; i--) {
             auto &flow = flowstack[i - 1];
-            if (flow.SamePath(left)) return flow.now;
+            if (!flow.SamePath(left)) continue;
+            if (!targets.empty() && !flow.now->Equal(*flow.old)) {
+                for (auto &target : reverse(targets)) {
+                    // A promotion local to the target will be established there at runtime.
+                    if (i > target.depth) break;
+                    target.reads.push_back({ i - 1, flow.now });
+                }
+            }
+            return flow.now;
         }
         return left.old;
     }
@@ -334,6 +349,39 @@ struct TypeCheckLocations : virtual TypeCheckBase {
     }
 
     // Writes, and every path that may name what they write.
+
+    // Overload resolution needs the left side first. A built-in assignment evaluates
+    // it last, so the promotions used by receivers, index expressions and compound
+    // assignments must still hold after evaluating the right side.
+    Node *CheckAssignmentOperands(BinOp &n, size_t reqret) {
+        targets.push_back({ flowstack.size(), {} });
+        auto nn = OperatorOverload(n, reqret);
+        auto reads = std::move(targets.back().reads);
+        targets.pop_back();
+        if (nn) return nn;
+        auto assign = Is<Assign>(n);
+        if (assign && LvalueLifetime(*n.left, false) == LT_UNDEF) {
+            // The left side already reported the uninitialized variable.
+            TT(n.right, 1, LT_ANY);
+            return GiveUp(n);
+        }
+        if (auto idr = Is<IdentRef>(n.left)) FlipSpeculative(idr->sid);
+        DecBorrowers(n.left->lt, n);
+        TT(n.right, 1, assign ? LvalueLifetime(*n.left, false) : LT_BORROW);
+        for (auto [index, type] : reads) {
+            auto &flow = flowstack[index];
+            // A plain store doesn't read the previous value at the destination.
+            if (assign && flow.SamePath(LValContext(*n.left))) continue;
+            auto current = UseFlow(flow);
+            if (!ConvertsTo(current, type, CF_NONE)) {
+                Error(*n.left, "assignment target requires ", Q(flow.Name()), " to be ",
+                      Q(TypeName(type)), ", got ", Q(TypeName(current)),
+                      " after evaluating the right hand side");
+                break;
+            }
+        }
+        return nullptr;
+    }
 
     // `overwritetype` is what an assignment stores, see AssignEvent.
     void CheckLval(Node *n, TypeRef overwritetype = {}) {

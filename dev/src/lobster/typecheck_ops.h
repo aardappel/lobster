@@ -115,10 +115,7 @@ struct TypeCheckOps : virtual TypeCheckLocations {
     }
 
     Node *TypeCheckMathOpEqBit(BinOp &n, size_t reqret) {
-        if (auto nn = OperatorOverload(n, reqret)) return nn;
-        if (auto idr = Is<IdentRef>(n.left)) FlipSpeculative(idr->sid);
-        DecBorrowers(n.left->lt, n);
-        TT(n.right, 1, LT_BORROW);
+        if (auto nn = CheckAssignmentOperands(n, reqret)) return nn;
         CheckLval(n.left);
         auto ltype = n.left->exptype;
         auto is_shift = Is<ShiftLeftEq>(&n) || Is<ShiftRightEq>(&n);
@@ -136,10 +133,7 @@ struct TypeCheckOps : virtual TypeCheckLocations {
     }
 
     Node *TypeCheckMathOpEq(BinOp &n, size_t reqret) {
-        if (auto nn = OperatorOverload(n, reqret)) return nn;
-        if (auto idr = Is<IdentRef>(n.left)) FlipSpeculative(idr->sid);
-        DecBorrowers(n.left->lt, n);
-        TT(n.right, 1, LT_BORROW);
+        if (auto nn = CheckAssignmentOperands(n, reqret)) return nn;
         CheckLval(n.left);
         n.exptype = n.left->exptype;
         if (n.exptype->IsEnum()) {

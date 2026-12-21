@@ -165,6 +165,17 @@ def errors_tests():
                  "if a: f()\na = N \{\}\nif a:\n    f()\n    return a.v\nreturn 0",
                  "dereferencing nillable")
     expect_error("var a, b, c = 1, 2, 3\na, b, c = 4, 5\nreturn a", "returns 2 values, 3 needed")
+    // The right hand side runs before the target is read.
+    let clear_receiver = "class N:\n    v = 1\nvar a:N? = N \{\}\n" +
+                         "def clear():\n    a = nil\n    return 3\n"
+    expect_error(clear_receiver + "if a: a.v = clear()\nreturn 0", "after evaluating the right hand side")
+    expect_error(clear_receiver + "if a: a.v += clear()\nreturn 0", "after evaluating the right hand side")
+    expect_error(clear_receiver + "let b = [0, 1]\nif a: b[a.v] = clear()\nreturn 0",
+                 "after evaluating the right hand side")
+    expect_error(clear_receiver + "let b = [0, 1]\ndef idx(): return a.v\n" +
+                 "if a: b[idx()] |= clear()\nreturn 0", "after evaluating the right hand side")
+    expect_error("var s:string? = \"a\"\ndef clear():\n    s = nil\n    return \"b\"\n" +
+                 "if s: s += clear()\nreturn 0", "after evaluating the right hand side")
     // A write thru a variable that was assigned the object drops the promotion of the
     // object's field (see tests/errors/flow_var_alias.lobster), also when the variable may
     // hold something else by then, and when it got the object from a multiple assignment.
