@@ -434,7 +434,7 @@ struct FloatConstant : Node {
 
 struct StringConstant : Node {
     string str;
-    StringConstant(const Line &ln, string &&s) : Node(ln), str(s) {}
+    StringConstant(const Line &ln, string &&s) : Node(ln), str(std::move(s)) {}
     bool IsConstInit() const { return true; }
     TypeRef CFType() { return type_string; }
     void Dump(string &sd) const { EscapeAndQuote(str, sd); }
