@@ -360,13 +360,13 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         for (auto &back : backup_locals) {
             RevertCurrentSid(back.sid);
         }
-        if (sf.returntype->HasValueType(V_VAR)) {
-            // If this function return something with a variable in it, then it likely will get
-            // bound by the caller. If the function then gets reused without specialization, it will
-            // get the wrong return type, so we force specialization for subsequent calls of this
-            // function. FIXME: check in which cases this is typically true, since its expensive
-            // if done without reason.
-            sf.mustspecialize = true;
+        // The caller can bind a type variable in any returned value. Another call must
+        // infer its own return types independently of those bindings.
+        for (size_t i = 0; i < sf.returntype->NumValues(); i++) {
+            if (sf.returntype->Get(i)->HasValueType(V_VAR)) {
+                sf.mustspecialize = true;
+                break;
+            }
         }
         if (sf.parent->is_constructor_of &&
             (!IsUDT(sf.returntype->t) || &sf.returntype->udt->g != sf.parent->is_constructor_of) &&

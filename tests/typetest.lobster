@@ -245,6 +245,14 @@ run_test("types"):
         assert t2(a).ts[0] == 1
 
     do():
+        def pair(): return 1, []
+        let n, a:[int] = pair()
+        let m, b:[string] = pair()
+        a.push(n)
+        b.push("s")
+        assert a[0] == m and b[0] == "s"
+
+    do():
         // Test generics passed on to default values.
         class set1<T>:
             dict:dictionary<T, int> = dictionary<T, int>(5)
