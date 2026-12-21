@@ -215,19 +215,27 @@ struct CodeGenConstructors : virtual CodeGenBase {
         }
         if (in_order) {
             int next_slot = 0;
+            int tracked = 0;
             for (auto [i, c] : enumerate(node.children)) {
                 auto &sfield = udt->sfields[i];
                 for (; next_slot < sfield.slot; next_slot++) push_hidden(next_slot);
+                // A jump out of a field initializer drops the prefix as it sits on the
+                // stack, including padding and references converted to the family's slot type.
+                for (; tracked < next_slot; tracked++)
+                    temptypestack.push_back({ SlotTypeOf(*udt, tracked), LT_KEEP });
                 Gen(c, 1);
+                TakeTemp(1, true);
                 auto top = TempStackSize() - ValWidth(sfield.type);
                 next_slot = sfield.slot + move_field(i, top, top);
             }
             for (; next_slot < udt->numslots; next_slot++) push_hidden(next_slot);
-            TakeTemp(node.Arity(), true);
+            TakeTemp(tracked, false);
             return;
         }
         auto base = TempStackSize();
         for (int s = 0; s < udt->numslots; s++) push_hidden(s);
+        // All reference slots start out nil, so the whole value can already be dropped.
+        temptypestack.push_back({ node.exptype, LT_KEEP });
         for (auto [i, c] : enumerate(node.children)) {
             Gen(c, 1);
             auto top = TempStackSize() - ValWidth(udt->sfields[i].type);
@@ -235,6 +243,7 @@ struct CodeGenConstructors : virtual CodeGenBase {
             TakeTemp(1, true);
             TrackUseDef(width, 0);
         }
+        TakeTemp(1, true);
     }
 
     void Generate(const EnumCoercion &node, size_t retval) {
