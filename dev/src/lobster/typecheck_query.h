@@ -61,15 +61,15 @@ struct TypeCheckQuery : virtual TypeCheckBase {
             }
         }
     }
-    TypeRef FindVarType(string_view ident, SubFunction *sf) {
-        for (auto &vars : {sf->args, sf->locals, sf->freevars}) {
-            for (auto &var : vars) {
-                if (var.sid->id->name == ident && !var.sid->type.Null()) {
-                    return var.sid->type;
-                }
+    UnTypeRef ReceiverType(string_view name, SubFunction *sf) {
+        for (auto vars : { &sf->args, &sf->locals, &sf->freevars }) {
+            for (auto &var : *vars) {
+                if (!QueryNameMatches(var.sid->id->name, name)) continue;
+                if (!var.sid->type.Null()) return var.sid->type;
+                if (!var.sid->id->giventype.Null()) return var.sid->id->giventype;
             }
         }
-        return TypeRef(nullptr);
+        return {};
     }
 
     // The innermost function whose lines span the queried one, or null at file scope. A function
@@ -93,72 +93,69 @@ struct TypeCheckQuery : virtual TypeCheckBase {
         return best;
     }
 
-    bool ProcessDefinition(GUDT *parent, string full_iden, SubFunction *sf) {
-        size_t pos = full_iden.find('.');
-        bool got_pos = pos != std::string::npos;
-        string ident = full_iden;
-        if (got_pos) {
-            ident = full_iden.substr(0, pos);
-            //Possible a class or a struct name
-            auto ident_type = FindVarType(ident, sf);
-            if (!ident_type.Null()) {
-                ident = TypeName(ident_type);
-            }
-        }
-        auto new_parent_struct = st.LookupStructQuery(ident);
-
-        if (new_parent_struct && !got_pos){ //Just class instance
-            LocationQuery(new_parent_struct->line, Signature(*new_parent_struct));
-        }
-
-        // FIXME: may not work when namespaces are involved.
-        auto f = st.FindFunctionAnywhere(full_iden);
-        if (f) {
-            auto ov = f->overloads[0];
-            if(parent) { //Try to find method of parent class with same name
-                for (auto &candidate_ov : f->overloads) {
-                    if (TypeName(candidate_ov->givenargs[0]) == parent->name) {
-                        ov = candidate_ov;
-                        break;
+    bool ProcessDefinition(string_view name, SubFunction *sf) {
+        GUDT *parent = nullptr;
+        UnTypeRef receiver;
+        for (;;) {
+            auto dot = name.find('.');
+            auto first = name.substr(0, dot);
+            auto fld = st.FieldUse(first);
+            auto fi = parent && fld ? parent->Has(fld) : -1;
+            if (fi >= 0) {
+                // An inferred or generic field can have a more specific type on this receiver.
+                auto &field = parent->fields[fi];
+                auto type = field.giventype;
+                if (IsUDT(receiver->t) && size_t(fi) < receiver->udt->sfields.size()) {
+                    auto resolved = receiver->udt->sfields[fi].type;
+                    if (!resolved.Null()) type = resolved;
+                }
+                if (dot == name.npos) {
+                    LocationQuery(field.defined_in, TypeName(type));
+                    return true;
+                }
+                receiver = type->ElementIfNil();
+                parent = GetGUDTAny(receiver);
+            } else {
+                // A qualified name can itself be a type, function or builtin.
+                if (auto g = st.LookupStructQuery(name)) {
+                    LocationQuery(g->line, Signature(*g));
+                    return true;
+                }
+                if (auto f = st.FindFunctionAnywhere(name)) {
+                    auto ov = f->overloads[0];
+                    if (parent) for (auto candidate : f->overloads) {
+                        if (!candidate->givenargs.empty() &&
+                            GetGUDTAny(candidate->givenargs[0]) == parent) {
+                            ov = candidate;
+                            break;
+                        }
+                    }
+                    if (ov->gbody) {
+                        auto tsf = ov->Typechecked();
+                        LocationQuery(ov->declared_at, tsf ? Signature(*tsf) : DeclSignature(*ov));
+                        return true;
                     }
                 }
-            }
-            if (ov->gbody) {  // FIXME: ignores function types. Now fixed (or not?)
-                auto tsf = ov->Typechecked();
-                LocationQuery(ov->declared_at, tsf ? Signature(*tsf) : DeclSignature(*ov));
-            }
-        }
-        auto fld = st.FieldUse(full_iden);
-        if (fld && parent) {
-            // To know what this belongs to, would need to find the object it belongs to.
-            // For now, simply see if we can find any class that has this field.
-            int fi = parent->Has(fld);
-            if (fi >= 0) {
-                auto struct_type = st.LookupStructQuery(TypeName(parent->fields[fi].giventype));
-                if (got_pos) { //Go further with detected struct as a parent
-                    ProcessDefinition(struct_type, full_iden.substr(pos+1), sf);
+                if (auto nf = parser.natreg.FindNative(name)) {
+                    query_result = "query_signature: " + Signature(*nf);
+                    return true;
                 }
-                LocationQuery(parent->fields[fi].defined_in, TypeName(parent->fields[fi].giventype));
-            }
-        }
-        auto nf = parser.natreg.FindNative(full_iden);
-        if (nf && query_result.empty()) {
-            // This doesn't have a source code location, so output a signature the IDE can display.
-            query_result = "query_signature: " + Signature(*nf);
-        }
-        if (fld) { //Failed to find field in parent or no parent
-            for (auto gudt : st.gudttable) {
-                int fi = gudt->Has(fld);
-                if (fi >= 0) {
-                    // FIXME: this is really basic, lets at least find the field line.
-                    LocationQuery(gudt->line, TypeName(gudt->fields[fi].giventype));
+                if (dot == name.npos) {
+                    if (fld) for (auto g : st.gudttable) {
+                        auto i = g->Has(fld);
+                        if (i < 0) continue;
+                        auto &field = g->fields[i];
+                        LocationQuery(field.defined_in, TypeName(field.giventype));
+                        return true;
+                    }
+                    return false;
                 }
+                receiver = ReceiverType(first, sf)->ElementIfNil();
+                parent = GetGUDTAny(receiver);
+                if (!parent) parent = st.LookupStructQuery(first);
             }
+            name.remove_prefix(dot + 1);
         }
-        if (got_pos) { //Go further
-            ProcessDefinition(new_parent_struct, full_iden.substr(pos+1), sf);
-        }
-        return !query_result.empty();
     }
 
     // Whether the query has its answer (in query_result) after this.
@@ -178,7 +175,7 @@ struct TypeCheckQuery : virtual TypeCheckBase {
                 FindVar(lp->sf->args);
                 FindVar(lp->sf->locals);
             }
-            return ProcessDefinition(nullptr, query->iden, sf);
+            return !query_result.empty() || ProcessDefinition(query->iden, sf);
         } else {
             query_result = "query_unknown_kind: " + query->kind;
             return true;

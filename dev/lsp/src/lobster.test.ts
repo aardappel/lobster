@@ -173,6 +173,8 @@ console.log("Finding references");
 			.then(r => assert(r.declartionLocation?.line == 36, "Block argument, on the line of its function?", r));
 		queryDefinition(settings, file, 'references.lobster', 43, 'w')
 			.then(r => assert(r.declartionLocation?.line == 43, "Argument of a default argument's function value?", r));
+		queryDefinition(settings, file, 'references.lobster', 68, 'box.item.count')
+			.then(r => assert(r.declartionLocation?.line == 64, "Field through a generic receiver?", r));
 	});
 }
 

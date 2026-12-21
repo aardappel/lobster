@@ -60,3 +60,10 @@ let bg = big { 5, 6, 7 }
 let so = sooner { 8, 9 }
 print bg.area + bg.side + bg.extra
 print so.top + so.own
+
+class Label:
+    count:string
+class Box<T>:
+    item:T
+let box = Box<Label> { Label { "label" } }
+print box.item.count
