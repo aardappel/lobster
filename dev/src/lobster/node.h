@@ -806,6 +806,9 @@ struct EnumCoercion : Unary {
 
 struct ToLifetime : Coercion {
     uint64_t incref, decref;
+    // A tuple may have more values than the masks have bits, provided those values
+    // need no lifetime adjustment.
+    static uint64_t MaskBit(size_t i) { return i < 64 ? uint64_t(1) << i : 0; }
     ToLifetime(const Line &ln, Node *_a, uint64_t incref, uint64_t decref)
         : Coercion(ln, _a), incref(incref), decref(decref) {}
     void Dump(string &sd) const { append(sd, Name(), "<", incref, "|", decref, ">"); }

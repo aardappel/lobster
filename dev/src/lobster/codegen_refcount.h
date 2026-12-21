@@ -186,12 +186,13 @@ struct CodeGenRefCount : virtual CodeGenBase {
             assert(i < ssize(temptypestack));
             auto type = temptypestack[temptypestack.size() - 1 - fi].type;
             if (IsRefNil(node.child->exptype->Get(i)->t)) {
-                if (node.incref & (1LL << i)) {
+                auto bit = ToLifetime::MaskBit(i);
+                if (node.incref & bit) {
                     assert(IsRefNil(type->t));
                     ForEachRefSlot(type, stack_offset,
                                    [&](int off, RTType rtt) { EmitIncRef(off, rtt); });
                 }
-                if (node.decref & (1LL << i)) {
+                if (node.decref & bit) {
                     assert(IsRefNil(type->t));
                     ForEachRefSlot(type, stack_offset,
                                    [&](int off, RTType rtt) { EmitKeep(off, rtt); });

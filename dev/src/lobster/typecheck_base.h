@@ -962,12 +962,14 @@ struct TypeCheckBase {
                 // Sadly, if it a V_VAR we have to be conservate and assume it may become a ref.
                 if (IsRefNilVar(rtt)) {
                     // Special action required.
-                    if (i >= sizeof(incref) * 8) ErrorAlways(*n, "too many return values");
+                    auto bit = ToLifetime::MaskBit(i);
                     if (given == LT_BORROW && recip == LT_KEEP) {
-                        incref |= 1LL << i;
+                        if (!bit) ErrorAlways(*n, "too many return values");
+                        incref |= bit;
                         DecBorrowers(givenlt, *n);
                     } else if (given == LT_KEEP && recip == LT_BORROW) {
-                        decref |= 1LL << i;
+                        if (!bit) ErrorAlways(*n, "too many return values");
+                        decref |= bit;
                     } else if (given == LT_ANY) {
                         // These are compatible with whatever recip wants.
                     } else if (recip == LT_ANY) {

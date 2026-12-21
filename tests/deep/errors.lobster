@@ -305,6 +305,15 @@ def errors_tests():
     // while an operand of the same expression borrows the location is an error.
     expect_error("let v = [ \"a\" + \"\" ]\nreturn v[0] + v.pop()", "borrows it")
 
+    // The first value needs an incref. The 65th must not inherit it from bit zero.
+    let vars = concat_string(map(65) i: "v{i}", ", ")
+    let middle = concat_string(map(63) i: string(i), ", ")
+    let init = "let {vars} = \"s\", {middle}, "
+    let refs, referr = compile_run_code(init + "[1]\nreturn reference_count(v64)", [])
+    test_eq(referr, nil)
+    test_eq(refs, "0")
+    expect_error(init + "\"s\"\nreturn v64", "too many return values")
+
     // A `member` initializer is the field's default, so it runs wherever the
     // class is constructed and cannot use the object or the method's locals.
     expect_error("class C:\n    x = 1\n    def m():\n        member y = x\n        return y\n" +
