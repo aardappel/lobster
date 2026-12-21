@@ -44,6 +44,7 @@ void unit_test_all() {
     #endif
     unit_test_varint();
     unit_test_unicode();
+    unit_test_parse_float();
     unit_test_packed_vector();
     unit_test_small_vector();
     unit_test_stack_vector();

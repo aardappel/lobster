@@ -161,19 +161,36 @@ template<typename T> T parse_int(string_view sv, int base = 10, std::errc *ecp =
 }
 
 template<typename T> T parse_float(string_view sv, const char **end = nullptr) {
+    if (sv.empty()) {
+        if (end) *end = sv.data();
+        return 0;
+    }
     // FIXME: Upgrade compilers for these platforms on CI.
     #if defined(__APPLE__) || defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(__FreeBSD__)
-        auto &term = *(char *)(sv.data() + sv.size());
-        auto orig = term;
-        term = 0;
-        auto v = (T)strtod(sv.data(), (char **)end);
-        term = orig;
+        // strtod needs a terminator, but its caller needs a position in the original view.
+        const string terminated(sv);
+        char *last;
+        auto v = (T)strtod(terminated.c_str(), &last);
+        if (end) *end = sv.data() + (last - terminated.c_str());
         return v;
     #else
         T val = 0;
         auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
         if (end) *end = res.ptr;
         return val;
+    #endif
+}
+
+inline void unit_test_parse_float() {
+    #ifndef NDEBUG
+        static constexpr char digits[] = { '1', '2', '.', '5' };
+        const char *end = nullptr;
+        assert(parse_float<double>({ digits, 2 }, &end) == 12 && end == digits + 2);
+        assert(parse_float<float>({ digits, 4 }) == 12.5f);
+        string_view partial = "2.5x";
+        assert(parse_float<double>(partial, &end) == 2.5 && end == partial.data() + 3);
+        assert(parse_float<double>({ digits, 0 }, &end) == 0 && end == digits);
+        assert(parse_float<double>({}, &end) == 0 && !end);
     #endif
 }
 
