@@ -1552,7 +1552,7 @@ struct Parser {
             case T_RETURN: {
                 lex.Next();
                 Node *rv = nullptr;
-                if (!Either(T_LINEFEED, T_DEDENT, T_FROM)) {
+                if (!Either(T_LINEFEED, T_DEDENT, T_FROM) && !AtEndOfFile()) {
                     rv = ParseMultiRet(ParseOpExp());
                 } else {
                     rv = new DefaultVal(lex);

@@ -16,6 +16,7 @@ def recovery_tests():
     let ok, okerr = compile_run_code("return 1 + 2", [], 100)
     test_eq(okerr, nil)
     test_eq(ok, "3")
+    expect_errors("def f(): return", []::string)
 
     // The default is to stop at the first error, and max_errors caps the count.
     expect_errors("print(a)\nprint(b)\nprint(c)\n", [ "unknown identifier `a`" ], 1)
