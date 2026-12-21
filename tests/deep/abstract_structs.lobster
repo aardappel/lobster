@@ -544,6 +544,20 @@ def abstract_structs_tests():
         let v = V {}
         return 1
         """, [ "cannot instantiate abstract class/struct `V`" ])
+    expect_errors("""
+        abstract struct V
+        struct A : V
+            x:int
+        let v:V = {}
+        return 1
+        """, [ "cannot instantiate abstract class/struct `V`" ])
+    expect_errors("""
+        abstract class Base:
+            x = 1
+        def make<T>(): return T {}
+        let v = make<Base>()
+        return 1
+        """, [ "cannot instantiate abstract class/struct `Base`" ])
     // A switch must cover every concrete member, and only takes types.
     expect_errors("""
         abstract struct V

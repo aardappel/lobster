@@ -439,6 +439,11 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             g = &pb->udt->g;
             ctype = { &pb->udt->thistype };
         }
+        // The type of T {} and of an unqualified {} is only known here.
+        if (g->is_abstract) {
+            ErrorAlways(node, "cannot instantiate abstract class/struct ", Q(g->name));
+            return give_up();
+        }
         auto constructor = ResolveAutoConstructor(&node, g, ctype, true);
         if (!constructor) return give_up();
         // Our children have been transferred, so this node, which stays in the tree
