@@ -246,6 +246,8 @@ int main(int argc, char* argv[]) {
             }
         }
         for (; arg < argc; arg++) { program_args.push_back(argv[arg]); }
+        if (opts.code_pak && !opts.jit_mode)
+            THROW_OR_ABORT("--rpak cannot be combined with --cpp");
 
         unit_test_all();
 
