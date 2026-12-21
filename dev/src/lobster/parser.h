@@ -2351,25 +2351,17 @@ struct Parser {
             gudt = nullptr;
             udt = nullptr;
         }
-        if (gudt) {
-            Expect(T_LEFTCURLY);
-            if (gudt->is_abstract)
-                Error("cannot instantiate abstract class/struct ", Q(gudt->name));
-            // Field/tag resolution and default values are filled in by
-            // AutoConstructor::TypeCheck, since the fields of this type may
-            // not be complete yet (a pre-declared type, or a superclass that
-            // is), and defaults cloned here would not track that.
-            auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor());
-            constructor->giventype = type;
-            return constructor;
-        }
         if (!type.Null()) {
-            Expect(T_LEFTCURLY);
-            if (type->t != V_TYPEVAR)
+            if (!IsNext(T_LEFTCURLY)) {
+                Expected(T_LEFTCURLY);
+                return ErrorExp();
+            }
+            if (gudt && gudt->is_abstract)
+                Error("cannot instantiate abstract class/struct ", Q(gudt->name));
+            if (!gudt && type->t != V_TYPEVAR)
                 Error("type ", Q(TypeName(type)), " does not have a {} constructor");
-            // Which fields this has is only known once the type variable is
-            // bound, so tags, defaults and the arg count are all resolved
-            // by AutoConstructor::TypeCheck, same as for a named type.
+            // AutoConstructor::TypeCheck resolves tags, defaults and the argument count
+            // once pre-declarations are complete and type variables are bound.
             auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor());
             constructor->giventype = type;
             return constructor;

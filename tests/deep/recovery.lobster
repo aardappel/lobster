@@ -86,6 +86,14 @@ def recovery_tests():
     expect_errors("let x = (1 + 2\nlet y = 3\n",
                   [ "`)` expected, found `let`", "unmatched \'(\' at end of file" ])
 
+    expect_errors("""
+        class C<T>:
+            x:T
+        let c = C<int>
+            42
+        print(z)
+        """, [ "`\{` expected, found `indentation`", "unknown identifier `z`" ])
+
     // Declarations with errors in them still get declared.
     expect_errors("""
         class A:
