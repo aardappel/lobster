@@ -256,6 +256,16 @@ int main(int argc, char* argv[]) {
         RegisterCoreLanguageBuiltins(nfr);
         auto loader = EnginePreInit(nfr);
 
+        if (!mainfile.empty() && !fn.empty()) {
+            // Both paths are relative to the command line's working directory.
+            // InitPlatform makes the main file's directory the base for later lookups.
+            for (auto path : { &fn, &mainfile }) {
+                std::error_code ec;
+                auto absolute = std::filesystem::absolute(*path, ec);
+                if (ec) THROW_OR_ABORT(cat("cannot resolve path: ", *path));
+                *path = absolute.string();
+            }
+        }
         if (!InitPlatform(GetMainDirFromExePath(argv[0]),
                           !mainfile.empty() ? mainfile
                                             : (!fn.empty() ? fn : string(default_lpak)),
@@ -272,7 +282,8 @@ int main(int argc, char* argv[]) {
         LOG_INFO("lobster version " GIT_COMMIT_INFOSTR);
 
         for (auto &import : imports) AddDataDir(import);
-        if (!fn.empty()) fn = StripDirPart(fn);
+        if (!fn.empty() && (mainfile.empty() || StripFilePart(fn) == StripFilePart(mainfile)))
+            fn = StripDirPart(fn);
 
         string c_codegen;
         if (fn.empty()) {
