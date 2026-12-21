@@ -469,6 +469,7 @@ struct TypeCheckBase {
             case V_FLOAT:
                 return type->t == V_INT && (cf & CF_COERCIONS);
             case V_INT:
+                if (cf & CF_EXACTTYPE) return false;
                 return (type->t == V_TYPEID && (cf & CF_COERCIONS)) ||
                        (type->t == V_INT && !bound->e);
             case V_FUNCTION:

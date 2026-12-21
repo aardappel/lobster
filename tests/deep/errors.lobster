@@ -284,6 +284,9 @@ def errors_tests():
                  "(x:function) -> function`")
     // Ints don't implicitly convert to enums.
     expect_error("def f(b:bool): return b\nreturn f(2)", "error")
+    // A mutable alias would let arbitrary integers be written into a vector of enums.
+    expect_error("let a = [ true ]\nlet b:[int] = a\nb.push(37)\nreturn a",
+                 "requires type `[int]`, got `[bool]`")
     // A void function call cannot be used as a value.
     expect_error("def f() -> void: return\nreturn \"\{f()\}\"", "requires 1")
     // Nor can an expression that never completes define or assign anything: a call to a
