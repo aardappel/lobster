@@ -300,39 +300,37 @@ struct CodeGenFlow : virtual CodeGenBase {
         GenForCounter(1, 2);
     }
 
-    void Generate(const Break & /*node*/, size_t retval) {
-        assert(!retval);
-        (void)retval;
-        assert(!rettypes.size());
+    void GenLoopExit(bool is_break, size_t retval) {
+        assert(rettypes.empty());
         assert(!loops.empty());
-        // The loop's own slots have to be the top of the stack for the pops below to name them.
-        // Temps underneath are fine: an inlined block can sit in an expression that has temps live
-        // across it, and those are still there at the break target, same as on the fall-out path.
-        assert(temptypestack.size() == loops.back().temp_level);
-        int lab = -1;
-        if (Is<For>(loops.back().node)) {
-            // The loop's own two slots come off here, but the code after the break still expects
-            // them to be there, so put them back once the jump is emitted.
-            GenPop(temptypestack[temptypestack.size() - 1]);
-            GenPop(temptypestack[temptypestack.size() - 2]);
-            lab = EmitJump();
+        auto &loop = loops.back();
+        // A jump inside an expression abandons its earlier operands, including owned
+        // arguments. Breaking out of a for also drops its counter and iterable.
+        auto level = loop.temp_level;
+        assert(temptypestack.size() >= level);
+        if (is_break && Is<For>(loop.node)) level -= 2;
+        auto tstackbackup = tstack_size;
+        auto pendingbackup = pending;
+        for (auto i = temptypestack.size(); i > level; i--) GenPop(temptypestack[i - 1]);
+        if (is_break) breaks.push_back(EmitJump());
+        else EmitJumpBack(loop.continue_label);
+
+        // As for a return, the enclosing expression still expects its stack and results
+        // while generating the code after the jump.
+        tstack_size = tstackbackup;
+        pending = std::move(pendingbackup);
+        for (size_t i = 0; i < retval; i++) {
+            rettypes.push_back({ type_undefined, LT_ANY });
             PushTemp();
-            PushTemp();
-        } else {
-            lab = EmitJump();
         }
-        breaks.push_back(lab);
+    }
+
+    void Generate(const Break & /*node*/, size_t retval) {
+        GenLoopExit(true, retval);
     }
 
     void Generate(const Continue & /*node*/, size_t retval) {
-        assert(!retval);
-        (void)retval;
-        assert(!rettypes.size());
-        assert(!loops.empty());
-        // The jump back lands on code generated for this stack depth, so nothing may be left
-        // on top of the loop's own slots here either.
-        assert(temptypestack.size() == loops.back().temp_level);
-        EmitJumpBack(loops.back().continue_label);
+        GenLoopExit(false, retval);
     }
 
     void Generate(const Switch &node, size_t retval) {
