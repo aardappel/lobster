@@ -44,6 +44,9 @@ def control_tests():
     // Any false-y value selects the else branch.
     test_eq(if nil: 1 else: 2, 2)
     test_eq(if 0.0: 1 else: 2, 2)
+    def choose_float(x:string?): return (x and 3.0) or 7.0
+    test_eq(choose_float(nil), 7.0)
+    test_eq(choose_float("x"), 3.0)
     // Branches of different numeric types unify to float.
     let rc = 1 < 2
     let iu = 1

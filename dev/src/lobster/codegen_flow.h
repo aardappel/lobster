@@ -38,8 +38,7 @@ struct CodeGenFlow : virtual CodeGenBase {
     // "no fail" version. Small enough to be worth not calling for. defslots is 1 when the value
     // stays on the stack for whoever follows. The jump goes to `lab`, or to a new label.
     // The value the jump keeps as the result can be of another kind than the result, when the
-    // typechecker decided only its truth matters, see TypeCheckAndOr, in which case the jump
-    // converts it: a false scalar is the nil, and either scalar the other.
+    // typechecker decided only its truth matters, see TypeCheckAndOr.
     int EmitJumpCond(bool onfail, int defslots, VKind k, VKind resk, int lab = -1) {
         TrackUseDef(1, defslots);
         if (lab < 0) lab = Label();
@@ -50,26 +49,15 @@ struct CodeGenFlow : virtual CodeGenBase {
         // reads the slot; when it is consumed here the expression is used as is, since the
         // flush only drops it.
         if (defslots) Flush();
-        auto e = Operand(v, onfail ? 2 : 15);
         auto test = TruthOperand(v, onfail ? 2 : 15).text;
         if (!defslots) Flush();
         if (k == resk || !defslots) {
             append(cb, "    if (", onfail ? "!" : "", test, ") goto block", lab, ";\n");
             return lab;
         }
-        // The test stays the whole condition, while the conversion below takes the value as
-        // the operand of a cast.
-        auto cond = Parens(e, 2).text;
-        string conv;
-        switch (resk) {
-            case VK_FLOAT: conv = cat("(double)", cond); break;
-            case VK_INT: conv = k == VK_FLOAT ? cat("(long long)", cond)
-                                              : cat("(long long)(", cond, " != 0)"); break;
-            default:
-                // Between two kinds of reference only a false one gets kept, but say what it is.
-                conv = IsRefKind(k) ? cat("(", CType(resk), ")", cond) : "0";
-                break;
-        }
+        // In (x and y) or z, a false x only needs to be false in y's slot.
+        // Their types can be unrelated, e.g. a nil pointer and a float.
+        auto conv = onfail ? (resk == VK_FLOAT ? "0.0" : "0") : ReadAs(v, resk);
         append(cb, "    if (", onfail ? "!" : "", test, ") { ", WriteText(Slot(1, resk), conv),
                " goto block", lab, "; }\n");
         return lab;
