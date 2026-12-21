@@ -20,8 +20,8 @@ namespace lobster {
 
 struct CodeGenTypeTable : virtual CodeGenBase {
     map<small_vector<type_elem_t, 2>, type_elem_t> type_lookup;  // Wasteful, but simple.
-    map<iint, type_elem_t> default_ints_lookup;
-    map<double, type_elem_t> default_floats_lookup;
+    using DefaultBits = std::array<type_elem_t, 2>;
+    map<DefaultBits, type_elem_t> default_lookup;
     map<small_vector<type_elem_t, 3>, type_elem_t> default_aggregate_lookup;
     map<vector<type_elem_t>, type_elem_t> packed_fields_lookup;
 
@@ -44,21 +44,13 @@ struct CodeGenTypeTable : virtual CodeGenBase {
     }
 
     type_elem_t PushDefaultValue(ValueType vt, VTValue val) {
-        // Either is its 64 bits as the entries they take.
-        switch (vt) {
-            case V_INT: {
-                auto iv = val.i;
-                return Intern(default_ints_lookup, iv, (type_elem_t *)&iv,
-                              (type_elem_t *)(&iv + 1));
-            }
-            case V_FLOAT: {
-                auto fv = val.f;
-                return Intern(default_floats_lookup, fv, (type_elem_t *)&fv,
-                              (type_elem_t *)(&fv + 1));
-            }
-            default:
-                return (type_elem_t)0;
-        }
+        if (vt != V_INT && vt != V_FLOAT) return (type_elem_t)0;
+        // Defaults are raw slots. Comparing the bits distinguishes signed zeros and
+        // gives NaNs a well-defined ordering in the lookup.
+        DefaultBits bits;
+        static_assert(sizeof(bits) == sizeof(val));
+        memcpy(bits.data(), &val, sizeof(val));
+        return Intern(default_lookup, bits, bits.begin(), bits.end());
     }
 
     // The constant a field default is, which for a typeid is only known once its type has a

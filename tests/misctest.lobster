@@ -117,6 +117,15 @@ run_test("misc"):
     let fdefparsed = parse_data(typeof parsetestdefaults, "parsetestdefaults {{}}")
     assert(equal(fdefparsed, fdefexpected))
 
+    class floatdefaults:
+        positive = 0.0
+        negative = -0.0
+        invalid = 0.0 / 0.0
+    let zeros = assert parse_data(typeof floatdefaults, "floatdefaults {{}}")
+    assert 1.0 / zeros.positive > 0.0
+    assert 1.0 / zeros.negative < 0.0
+    assert zeros.invalid != zeros.invalid
+
     assert switch rnd(2):
         default: true
 
