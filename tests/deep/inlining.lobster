@@ -215,4 +215,12 @@ def inlining_tests():
         visits++
     test_eq(visits, 2)
 
+    // Converting an enum to int drops its name at each of these boundaries.
+    let typed:int = true
+    def show_int(x:int): return string(x)
+    def int_result() -> int: return true
+    test_eq(string(typed), "1")
+    test_eq(show_int(false), "0")
+    test_eq(string(int_result()), "1")
+
 inlining_tests()

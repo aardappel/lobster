@@ -417,7 +417,8 @@ Node *Call::Optimize(Optimizer &opt) {
     // an operand, a piece of a string append, a constant to fold.
     if (auto ib = Is<InlineBlock>(r); ib && ib->children.size() == 1 && !jumps &&
         exptype->NumValues() == 1 && !Is<InlineReturn>(ib->children[0]) &&
-        ib->children[0]->exptype->NumValues() == 1) {
+        ib->children[0]->exptype->NumValues() == 1 &&
+        (exptype->t != V_INT || exptype->Equal(*ib->children[0]->exptype))) {
         r = ib->children[0];
         ib->children.clear();
         delete ib;

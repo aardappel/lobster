@@ -410,7 +410,8 @@ struct IntConstant : Node {
     EnumVal *from;
     IntConstant(const Line &ln, int64_t i) : Node(ln), integer(i), from(nullptr) {}
     bool IsConstInit() const { return true; }
-    bool IsConstProp(TypeRef) const { return true; }
+    // An enum stored as a plain int loses its name when printed.
+    bool IsConstProp(TypeRef resolved) const { return resolved->Equal(*exptype); }
     TypeRef CFType() { return from ? &from->e->thistype : type_int; }
     void Dump(string &sd) const { if (from) sd += from->name; else append(sd, integer); }
     bool EqAttr(const Node *o) const {
