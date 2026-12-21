@@ -729,8 +729,7 @@ struct Lex : LoadedFile {
                         i |= HexDigit(*p++) << 4;
                         i |= HexDigit(*p++);
                         char buf[7];
-                        ToUTF8(i, buf);
-                        sval += buf;
+                        sval.append(buf, ToUTF8(i, buf));
                         continue;
                     }
                     default:

@@ -83,6 +83,8 @@ def lexical_tests():
     // Strings may hold any bytes, including zeros.
     test_eq("a\x00b".length, 3)
     test_eq("a\x00b"[1], 0)
+    test_eq("a\u0000b", "a\x00b")
+    test_eq('a\u0000b', 0x610062)
     test_eq("\n".length, 1)
     test_eq("\n"[0], 10)
     test_eq("\"", "\x22")
