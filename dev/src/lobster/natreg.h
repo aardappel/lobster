@@ -60,7 +60,7 @@ struct Narg {
     TypeRef vttype = type_undefined;
     NArgFlags flags = NF_NONE;
     string_view name;
-    char default_val = 0;
+    int default_val = 0;
     Lifetime lt = LT_UNDEF;
     bool optional = false;
 
@@ -120,7 +120,8 @@ struct Narg {
                         vttype = &rt->thistype;
                     } else {
                         if (*tid < '/' || *tid > '9') nf->Error("int out of range");
-                        char val = *tid++ - '0';
+                        // '/' encodes -1, including on targets with unsigned char.
+                        auto val = *tid++ - '0';
                         if (vttype->ElementIfNil()->Numeric())
                             default_val = val;
                         else if (vttype->t == V_STRUCT_NUM)
