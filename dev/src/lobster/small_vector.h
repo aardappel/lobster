@@ -31,9 +31,11 @@ template<typename T, int N> class small_vector {
         T *buf;
     };
 
-    void grow(uint32_t nc) {
+    void grow(uint32_t nc, const T *extra = nullptr, size_t n = 0) {
         auto b = new T[nc];
         t_memcpy(b, data(), len);
+        // An appended range can be part of the old buffer.
+        if (n) t_memcpy(b + len, extra, n);
         if (cap > N) delete[] buf;
         cap = nc;
         buf = b;
@@ -172,12 +174,12 @@ template<typename T, int N> class small_vector {
         len--;
     }
 
-    void push_back(const T &e) {
+    void push_back(T e) {
         if (len == cap) grow(len * 2);
         data()[len++] = e;
     }
 
-    void insert(size_t at, const T &e) {
+    void insert(size_t at, T e) {
         assert(at <= len);
         if (len == cap) grow(len * 2);
         if (at != len) t_memmove(data() + at + 1, data() + at, size() - at);
@@ -186,8 +188,8 @@ template<typename T, int N> class small_vector {
     }
 
     void append(const T *from, size_t n) {
-        if (len + n > cap) grow(len + (uint32_t)n);
-        t_memcpy(data() + len, from, n);
+        if (len + n > cap) grow(len + (uint32_t)n, from, n);
+        else t_memcpy(data() + len, from, n);
         len += (uint32_t)n;
     }
 
@@ -234,4 +236,13 @@ inline void unit_test_small_vector() {
     auto &alias = sv;
     sv = alias;
     assert(sv.size() == 3 && sv[0] == 1 && sv[1] == 2 && sv[2] == 3);
+    small_vector<int, 2> v;
+    v.push_back(1);
+    v.push_back(2);
+    v.push_back(v[0]);
+    assert(v[2] == 1);
+    v.insert(0, v[1]);
+    assert(v[0] == 2 && v[1] == 1);
+    v.append(v.data(), v.size());
+    assert(v.size() == 8 && std::equal(v.begin(), v.begin() + 4, v.begin() + 4));
 }
