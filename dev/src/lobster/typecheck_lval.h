@@ -143,34 +143,33 @@ struct TypeCheckLval : virtual TypeCheckLocations {
     }
 
     Node *Check(AssignList &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
-        for (auto &c : node.children) {
-            if (c != node.children.back()) {
-                TT(c, 1, LT_BORROW);
-                DecBorrowers(c->lt, node);
-                if (auto idr = Is<IdentRef>(c)) FlipSpeculative(idr->sid);
-                if (!Is<IdentRef>(c) && !Is<Dot>(c)) {
-                    ErrorAlways(node,
-                                   "assignment list elements must be variables or class members");
-                }
-            } else {
-                TT(c, node.children.size() - 1, LT_MULTIPLE /*unused*/, {}, & node.children);
-                if (c->Terminal(*this)) ErrorAlways(node, "assigned expression never completes");
+        // Variables assigned to and fields both own their values. Codegen evaluates
+        // the RHS first and stores right to left, so a write can change which
+        // fields are safe to access in a target to its left.
+        auto &right = node.children.back();
+        auto count = node.children.size() - 1;
+        TT(right, count, LT_KEEP);
+        if (right->Terminal(*this)) ErrorAlways(node, "assigned expression never completes");
+        auto mr = Is<MultipleReturn>((Node *)SkipCoercions(right));
+        for (size_t i = count; i-- > 0; ) {
+            auto &left = node.children[i];
+            TT(left, 1, LT_BORROW);
+            DecBorrowers(left->lt, node);
+            if (auto idr = Is<IdentRef>(left)) {
+                FlipSpeculative(idr->sid);
+                // TT pads a short result with error types, but there are no expressions for them.
+                if (mr && i < mr->Arity()) RecordOwningAlias(*idr->sid, mr->children[i], nullptr);
+            } else if (!Is<Dot>(left)) {
+                Error(node, "assignment list elements must be variables or class members");
+                continue;
             }
-        }
-        auto mr = Is<MultipleReturn>((Node *)SkipCoercions(node.children.back()));
-        for (size_t i = 0; i < node.children.size() - 1; i++) {
-            auto left = node.children[i];
-            if (!Is<IdentRef>(left) && !Is<Dot>(left)) continue;  // Reported above.
-            TypeRef righttype = node.children.back()->exptype->Get(i);
-            // TT pads a short result with error types, but there are no expressions for them.
-            if (auto idr = Is<IdentRef>(left); idr && mr && i < mr->Arity())
-                RecordOwningAlias(*idr->sid, mr->children[i], nullptr);
+            TypeRef righttype = right->exptype->Get(i);
             CheckLval(left, righttype);
             FlowItem fi(*left, left->exptype);
             if (fi.IsValid()) left->exptype = AssignFlowDemote(fi, righttype, CF_NONE, node);
             SubTypeT(righttype, left->exptype, node, "right");
             StorageType(left->exptype, *left);
-            // TODO: should call tc.AssignFlowPromote(*left, vartype) here?
+            if (fi.IsValid()) AssignFlowPromote(*left, righttype);
         }
         return VoidNode(node);
     }

@@ -93,6 +93,15 @@ def nil_tests():
     progressive = "now set"
     test_eq(progressive.length, 7)  // No check needed anymore.
 
+    // Multiple assignment stores from right to left.
+    var first:DNBox? = nil
+    var second:DNBox? = nil
+    def pair(): return DNBox {}, DNBox {}
+    first, second = pair()
+    test_eq(first.val + second.val, 14)
+    first.val, first = 2, DNBox {}
+    test_eq(first.val, 2)
+
     // assert promotes to non-nil.
     let asrt = assert maybe(1)
     test_eq(asrt + "", "v")

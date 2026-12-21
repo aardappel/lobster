@@ -117,8 +117,7 @@ struct TypeCheckBase {
 
     // This is the central function thru which all typechecking flows, so we can conveniently
     // match up what the node produces and what the recipient expects.
-    void TT(Node *&n, size_t reqret, Lifetime recip, TypeRef parent_bound = {},
-            node_small_vector *idents = nullptr) {
+    void TT(Node *&n, size_t reqret, Lifetime recip, TypeRef parent_bound = {}) {
         STACK_PROFILE;
         // The rest of a dead function being skipped is not typechecked at all, see
         // SkipDeadCode.
@@ -165,7 +164,7 @@ struct TypeCheckBase {
             }
         }
         // Check if we need to do any lifetime adjustments.
-        AdjustLifetime(n, recip, idents);
+        AdjustLifetime(n, recip);
     }
 
     void TypeCheckList(List *n, Lifetime lt, TypeRef parent_bound = {}) {
@@ -966,16 +965,15 @@ struct TypeCheckBase {
         }
     }
 
-    void AdjustLifetime(Node *&n, Lifetime recip, const node_small_vector *idents = nullptr) {
+    void AdjustLifetime(Node *&n, Lifetime recip) {
         assert(n->lt != LT_UNDEF && recip != LT_UNDEF);
         uint64_t incref = 0, decref = 0;
         auto rtype = n->exptype;
+        recip = LifetimeType(recip);
         for (size_t i = 0; i < rtype->NumValues(); i++) {
             assert (n->lt != LT_MULTIPLE || rtype->t == V_TUPLE);
             auto givenlt = rtype->GetLifetime(i, n->lt);
             auto given = LifetimeType(givenlt);
-            if (idents) recip = LvalueLifetime(*(*idents)[i], false);  // FIXME: overwrite var?
-            recip = LifetimeType(recip);
             if (given != recip) {
                 auto rtt = rtype->Get(i)->t;
                 // Sadly, if it a V_VAR we have to be conservate and assume it may become a ref.
@@ -1012,7 +1010,7 @@ struct TypeCheckBase {
         }
         if (incref || decref) {
             LOG_DEBUG("lifetime adjust for ", NiceName(*n), " to ", incref, "/", decref);
-            MakeLifetime(n, idents ? LT_MULTIPLE: recip, incref, decref);
+            MakeLifetime(n, recip, incref, decref);
         }
     }
 
