@@ -135,6 +135,8 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
     // this is compile-time true regardless of what subclasses exist, provided
     // a possibly nil value is also matched by a nilable tested type.
     auto is_static_super = ce->Equal(*te) ||
+                           (ce->t == V_TYPEID && te->t == V_TYPEID &&
+                            tc->ConvertsTo(ce, te, CF_NONE)) ||
                            (((ce->t == V_CLASS && te->t == V_CLASS) ||
                              (IsStruct(ce->t) && IsStruct(te->t))) &&
                             SuperDistance(te->udt, ce->udt) >= 0);

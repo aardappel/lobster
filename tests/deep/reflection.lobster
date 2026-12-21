@@ -117,6 +117,13 @@ def reflection_tests():
     test_true(typeof DReflSub != typeof DRefl)
     let tbany:typeid = tb
     test_eq(tbany, typeof DReflSub)
+    // A typeid is a scalar. Its static type determines which typeid types it satisfies.
+    test_true((typeof int) is typeid)
+    test_true((typeof int) is typeid<int>)
+    test_true(not ((typeof int) is int))
+    test_true((typeof DReflSub) is typeid<DRefl>)
+    test_true(not (tb is typeid<DReflSub>))
+    test_true(not (tbany is typeid<DRefl>))
     // Which binds a type variable of a function to T.
     def typeid_of<T>(t:typeid<T>) -> [T]: return []
     test_true(typeid_of(tb) is [DRefl])

@@ -48,7 +48,9 @@ enum ValueType : int {
 };
 
 inline bool IsScalar(ValueType t) { return t == V_INT || t == V_FLOAT; }
-inline bool IsUnBoxed(ValueType t) { return t == V_INT || t == V_FLOAT || t == V_FUNCTION; }
+inline bool IsUnBoxed(ValueType t) {
+    return t == V_INT || t == V_FLOAT || t == V_FUNCTION || t == V_TYPEID;
+}
 inline bool IsRef(ValueType t) { return t <  V_NIL; }
 inline bool IsRefNil(ValueType t) { return t <= V_NIL; }
 inline bool IsRefNilVar(ValueType t) { return t <= V_NIL || t == V_VAR; }
