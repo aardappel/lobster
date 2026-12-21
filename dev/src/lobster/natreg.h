@@ -124,9 +124,10 @@ struct Narg {
                         auto val = *tid++ - '0';
                         if (vttype->ElementIfNil()->Numeric())
                             default_val = val;
-                        else if (vttype->t == V_STRUCT_NUM)
+                        else if (vttype->t == V_STRUCT_NUM) {
+                            if (val < 1 || val > 4) nf->Error("numeric struct width must be 1..4");
                             vttype = FixedNumStruct(vttype->ns->t, val);
-                        else
+                        } else
                             nf->Error(cat("illegal type: ", vttype->t));
                     }
                     break;

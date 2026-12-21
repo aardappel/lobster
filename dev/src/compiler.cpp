@@ -124,7 +124,7 @@ TypeRef WrapKnown(UnTypeRef elem, ValueType with) {
             case V_INT:      return elem->e ? nullptr : type_vector_int;
             case V_FLOAT:    return type_vector_float;
             case V_STRING:   return &g_type_vector_string;
-            case V_RESOURCE: return &elem->rt->thistypevec;
+            case V_RESOURCE: return elem->rt ? &elem->rt->thistypevec : nullptr;
             case V_VECTOR:   switch (elem->sub->t) {
                 case V_INT:    return elem->sub->e ? nullptr : &g_type_vector_vector_int;
                 case V_FLOAT:  return &g_type_vector_vector_float;
@@ -156,7 +156,7 @@ TypeRef WrapKnown(UnTypeRef elem, ValueType with) {
             case V_INT:       { static const Type t(V_NIL, &g_type_int); return elem->e ? nullptr : &t; }
             case V_FLOAT:     { static const Type t(V_NIL, &g_type_float); return &t; }
             case V_STRING:    { static const Type t(V_NIL, &g_type_string); return &t; }
-            case V_RESOURCE:  { return &elem->rt->thistypenil; }
+            case V_RESOURCE:  return elem->rt ? &elem->rt->thistypenil : nullptr;
             case V_VECTOR: switch (elem->sub->t) {
                 case V_INT:    { static const Type t(V_NIL, &g_type_vector_int); return elem->sub->e ? nullptr : &t; }
                 case V_FLOAT:  { static const Type t(V_NIL, &g_type_vector_float); return &t; }
