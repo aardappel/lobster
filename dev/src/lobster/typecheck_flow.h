@@ -84,6 +84,19 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
                 ao.exptype = &st.default_bool_type->thistype;
                 ao.lt = LT_ANY;
             } else {
+                // A vector result aliases the selected operand. Only a fresh vector
+                // can take a wider element type. The left side of `and` can only
+                // contribute nil, never a vector.
+                if (ao.exptype->ElementIfNil()->t == V_VECTOR) {
+                    auto check_vector = [&](Node *n, TypeRef type) {
+                        while (auto a = Is<And>(n)) n = a->right;
+                        auto cf = Is<VectorConstructor>(n) ? CF_COVARIANT : CF_NONE;
+                        if (!ConvertsTo(type, ao.exptype, cf))
+                            RequiresError(TypeName(ao.exptype), type, *n, "", ao.Name());
+                    };
+                    if (Is<Or>(ao)) check_vector(ao.left, tleft);
+                    check_vector(ao.right, tright);
+                }
                 ao.lt = LifetimeUnion(ao.left, ao.right, Is<And>(ao));
             }
         }
