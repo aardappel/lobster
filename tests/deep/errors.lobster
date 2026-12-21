@@ -155,6 +155,7 @@ def errors_tests():
     expect_error("class N:\n    v = 1\nvar a:N? = N \{\}\ndef f(): a = nil\n" +
                  "if a: f()\na = N \{\}\nif a:\n    f()\n    return a.v\nreturn 0",
                  "dereferencing nillable")
+    expect_error("var a, b, c = 1, 2, 3\na, b, c = 4, 5\nreturn a", "returns 2 values, 3 needed")
     // A write thru a variable that was assigned the object drops the promotion of the
     // object's field (see tests/errors/flow_var_alias.lobster), also when the variable may
     // hold something else by then, and when it got the object from a multiple assignment.

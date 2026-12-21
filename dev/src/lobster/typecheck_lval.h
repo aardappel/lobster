@@ -162,7 +162,8 @@ struct TypeCheckLval : virtual TypeCheckLocations {
             auto left = node.children[i];
             if (!Is<IdentRef>(left) && !Is<Dot>(left)) continue;  // Reported above.
             TypeRef righttype = node.children.back()->exptype->Get(i);
-            if (auto idr = Is<IdentRef>(left); idr && mr)
+            // TT pads a short result with error types, but there are no expressions for them.
+            if (auto idr = Is<IdentRef>(left); idr && mr && i < mr->Arity())
                 RecordOwningAlias(*idr->sid, mr->children[i], nullptr);
             CheckLval(left, righttype);
             FlowItem fi(*left, left->exptype);
