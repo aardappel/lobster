@@ -133,6 +133,17 @@ def structs_tests():
     vsv[0][0] = 9
     test_eq(vsv[0], int2 { 9, 3 })
 
+    // The index can assign to a different local, field or element.
+    var si = 0
+    var target = int2_0
+    target[si++] = 11
+    test_eq(si, 1)
+    test_eq(target, int2 { 11, 0 })
+    let counters = [ 1 ]
+    vsv[0][counters[0]++] += 5
+    test_eq(counters[0], 2)
+    test_eq(vsv[0], int2 { 9, 8 })
+
     // Comparison operators on structs return int structs; any/all reduce them.
     test_eq(int2 { 2, 5 } < 5, int2 { 1, 0 })
     test_eq(int2 { 2, 5 } <= 5, int2 { 1, 1 })
@@ -222,6 +233,10 @@ def structs_tests():
     test_eq(sh.f.y, 4)
     test_eq(sh.f.y--, 4)
     test_eq(++sh.f.x, 3)
+    let other = SHolder {}
+    sh.f[other.f.x++] = 13
+    test_eq(other.f.x, 1)
+    test_eq(sh.f, int2 { 13, 3 })
     var dsbm = DSB { DSA { 1, 2 }, 3 }
     dsbm.a.y = 9             // Struct nested in a struct var.
     test_eq(dsbm.a, DSA { 1, 9 })

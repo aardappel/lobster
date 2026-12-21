@@ -16,6 +16,8 @@
 // modifying operators that write to them.
 // Shared state and emission helpers come from CodeGenBase in codegen_base.h.
 
+#include <tuple>
+
 namespace lobster {
 
 struct CodeGenLval : virtual CodeGenBase {
@@ -441,6 +443,25 @@ struct CodeGenLval : virtual CodeGenBase {
         f_lval_packed = nullptr;
     }
 
+    // An index such as i++ can itself assign to an lvalue. Preserve the target of
+    // the outer assignment, including the generated locals that hold its address.
+    void GenStructIndex(const Node *index) {
+        if (Is<IntConstant>(index) || Is<IdentRef>(index)) {
+            Gen(index, 1);
+            return;
+        }
+        auto target = std::make_tuple(f_lval_kind, f_lval_idx, f_lval_udt, f_lval_elem,
+                                      f_lval_elems, f_lval_index);
+        if (f_lval_kind == LVK_FIELD) cb += "    { LObject *_lo = lo;\n";
+        if (f_lval_kind == LVK_ELEM)
+            cb += "    { void *_lvec = lvec; long long _lidx = lidx;\n";
+        Gen(index, 1);
+        std::tie(f_lval_kind, f_lval_idx, f_lval_udt, f_lval_elem,
+                 f_lval_elems, f_lval_index) = std::move(target);
+        if (f_lval_kind == LVK_FIELD) cb += "    lo = _lo; }\n";
+        if (f_lval_kind == LVK_ELEM) cb += "    lvec = _lvec; lidx = _lidx; }\n";
+    }
+
     // A struct indexed at runtime, the one case that steps into the lvalue it was handed.
     void EmitLvalStructIndex(int offset, int numslots) {
         TrackUseDef(1, 0);
@@ -833,7 +854,7 @@ struct CodeGenLval : virtual CodeGenBase {
             if (IsStruct(indexing->object->exptype->t)) {
                 // This generates an LVAL producing OP which is then indexed below and turned into another LVAL!
                 GenAssignLvalRec(indexing->object, offset, take_temp, type, true);
-                Gen(indexing->index, 1);
+                GenStructIndex(indexing->index);
                 TakeTemp(1, true);
             } else {
                 Gen(indexing->object, 1);
