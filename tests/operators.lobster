@@ -75,6 +75,11 @@ struct OS:
     def operator[](i:int): return if i == 0: a else: 0
 
 
+class DefaultOperand:
+    a = 2
+    def operator-(): return -a
+    def operator+(s:string): return a + s.length
+
 run_test("operators"):
     // First test class instances, which have richer functionality.
     let c1 = OC { 1 }
@@ -146,3 +151,10 @@ run_test("operators"):
     // int3 divided by a literal scalar takes the same path, once per component.
     assert int3 { 7, -7, 8 } / 2 == int3 { 3, -3, 4 }
     assert int3 { 7, -7, 8 } % 3 == int3 { 1, -1, 2 }
+
+    do():
+        class Defaults:
+            neg = -DefaultOperand {}
+            sum = DefaultOperand {} + "ab"
+        let d = Defaults {}
+        assert d.neg == -2 and d.sum == 4

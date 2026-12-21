@@ -268,14 +268,16 @@ struct TypeCheckOps : virtual TypeCheckLocations {
 
 TypeRef UnaryMinus::SimpleType(SymbolTable &st) {
     auto type = child->SimpleType(st);
+    // A user-defined operator can return a different type.
+    if (type.Null() || IsUDT(type->t)) return nullptr;
     // An enum negates as a plain int, see UnaryMinus::TypeCheck.
-    if (!type.Null() && type->t == V_INT && type->e) return type_int;
+    if (type->IsEnum()) return type_int;
     return type;
 }
 
 TypeRef BinOp::SimpleType(SymbolTable &st) {
     auto ltype = left->SimpleType(st);
-    if (ltype.Null()) return nullptr;
+    if (ltype.Null() || IsUDT(ltype->t)) return nullptr;
     // A string on the left of + makes the right side get converted to
     // string whatever it is, so the type doesn't depend on it.
     if (Is<Plus>(this) && ltype->t == V_STRING) return type_string;
