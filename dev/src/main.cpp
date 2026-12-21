@@ -311,11 +311,11 @@ int main(int argc, char* argv[]) {
                 return 0;
             }
             LOG_INFO("time to compile (seconds): ", SecondsSinceStart() - start_time);
-            if (parsedump) {
-                WriteFile("parsedump.txt", false, dump, false);
-            }
+            if (parsedump && !WriteFile("parsedump.txt", false, dump, false))
+                THROW_OR_ABORT("cannot write: parsedump.txt");
             if (lpak) {
-                WriteFile(lpak, true, pakfile, false);
+                if (!WriteFile(lpak, true, pakfile, false))
+                    THROW_OR_ABORT(cat("cannot write: ", lpak));
                 return 0;
             }
         }
@@ -335,13 +335,8 @@ int main(int argc, char* argv[]) {
         } else {
             // FIXME: make less hard-coded.
             auto out = "dev/compiled_lobster/src/compiled_lobster.cpp";
-            FILE *f = fopen((MainDir() + out).c_str(), "w");
-            if (f) {
-                fputs(c_codegen.c_str(), f);
-                fclose(f);
-            } else {
+            if (!WriteFile(MainDir() + out, false, c_codegen, true))
                 THROW_OR_ABORT(cat("cannot write: ", out));
-            }
         }
     }
     #ifdef USE_EXCEPTION_HANDLING

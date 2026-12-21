@@ -26,7 +26,8 @@ void DumpBuiltinNames(NativeRegistry &nfr) {
         s += nf->name;
         s += "|";
     }
-    WriteFile("builtin_functions_names.txt", false, s, false);
+    if (!WriteFile("builtin_functions_names.txt", false, s, false))
+        THROW_OR_ABORT("cannot write: builtin_functions_names.txt");
 }
 
 string JSONEscape(string_view in) {
@@ -177,7 +178,8 @@ void DumpBuiltinDoc(NativeRegistry &nfr, bool group_subsystem) {
     /* Param        */  {"", ""},
     /* RetTypeWrap  */  {"", ""}};
     string s = GetBuiltinDoc(nfr, group_subsystem, html_tags, HTMLEscape);
-    WriteFile("builtin_functions_reference.html", false, s, false);
+    if (!WriteFile("builtin_functions_reference.html", false, s, false))
+        THROW_OR_ABORT("cannot write: builtin_functions_reference.html");
 }
 
 void DumpBuiltinDocJson(NativeRegistry &nfr) {

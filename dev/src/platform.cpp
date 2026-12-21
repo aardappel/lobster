@@ -406,12 +406,9 @@ FILE *OpenForReading(string_view filename, bool binary, bool allow_absolute) {
 
 bool WriteFile(string_view filename, bool binary, string_view contents, bool allow_absolute) {
     FILE *f = OpenForWriting(filename, binary, allow_absolute);
-    size_t written = 0;
-    if (f) {
-        written = fwrite(contents.data(), contents.size(), 1, f);
-        fclose(f);
-    }
-    return written == 1;
+    if (!f) return false;
+    auto ok = contents.empty() || fwrite(contents.data(), 1, contents.size(), f) == contents.size();
+    return fclose(f) == 0 && ok;
 }
 
 bool RenameFile(string_view oldfilename, string_view newfilename) {
