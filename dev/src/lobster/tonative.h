@@ -19,6 +19,17 @@
 
 namespace lobster {
 
+inline bool RunWithExports(const char **names, vector<void *> &exports, string &error,
+                           const function<bool (void **)> &runf) {
+    for (size_t i = 0; i < exports.size(); i++) {
+        if (!exports[i]) {
+            error += cat("cannot find export \"", names[i], "\"\n");
+            return false;
+        }
+    }
+    return runf(exports.data());
+}
+
 extern bool RunTCC(const char *source,
                    const char *object_name /* save instead of run if non-null */,
                    string &error,

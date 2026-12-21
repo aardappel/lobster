@@ -67,10 +67,10 @@ bool RunTCC(const char *source,
     } else {
         if (tcc_relocate(state.get()) < 0) return false;
         vector<void *> exports;
-        while (*export_names) {
-            exports.push_back(tcc_get_symbol(state.get(), *export_names++));
+        for (auto name = export_names; *name; name++) {
+            exports.push_back(tcc_get_symbol(state.get(), *name));
         }
-        return runf(exports.data());
+        return RunWithExports(export_names, exports, error, runf);
     }
 }
 

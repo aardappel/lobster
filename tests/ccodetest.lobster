@@ -78,6 +78,6 @@ run_test("c_code"):
     assert bad_err
 
     // As does code that lacks a main() function.
-    let nm_res, nm_err = compile_run_c_code("int not_main(void) \{ return 0; \}", "")
+    let nm_res, nm_err = compile_run_c_code("int not_main(void) \{ return 0; \}\n", "")
     assert not nm_res
-    assert nm_err
+    assert nm_err == "compile_run_c_code: cannot find export \"main\"\n"

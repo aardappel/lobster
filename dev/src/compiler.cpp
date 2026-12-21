@@ -384,7 +384,7 @@ pair<string, iint> RunJIT(NativeRegistry &nfr, string_view fn,
                          " (seconds): ", SecondsSinceStart() - start_time);
                 if (ropts.compile_only) return true;
                 auto vmmeta = (const VMMetaData *)exports[4];
-                if (!vmmeta || vmmeta->code_version != LOBSTER_CODE_FORMAT_VERSION)
+                if (vmmeta->code_version != LOBSTER_CODE_FORMAT_VERSION)
                     THROW_OR_ABORT("code is from a different version of Lobster");
                 auto vmargs = VMArgs {
                     nfr, string(fn), vmmeta,
@@ -535,10 +535,6 @@ LString *CompileRunCCode(VM &vm, LString **result, Value code, Value input) {
         auto ok = RunC(source.c_str(), nullptr, error, imports, export_names, vm.vma.jit_options,
             [&](void **exports) -> bool {
                 auto cmain = (int (*)())exports[0];
-                if (!cmain) {
-                    error = "C code must contain a main() function";
-                    return false;
-                }
                 cmain();
                 return true;
             });

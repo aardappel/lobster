@@ -227,13 +227,7 @@ bool RunMIR(const char *source,
         return false;
     }
     if (object_name) return true;
-    for (size_t i = 0; i < num_exports; i++) {
-        if (!exports[i]) {
-            error += cat("cannot find export \"", export_names[i], "\"\n");
-            return false;
-        }
-    }
-    return runf(exports.data());
+    return RunWithExports(export_names, exports, error, runf);
 }
 
 }  // namespace lobster
