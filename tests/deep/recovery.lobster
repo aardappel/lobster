@@ -17,6 +17,9 @@ def recovery_tests():
     test_eq(okerr, nil)
     test_eq(ok, "3")
     expect_errors("def f(): return", []::string)
+    expect_errors("def f() -> int, void: return 1, 2\nprint(f())",
+                  [ "`void` must be the only return type" ])
+    expect_errors("def f() -> void, int", [ "`void` must be the only return type" ])
 
     // The default is to stop at the first error, and max_errors caps the count.
     expect_errors("print(a)\nprint(b)\nprint(c)\n", [ "unknown identifier `a`" ], 1)

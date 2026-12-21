@@ -1360,8 +1360,10 @@ struct Parser {
             types.push_back(ParseType(false, sfreturntype));
         } while (IsNext(T_COMMA));
         dest = st.NewTuple(types.size());
-        for (auto [i, type] : enumerate(types))
+        for (auto [i, type] : enumerate(types)) {
+            if (type->t == V_VOID) Error(Q("void"), " must be the only return type");
             dest->Set(i, &*type, IsRefNil(type->t) ? LT_KEEP : LT_ANY);
+        }
         return dest;
     }
 
