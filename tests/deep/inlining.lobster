@@ -206,4 +206,13 @@ def inlining_tests():
     test_true(not (make_is_base() is InlIsB))
     test_eq(is_effects, 2)
 
+    // Discarding an argument must still leave control with the enclosing loop.
+    def ignore_arg(x:int): return 7
+    var visits = 0
+    for(5) i:
+        ignore_arg(if i == 1: continue else: 3)
+        ignore_arg(if i == 3: break else: 4)
+        visits++
+    test_eq(visits, 2)
+
 inlining_tests()

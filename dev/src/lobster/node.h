@@ -354,8 +354,8 @@ BINARY_NODE_T(Case, "case", false, List, pattern, Node, cbody, \
         return out_of_range == ((Case *)o)->out_of_range && withtype == ((Case *)o)->withtype; \
     })
 BINARY_NODE(Range, "range", false, start, end, )
-ZERO_NODE(Break, "break", false, RETURNSMETHOD STATEMENTMETHOD)
-ZERO_NODE(Continue, "continue", false, RETURNSMETHOD STATEMENTMETHOD)
+ZERO_NODE(Break, "break", true, RETURNSMETHOD STATEMENTMETHOD)
+ZERO_NODE(Continue, "continue", true, RETURNSMETHOD STATEMENTMETHOD)
 // A failed assertion terminates execution, even when its value is unused.
 struct Assert : Unary {
     // The condition as written, which is what a failed assert reports (see Assert::Generate):
