@@ -1003,6 +1003,11 @@ struct SymbolTable {
             st.bound_typevars_stack.push_back(std::move(generics));
             pushed++;
         }
+        void PushOuter(vector<GenericTypeVariable> generics) {
+            auto &stack = st.bound_typevars_stack;
+            stack.insert(stack.end() - pushed, std::move(generics));
+            pushed++;
+        }
         void PushSupers(UDT *u) {
             for (; u; u = u->ssuperclass) Push(u->GetBoundGenerics());
         }

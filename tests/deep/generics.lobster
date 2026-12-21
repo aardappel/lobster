@@ -99,6 +99,11 @@ def generics_tests():
     let gnest = DGen<DGen<int>> { [ gi ] }
     test_eq(gnest.first().first(), 1)
     test_seq(gnest.ts[0].ts, gi.ts)
+    // The method's T can differ from the T of its DGen receiver.
+    def unnest<T>(g:DGen<DGen<T>>) -> T: return g.first().first()
+    def typed_arg<T>(g:DGen<int>, v:T) -> T: return v
+    test_eq(unnest<int>(gnest), 1)
+    test_eq(typed_arg<float>(gi, 1.25), 1.25)
 
     // Generic functions over generic classes, without naming a specialization.
     def rewrap<V>(g:DGen<V>) -> DGen<V>:

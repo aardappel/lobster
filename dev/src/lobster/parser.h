@@ -1174,7 +1174,9 @@ struct Parser {
                     if (nargs == 1 && (atype->t == V_UUDT || IsUDT(atype->t))) {
                         self = GetGUDTAny(atype);
                         self_withtype = withtype;
-                        btv.Push(self->generics);
+                        // As in an inline method, the method's own type variables take
+                        // precedence over same-named ones from the receiver.
+                        btv.PushOuter(self->generics);
                     }
                     ov->givenargs.push_back({ atype });
                 } else {
