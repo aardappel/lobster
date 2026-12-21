@@ -15,6 +15,7 @@ struct SRefPair:
     a:string
     b:string
 def sref_fun(r:SRefPair) -> string
+def make_sref_fun() -> SRefPair
 
 // Explicit free variables: usable outside lexical scope of the vars.
 def freevar_add(c, d) [dfv_a, dfv_b]:
@@ -352,6 +353,10 @@ def functions_tests():
     let pr = SRefPair { "x" + "", "y" + "" }
     test_eq(fsref(pr), "xy")
     test_eq(calls_sref(fsref, pr), "xy")
+    // Discarding the result still consumes and releases both slots.
+    def discard_pair(f:make_sref_fun):
+        f()
+    discard_pair(fn(): SRefPair { "first", "second" })
     // call_function_value invokes a function value from native code.
     var cfv_state = 1
     let cfv = fn() -> void:

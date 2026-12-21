@@ -859,14 +859,18 @@ struct CodeGenFunctions : virtual CodeGenBase {
                 GenUnwind(rets, completes);
             }
         }
-        for (size_t i = 0; i < nretvals; i++) {
-            if (retval) {
-                rettypes.push_back({ sf, i });
-            } else {
-                // FIXME: better if this is impossible by making sure typechecker makes it !reqret.
-                GenPop({ sf, i });
-            }
+        GenCallResults(sf, retval);
+    }
+
+    // The call node only describes the values its caller wants. The callee's
+    // signature gives the types and ownership of everything it actually returned.
+    void GenCallResults(const SubFunction &sf, size_t retval) {
+        auto nretvals = sf.returntype->NumValues();
+        if (!retval) {
+            while (nretvals) GenPop({ sf, --nretvals });
+            return;
         }
+        for (size_t i = 0; i < nretvals; i++) rettypes.push_back({ sf, i });
         for (size_t i = nretvals; i < retval; i++) {
             // This can happen in a function that ends in a non-local return (thus nretvals==0)
             // but retval>0 because it is inside an if-then-else branch.
@@ -894,11 +898,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         GenPushVar(1, type_function_null_void, node.sid->Idx(), node.sid->used_as_freevar);
         TakeTemp(nargs, true);
         EmitCallValue(args, ReturnTypes(*node.sf));
-        if (node.sf->reqret) {
-            if (!retval) GenPop({ node.exptype, node.lt });
-        } else {
-            assert(!retval);
-        }
+        GenCallResults(*node.sf, retval);
     }
 };
 
