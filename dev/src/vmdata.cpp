@@ -119,10 +119,10 @@ void LVector::Truncate(VM &vm, iint n) {
 void LVector::DestructElementRange(VM& vm, iint from, iint to) {
     auto &eti = ElemType(vm);
     if (!RTIsRefNil(eti.t)) return;
-    if (eti.t == RTT_STRUCT_R && eti.refbitmask != (1 << width) - 1) {
+    if (eti.t == RTT_STRUCT_R && !eti.AllRefSlots()) {
         // We only run this special loop for mixed ref/scalar.
         for (int j = 0; j < width; j++) {
-            if ((1 << j) & eti.refbitmask) {
+            if (eti.IsRefSlot(vm, j)) {
                 for (iint i = from; i < to; i++) {
                     AtSlot(i * width + j).LTDECRTNIL(vm);
                 }
@@ -138,10 +138,10 @@ void LVector::DestructElementRange(VM& vm, iint from, iint to) {
 void LVector::IncElementRange(VM &vm, iint from, iint to) {
     auto &eti = ElemType(vm);
     if (!RTIsRefNil(eti.t)) return;
-    if (eti.t == RTT_STRUCT_R && eti.refbitmask != (1 << width) - 1) {
+    if (eti.t == RTT_STRUCT_R && !eti.AllRefSlots()) {
         // We only run this special loop for mixed ref/scalar.
         for (int j = 0; j < width; j++) {
-            if ((1 << j) & eti.refbitmask) {
+            if (eti.IsRefSlot(vm, j)) {
                 for (iint i = from; i < to; i++) {
                     AtSlot(i * width + j).LTINCRTNIL();
                 }

@@ -235,11 +235,9 @@ struct CodeGenFlow : virtual CodeGenBase {
 
     // The element the loop is on, at the counter below the object being iterated. The loop
     // condition already established the counter is in range, so this needs no check.
-    // The bitmask says which slots of the element hold a reference the loop now owns.
-    void GenForElem(bool isstring, int defslots, int bitmask, TypeRef elemtype) {
-        TrackUseDef(2, defslots);
-        // Everything but the counter and the object being iterated is the element.
-        auto width = defslots - 2;
+    void GenForElem(bool isstring, TypeRef elemtype, bool owns_refs) {
+        auto width = ValWidth(elemtype);
+        TrackUseDef(2, width + 2);
         auto idx = Read(Slot(2, VK_INT));
         if (isstring) {
             auto str = Read(Slot(1, VK_STRING));
@@ -255,7 +253,8 @@ struct CodeGenFlow : virtual CodeGenBase {
         }
         rc_tag = "forelem";
         for (int i = 0; i < width; i++) {
-            if ((1 << i) & bitmask) GenIncRef(cb, Slot(-i, elemtype, i));
+            if (owns_refs && IsRefNil(SlotType(elemtype, i)->t))
+                GenIncRef(cb, Slot(-i, elemtype, i));
         }
         rc_tag.clear();
     }
@@ -295,18 +294,13 @@ struct CodeGenFlow : virtual CodeGenBase {
                 GenForCounter(2, 3);
                 break;
             case V_STRING:
-                GenForElem(true, 3, 0, type_int);
+                GenForElem(true, type_int, false);
                 break;
             case V_VECTOR: {
                 auto sub = typelt.type->sub;
-                // A single slot element is a reference the loop owns when its type says so, a
-                // struct one has a whole bitmask of them. Unless the loop variable borrows the
-                // element, see SpecIdent::speculative.
-                auto bitmask = !IsRefNil(sub->t)  ? 0
-                             : IsStruct(sub->t)   ? BitMaskForRefStruct(sub)
-                             : node.sid && IsBorrow(node.sid->lt) ? 0
-                                                  : 1;
-                GenForElem(false, ValWidth(sub) + 2, bitmask, sub);
+                // A single reference can be borrowed, see SpecIdent::speculative.
+                auto borrowed = !IsStruct(sub->t) && node.sid && IsBorrow(node.sid->lt);
+                GenForElem(false, sub, !borrowed);
                 break;
             }
             default:

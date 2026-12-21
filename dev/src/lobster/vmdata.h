@@ -148,7 +148,7 @@ struct TypeInfo {
             // their dynamic type in their first slot, see IsFamilyStruct. Negative for
             // other structs, which have no dynamic type to dispatch on.
             int vtable_start;
-            int refbitmask;    // RTT_STRUCT_R: which slots hold a reference.
+            int refbitmask;    // RTT_STRUCT_R: references in the first ref_mask_bits slots.
             type_elem_t superclass;
             int serializable_id;
             // Pre-order index over the inheritance forest, such that the
@@ -189,6 +189,13 @@ struct TypeInfo {
     }
 
     bool IsTypeId() const { return t == RTT_INT && enumidx == TYPEID_ENUMIDX; }
+
+    static constexpr int ref_mask_bits = 32;
+    bool IsRefSlot(const VM &vm, int slot) const;
+    bool AllRefSlots() const {
+        assert(t == RTT_STRUCT_R);
+        return len <= ref_mask_bits && (uint32_t)refbitmask == (1ULL << len) - 1;
+    }
 
     // A struct in an abstract struct family: all members of one have the same slots, of
     // which only some are its fields (which the metadata says, by their offsets, in
@@ -949,7 +956,7 @@ struct LVector : RefObj {
         auto &eti = ElemType(vm);
         if (!RTIsRefNil(eti.t)) return;
         for (int j = 0; j < width; j++) {
-            if (eti.t != RTT_STRUCT_R || (1 << j) & eti.refbitmask) {
+            if (eti.t != RTT_STRUCT_R || eti.IsRefSlot(vm, j)) {
                 for (iint i = 0; i < len; i++) {
                     auto l = i * width + j;
                     SetAtSlot(l, AtSlot(l).CopyRef(vm, depth));
@@ -1547,6 +1554,12 @@ VM_INLINE iint MaskedShiftRight(iint a, iint b) {
 }
 
 inline const TypeInfo &DynAlloc::ti(VM &vm) const { return vm.GetTypeInfo(tti); }
+
+inline bool TypeInfo::IsRefSlot(const VM &vm, int slot) const {
+    assert(t == RTT_STRUCT_R && slot >= 0 && slot < len);
+    if (slot < ref_mask_bits) return ((uint32_t)refbitmask >> slot) & 1;
+    return RTIsRefNil(vm.GetTypeInfo(elemtypes[slot].type).t);
+}
 
 template<typename T> inline T *AllocSubBuf(VM &vm, iint size, type_elem_t tti) {
     auto header_sz = std::max(salignof<T>(), ssizeof<DynAlloc>());

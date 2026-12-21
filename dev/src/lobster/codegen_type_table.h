@@ -316,7 +316,7 @@ struct CodeGenTypeTable : virtual CodeGenBase {
                 // A vtable is only of use to a value that carries its dynamic type, which
                 // a struct does only in an abstract struct family.
                 tt.push_back((type_elem_t)(type->t == V_CLASS || root ? udt->vtable_start : -1));
-                tt.push_back((type_elem_t)(type->t == V_CLASS ? 0 : ComputeBitMask(*udt)));
+                tt.push_back((type_elem_t)(type->t == V_STRUCT_R ? BitMaskForRefStruct(type) : 0));
                 tt.push_back(!udt->ssuperclass
                     ? (type_elem_t)-1
                     : GetTypeTableOffset(&udt->ssuperclass->thistype));

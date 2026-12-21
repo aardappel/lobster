@@ -381,6 +381,29 @@ def structs_tests():
         test_eq(st.x + st.y, 3)
 
     // Structs with reference-counted members.
+    // The reference mask covers 32 slots. A scalar and a reference lie beyond it.
+    struct Wide:
+        head = "head"
+        a = int4_1
+        b = int4_1
+        c = int4_1
+        d = int4_1
+        e = int4_1
+        f = int4_1
+        g = int4_1
+        h = int4_1
+        tail = [ 1 ]
+    let wide = [ Wide {} ]
+    for(wide) item:
+        test_eq(item.h.w, 1)
+        test_eq(item.tail[0], 1)
+    let copied = deepcopy(wide, 2)
+    copied[0].tail[0] = 2
+    test_eq(wide[0].tail[0], 1)
+    wide[0] = copied[0]
+    copied.truncate(0)
+    test_eq(wide[0].tail[0], 2)
+
     let rs = vec2<string> { "a", "b" }
     let rsv = [ rs, vec2<string> { "c", "d" } ]
     test_eq(rsv[1].y, "d")

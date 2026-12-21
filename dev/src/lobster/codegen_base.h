@@ -1165,24 +1165,13 @@ struct CodeGenBase {
         return cat("(", w.text, " & ", MaskLiteral((1 << FAMILY_INDEX_BITS) - 1), ")");
     }
 
-    int ComputeBitMask(const UDT &udt) {
-        int bits = 0;
-        for (int j = 0; j < udt.numslots; j++) {
-            if (IsRefNil(SlotTypeOf(udt, j)->t)) {
-                if (j > 31) {
-                    Error("internal error: struct with too many reference fields",
-                          node_context.back()->line);
-                    break;
-                }
-                bits |= 1 << j;
-            }
-        }
-        return bits;
-    }
-
     int BitMaskForRefStruct(TypeRef type) {
         assert(type->t == V_STRUCT_R);
-        return ComputeBitMask(*type->udt);
+        uint32_t bits = 0;
+        for (int j = 0; j < std::min(ValWidth(type), TypeInfo::ref_mask_bits); j++) {
+            if (IsRefNil(SlotType(type, j)->t)) bits |= 1U << j;
+        }
+        return (int)bits;
     }
 
     bool ShouldDec(TypeLT typelt) {

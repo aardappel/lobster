@@ -608,12 +608,11 @@ struct CodeGenLval : virtual CodeGenBase {
             CopyConsumed(cb, Lval(0, type), Slot(1, type));
         } else if (op == LV_WRITEV || op == LV_WRITEREFV) {
             // Same copy, one per slot of the struct being written, preceded by a decrement for
-            // each of those slots that holds a reference, which the bitmask says which are.
+            // each of those slots that holds a reference.
             if (op == LV_WRITEREFV) {
-                auto bitmask = BitMaskForRefStruct(type);
                 rc_tag = cat("overwrite:", RcLvalKindName());
                 for (int i = 0; i < width; i++)
-                    if ((1 << i) & bitmask) GenDecRef(cb, Lval(i, type));
+                    if (IsRefNil(SlotType(type, i)->t)) GenDecRef(cb, Lval(i, type));
                 rc_tag.clear();
             }
             for (int i = 0; i < width; i++)
