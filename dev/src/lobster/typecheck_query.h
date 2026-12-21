@@ -39,7 +39,7 @@ struct TypeCheckQuery : virtual TypeCheckBase {
     // The first definition found answers the query.
     void LocationQuery(Line &line, string_view type) {
         if (!query_result.empty()) return;
-        query_result = cat("query_location: ", (*query->filenames)[line.fileidx].second, " ",
+        query_result = cat("query_location: ", parser.lex.filenames[line.fileidx].second, " ",
                            line.line, " ", type);
     }
 

@@ -189,19 +189,14 @@ void RegisterBuiltin(NativeRegistry &nfr, const char *ns, const char *name,
 }
 
 // Returns an error, or empty when the query is ready to be answered by the typechecker.
-string PrepQuery(Query &query, vector<pair<string, string>> &filenames) {
+string PrepQuery(Query &query, const vector<pair<string, string>> &filenames) {
     for (auto [i, fn] : enumerate(filenames)) {
         if (fn.first == query.file) {
-            query.qloc.fileidx = (int)i;
-            break;
+            query.qloc = Line(parse_int<int>(query.line), (int)i);
+            return {};
         }
     }
-    if (query.qloc.fileidx < 0) {
-        return "query file not part of compilation: " + query.file;
-    }
-    query.qloc.line = parse_int<int>(query.line);
-    query.filenames = &filenames;
-    return {};
+    return "query file not part of compilation: " + query.file;
 }
 
 // Logs how many functions and nodes specialization cloned, and the most cloned functions.

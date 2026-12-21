@@ -28,7 +28,6 @@ struct Query {
     string line;
     string iden;
     vector<string> args;
-    vector<pair<string, string>> *filenames = nullptr;
 };
 
 // How to compile, with the defaults compile_run_code() uses; main.cpp sets these from its
