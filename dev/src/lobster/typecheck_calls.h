@@ -207,18 +207,12 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             CompatibleReturns(sf);
     }
 
-    void UnWrapBoth(UnTypeRef &otype, TypeRef &atype) {
-        while (otype->Wrapped() && otype->t == atype->t) {
-            otype = otype->Element();
-            atype = atype->Element();
-        }
-    }
-
-    void BindTypeVar(UnTypeRef giventype, TypeRef atype,
+    void BindTypeVar(UnTypeRef otype, TypeRef atype,
                      vector<GenericTypeVariable> &generics, GUDT *parent = nullptr) {
-        auto otype = giventype;
-        UnWrapBoth(otype, atype);
-        if (otype->t == V_NIL) {
+        // A non-nil argument may omit a nil wrapper, e.g. [int] passed to [T]?.
+        while (otype->Wrapped()) {
+            if (otype->t == atype->t) atype = atype->Element();
+            else if (otype->t != V_NIL) break;
             otype = otype->Element();
         }
         if (otype->t == V_TYPEID) {

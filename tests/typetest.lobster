@@ -230,6 +230,9 @@ run_test("types"):
         assert n<string>() == nil::string
         def o<T>(): return []::T        // As vector type.
         assert equal(o<string>(), []::string)
+        def first<T>(xs:[T]?) -> T: return (assert xs)[0]
+        assert first([5]) == 5
+        assert first(["abc"]) == "abc"
         def p<T>(): return typeof T     // Use with typeof.
         assert p<string>() == 5
 
