@@ -298,7 +298,9 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
         // constructs this one) can still have fields with types to be inferred from them,
         // and can't be laid out without.
         if (udt.family_root) {
-            for (auto m : st.udttable) {
+            // Checking a member's defaults can append specializations to udttable.
+            for (size_t mi = 0; mi < st.udttable.size(); mi++) {
+                auto m = st.udttable[mi];
                 if (m->family_root != udt.family_root) continue;
                 if (m != &udt) EnsureUDTChecked(*m, errn);
                 for (auto [i, sfield] : enumerate(m->sfields)) {
