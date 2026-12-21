@@ -348,6 +348,8 @@ BINARY_NODE_T(Switch, "switch", false, Node, value, List, cases, \
 // A `case T::` (withtype) brings the fields and methods of the switch value into scope in
 // its body unqualified, see Parser::ParseCaseBlock.
 BINARY_NODE_T(Case, "case", false, List, pattern, Node, cbody, \
+    // An empty default block reports an out-of-range enum value, see Case::Generate.
+    bool MayTrap() const { return !cbody->Arity(); } \
     bool out_of_range = false; \
     bool withtype = false; \
     bool EqAttr(const Node *o) const { \

@@ -118,6 +118,9 @@ def errors_tests():
     // A switch without default on an enum value outside the enum's cases.
     expect_error("enum e:\n    e_a\nlet v = e(9)\nlet r = switch v:\n    case e_a: 1\nreturn r",
                  "out of range of possible values in switch")
+    expect_error("enum e:\n    e_a\ndef choose(v:e):\n    return switch v:\n        case e_a: 1\n" +
+                 "def ignore(x:int): return 7\nreturn ignore(choose(e(9)))",
+                 "out of range of possible values in switch")
     // An `out_of_range` case takes the place of that error and handles the value instead.
     let oret, oerr = compile_run_code(
         "enum e:\n    e_a\nlet v = e(9)\nreturn switch v:\n    case e_a: \"a\"\n" +
