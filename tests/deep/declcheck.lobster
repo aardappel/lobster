@@ -390,6 +390,8 @@ def declcheck_order_tests():
 
     // An inheritance cycle formed thru a pre-declaration is an error.
     expect_error("class A\nclass B : A\nclass A : B\nreturn 1", "inheritance cycle")
+    expect_error("struct A\nstruct B : A\n    x:int\nstruct A : B\n    attribute serializable\n",
+                 "inheritance cycle")
 
     // A struct that directly contains itself is an error.
     expect_error("struct S:\n    x:int\n    s:S\nreturn 1", "self-referential")

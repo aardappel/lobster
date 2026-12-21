@@ -862,10 +862,15 @@ struct Parser {
                 auto sup = ParseSup(is_struct);
                 auto gsup = sup.first;
                 auto ssup = sup.second;
-                if (gsup == gudt) {
-                    Error("can\'t inherit from ", Q(lastid));
+                // The declaration chain is walked while parsing the fields, before
+                // ResolveFields can check the corresponding specializations.
+                for (auto g = gsup; g; g = GetGUDTAny(g->gsuperclass)) {
+                    if (g != gudt) continue;
+                    if (gsup == gudt) Error("can\'t inherit from ", Q(lastid));
+                    else Error("inheritance cycle in type ", Q(gudt->name));
                     gsup = &st.ErrorStruct();
                     ssup = nullptr;
+                    break;
                 }
                 InheritFrom(gudt, gsup);
                 if (ssup) {
