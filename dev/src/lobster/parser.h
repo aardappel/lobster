@@ -216,6 +216,11 @@ struct Parser {
               ", not where the declaration is written");
     }
 
+    IdentRef *VariableRef(Ident *id) {
+        if (OutsideRelocatedInit(id->cursid->sf_def)) RelocatedInitLocalError(id->name);
+        return new IdentRef(lex, id->cursid);
+    }
+
     void Parse() {
         auto sf = st.FunctionScopeStart();
         st.toplevel = sf;
@@ -2020,7 +2025,7 @@ struct Parser {
                     auto id = st.Lookup(lex.sattr);
                     if (id) {
                         lex.Next();
-                        return new TypeOf(lex, new IdentRef(lex, id->cursid));
+                        return new TypeOf(lex, VariableRef(id));
                     }
                 }
                 auto tn = new TypeAnnotation(lex, ParseType(false));
@@ -2438,7 +2443,7 @@ struct Parser {
                 }
                 id->Read();
             }
-            return new IdentRef(lex, id->cursid);
+            return VariableRef(id);
         }
         auto id = st.Lookup(idname);
         SymbolTable::WithStackElem *wse = nullptr;
@@ -2475,8 +2480,7 @@ struct Parser {
             if (f || nf) return ErrorExp("can\'t use named function ", Q(idname), " as value");
             else return ErrorExp("unknown identifier ", Q(idname));
         }
-        if (OutsideRelocatedInit(id->cursid->sf_def)) RelocatedInitLocalError(idname);
-        return new IdentRef(lex, id->cursid);
+        return VariableRef(id);
     }
 
     bool IsNext(TType t) {

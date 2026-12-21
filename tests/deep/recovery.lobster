@@ -221,6 +221,16 @@ def recovery_tests():
         print(1)
         """, [ "`)` expected", "unmatched \'(\' at end of file" ])
     expect_errors("member x = 1\nprint(1)\n", [ "member declaration outside of class scope" ])
+    expect_errors("""
+        def f(n):
+            static t = typeof n
+            return t
+        class C:
+            def m(_x):
+                member y = _x
+                return y
+        """, [ "local variable `n` cannot be used in a `static` initializer",
+               "local variable `_x` cannot be used in a `member` initializer" ])
     // An inheritance cycle is broken where it would be completed.
     expect_errors("class A\nclass B : A\nclass A : B\nlet x = 1 2\nprint(A \{\}.x)\n",
                   [ "inheritance cycle in type `A`", "end of line expected, found `2`" ])
