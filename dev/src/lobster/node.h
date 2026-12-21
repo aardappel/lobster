@@ -529,7 +529,9 @@ struct GenericCall : List {
     };
     bool EqAttr(const Node *o) const {
         auto gc = (GenericCall *)o;
-        if (name != gc->name || ns != gc->ns || specializers.size() != gc->specializers.size())
+        if (name != gc->name || ns != gc->ns || fromdot != gc->fromdot ||
+            (fromdot && noparens != gc->noparens) || super != gc->super ||
+            cand_var != gc->cand_var || specializers.size() != gc->specializers.size())
             return false;
         for (auto [i, s] : enumerate(specializers)) {
             if (!EqualGiven(s, gc->specializers[i])) return false;

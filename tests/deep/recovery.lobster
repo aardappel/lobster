@@ -241,6 +241,20 @@ def recovery_tests():
         def f(a:int, b = 0.0): return a
         def f(a:string, b = -0.0): return a
         """, [ "default argument 1 must be same as previous overload" ])
+    expect_errors("""
+        class Number:
+            pick:int
+        def pick(n:Number): return n.pick + 100
+        let num = Number { 1 }
+        def f(a:int, b = num.pick): return b
+        def f(a:string, b = num.pick()): return b
+        """, [ "default argument 1 must be same as previous overload" ])
+    expect_errors("""
+        let p = int2 { 1, 2 }
+        def x(v:int2): return v.x + 1
+        def f(a:int, b = p.x): return b
+        def f(a:string, b = x(p)): return b
+        """, [ "default argument 1 must be same as previous overload" ])
     // A nan is the same default as another one.
     let nanret, nanerr = compile_run_code("""
         def f(a:int, b = nan, c:string? = nil, d = []::int): return a
