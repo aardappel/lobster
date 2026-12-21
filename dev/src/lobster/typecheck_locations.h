@@ -202,24 +202,30 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         while (flowstack.size() > start) flowstack.pop_back();
     }
 
-    void CheckFlowTypeChangesSub(bool iftrue, const Node *condition) {
+    size_t CheckFlowTypeChanges(bool iftrue, const Node *condition) {
+        auto start = flowstack.size();
         condition = SkipCoercions(condition);
         auto type = condition->exptype;
-        if (auto c = Is<IsType>(condition)) {
+        if (auto c = Is<Or>(condition)) {
+            CheckFlowTypeChangesAndOr(iftrue, c);
+        } else if (auto c = Is<And>(condition)) {
+            CheckFlowTypeChangesAndOr(iftrue, c);
+        } else if (auto c = Is<IsType>(condition)) {
             // A `?` on a type that cannot be nilable makes the test a nil check (see
             // IsType::ConstVal), which promotes nothing.
             if (iftrue && !c->accepts_nil) CheckFlowTypeIdOrDot(*c->child, c->resolvedtype);
         } else if (auto c = Is<Not>(condition)) {
-            CheckFlowTypeChangesSub(!iftrue, c->child);
+            CheckFlowTypeChanges(!iftrue, c->child);
         } else if (auto eq = Is<Equal>(condition)) {
-            if (Is<Nil>(eq->right)) CheckFlowTypeChangesSub(!iftrue, eq->left);
-            else if (Is<Nil>(eq->left)) CheckFlowTypeChangesSub(!iftrue, eq->right);
+            if (Is<Nil>(eq->right)) CheckFlowTypeChanges(!iftrue, eq->left);
+            else if (Is<Nil>(eq->left)) CheckFlowTypeChanges(!iftrue, eq->right);
         } else if (auto neq = Is<NotEqual>(condition)) {
-            if (Is<Nil>(neq->right)) CheckFlowTypeChangesSub(iftrue, neq->left);
-            else if (Is<Nil>(neq->left)) CheckFlowTypeChangesSub(iftrue, neq->right);
+            if (Is<Nil>(neq->right)) CheckFlowTypeChanges(iftrue, neq->left);
+            else if (Is<Nil>(neq->left)) CheckFlowTypeChanges(iftrue, neq->right);
         } else {
             if (iftrue && type->t == V_NIL) CheckFlowTypeIdOrDot(*condition, type->Element());
         }
+        return start;
     }
 
     void CheckFlowTypeChangesAndOr(bool iftrue, const BinOp *condition) {
@@ -231,21 +237,8 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             } else {
                 CheckFlowTypeChanges(iftrue, condition->left);
             }
-            CheckFlowTypeChangesSub(iftrue, condition->right);
+            CheckFlowTypeChanges(iftrue, condition->right);
         }
-    }
-
-    size_t CheckFlowTypeChanges(bool iftrue, const Node *condition) {
-        auto start = flowstack.size();
-        condition = SkipCoercions(condition);
-        if (auto c = Is<Or>(condition)) {
-            CheckFlowTypeChangesAndOr(iftrue, c);
-        } else if (auto c = Is<And>(condition)) {
-            CheckFlowTypeChangesAndOr(iftrue, c);
-        } else {
-            CheckFlowTypeChangesSub(iftrue, condition);
-        }
-        return start;
     }
 
     void BackupFlow(size_t upto, vector<TypeRef> &dest) {

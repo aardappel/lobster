@@ -470,6 +470,15 @@ def errors_tests():
     expect_error("var z = 0\nz = 0\n1 / z\nreturn 1", "division by zero")
     expect_error("let v = [ 1 ]\nv[5]\nreturn 1", "out of range")
 
+    // A nested condition can only promote what is still true on every path into the branch.
+    expect_error("class N:\n    v = 1\nvar x:N? = nil\n" +
+                 "def clear():\n    x = nil\n    return true\n" +
+                 "if not (x != nil and clear()): return 0\nreturn x.v",
+                 "dereferencing nillable")
+    expect_error("class N:\n    v = 1\nlet x:N? = nil\n" +
+                 "if (x and x.v) or rnd(2): return x.v\nreturn 0",
+                 "dereferencing nillable")
+
     // Malformed float exponents and out-of-range unicode_to_string codepoints.
     expect_error("return 1.5e+", "float exponent has no digits")
     expect_error("return 1.5e", "float exponent has no digits")
