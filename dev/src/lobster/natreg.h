@@ -63,6 +63,7 @@ struct Narg {
     int default_val = 0;
     Lifetime lt = LT_UNDEF;
     bool optional = false;
+    bool non_nil = false;  // A! requires a reference with a runtime type to inspect.
 
     void Set(const char *&tid, Lifetime def, Named *nf) {
         char t = *tid++;
@@ -92,6 +93,7 @@ struct Narg {
                 case 'k': lt = LT_KEEP; break;
                 case 'b': lt = LT_BORROW; break;
                 case 'm': flags = flags | NF_MUTATES; break;
+                case '!': non_nil = true; break;
                 case ']': {
                     auto wrapped = WrapKnown(vttype, V_VECTOR);
                     if (wrapped.Null()) nf->Error("unknown vector type");

@@ -34,6 +34,10 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
         return err;
     }
 
+    static bool BuiltinRefFits(const Narg &arg, TypeRef type) {
+        return IsRefNilNoStruct(type->t) && !(arg.non_nil && type->t == V_NIL);
+    }
+
     // Whether argument `i` of the call is acceptable to argument `arg` of overload `cnf`.
     bool BuiltinArgFits(const NativeCall &node, const NativeFun *cnf, const Narg &arg, size_t i) {
         if (i >= node.children.size()) {
@@ -56,7 +60,7 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
         // argument loop does. Anything else has to find its overload elsewhere, and is told
         // what there is when it fits none of them, rather than being reported against this
         // one.
-        if (arg.vttype->t == V_ANY && !arg.flags && !IsRefNilNoStruct(etype->t)) return false;
+        if (arg.vttype->t == V_ANY && !arg.flags && !BuiltinRefFits(arg, etype)) return false;
         return true;
     }
 
@@ -256,8 +260,9 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                     // Special purpose type checking to allow any reference type for functions like
                     // copy/equal/hash etc. Note that this is the only place in the language where
                     // we allow this!
-                    if (!IsRefNilNoStruct(c->exptype->t))
-                        RequiresError("reference type", c->exptype, *c, node.nf->args[i].name, node.nf->name);
+                    if (!BuiltinRefFits(arg, c->exptype))
+                        RequiresError(arg.non_nil ? "non-nil reference type" : "reference type",
+                                      c->exptype, *c, arg.name, node.nf->name);
                     typed = true;
                 } else if (IsStruct(c->exptype->t) &&
                            !(arg.flags & NF_ANYWIDTH) &&

@@ -1270,13 +1270,13 @@ BUILTIN(call_function_value, "x", "L", "",
     vm.CallFunctionValue(f);
 }
 
-BUILTIN_CODEGEN(BCG_TYPE_ID, type_id, "ref", "A", "I",
+BUILTIN_CODEGEN(BCG_TYPE_ID, type_id, "ref", "A!", "I",
     "int uniquely representing the type of the given reference (object/vector/string/resource)."
     " this is the same as typeof, except dynamic (accounts for subtypes of the static type)."
     " useful to compare the types of objects quickly."
     " specializations of a generic type will result in different ids.");
 
-BUILTIN(type_string, "ref", "A", "S",
+BUILTIN(type_string, "ref", "A!", "S",
     "string representing the type of the given reference (object/vector/string/resource)")
 (VM &vm, RefObj *a) {
     return vm.NewString(a->TypeName(vm));
@@ -1291,14 +1291,14 @@ BUILTIN(type_element_string, "v", "A]*", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_count, "obj", "A", "I",
+BUILTIN(type_field_count, "obj", "A!", "I",
     "number of fields in an object, or 0 for other reference types")
 (VM &vm, RefObj *a) {
     auto &ti = a->ti(vm);
     return RTIsUDT(ti.t) ? ti.len : 0;
 }
 
-BUILTIN(type_field_string, "obj,idx", "AI", "S",
+BUILTIN(type_field_string, "obj,idx", "A!I", "S",
     "string representing the type of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint i) {
     auto &ti = a->ti(vm);
@@ -1309,7 +1309,7 @@ BUILTIN(type_field_string, "obj,idx", "AI", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_name, "obj,idx", "AI", "S",
+BUILTIN(type_field_name, "obj,idx", "A!I", "S",
     "name of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint idx) {
     auto i = (int)idx;
@@ -1321,7 +1321,7 @@ BUILTIN(type_field_name, "obj,idx", "AI", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_value, "obj,idx", "AI", "S",
+BUILTIN(type_field_value, "obj,idx", "A!I", "S",
     "string representing the value of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint i) {
     auto &ti = a->ti(vm);
