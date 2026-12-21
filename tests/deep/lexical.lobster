@@ -61,6 +61,15 @@ def lexical_tests():
     test_eq(one -inf, -inf)
     test_eq(one +inf, inf)
     test_eq(one -infinity, -inf)
+    // Type arguments and field widths can end immediately before an initializer.
+    class LexBox<T>:
+        x:T
+        bits:int<8>=42
+    let box:LexBox<LexBox<int>>=LexBox<LexBox<int>> { LexBox<int> { 5 } }
+    test_eq(box.x.x, 5)
+    test_eq(box.bits, 42)
+    test_true(box.bits>=box.x.x)
+    test_eq(box.bits>>1, 21)
     // "1.e2" is NOT a float literal: a "." followed by an identifier start is
     // parsed as a field/method dereference on the int 1 instead.
     def _inc_int(x:int): return x + 1

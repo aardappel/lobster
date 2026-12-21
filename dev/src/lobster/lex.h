@@ -75,7 +75,7 @@ struct Lex : LoadedFile {
     set<string_view> namespaces;
 
     bool do_string_interpolation = true;
-    bool allow_shift_right = true;
+    bool single_gt = false;
     int max_errors = 0;
     int num_errors = 0;
     // The errors reported so far, see Report(), one per line (plus context lines).
@@ -389,8 +389,9 @@ struct Lex : LoadedFile {
                 return T_NOT;
             case '>':
                 cont = true;
+                if (single_gt) return T_GT;
                 second('=', T_GTEQ);
-                if (allow_shift_right) secondb('>', T_ASR, second('=', T_ASREQ));
+                secondb('>', T_ASR, second('=', T_ASREQ));
                 return T_GT;
 
             case '&':

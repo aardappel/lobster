@@ -729,15 +729,14 @@ struct Parser {
     int ParseFieldBits(UnTypeRef type) {
         Expect(T_LT);
         int64_t bits = 0;
-        if (lex.token == T_INT) {
-            bits = lex.ival;
-            lex.Next();
-        } else {
-            Error("bit width expected, found ", Q(lex.TokStr()));
-        }
-        // This may be the end of the line, so make sure Lex doesn't see it as a GT op.
-        lex.OverrideCont(false);
-        Expect(T_GT);
+        ParseAngleContents([&]() {
+            if (lex.token == T_INT) {
+                bits = lex.ival;
+                lex.Next();
+            } else {
+                Error("bit width expected, found ", Q(lex.TokStr()));
+            }
+        });
         if (type->t == V_INT) {
             if (bits <= 0 || bits > 64 || bits % 8) {
                 Error("bit width of an int field must be a multiple of 8 up to 64, not ", bits);
@@ -1329,21 +1328,23 @@ struct Parser {
         return new FunRef(line, sf);
     }
 
-    // The type specializers (or generic type names) between < and >, `f` parsing each. The >
-    // is an operator to the lexer, which would take a line break after it as continuing the
-    // line, and two of them as a shift. The Expect below is what lexes the token after the >,
-    // which for a list nested in another (`A<B<C<int>>>`) is still inside that one, so the
-    // lexer goes back to how the list around this one had it.
-    template<typename F> void ParseSpecializerList(F f) {
-        auto outer = lex.allow_shift_right;
-        lex.allow_shift_right = false;
-        for (;;) {
+    // After a type's '<', a '>' closes the current list even in '>>' or '>='.
+    // Restore the enclosing mode before lexing the next token, which may start a new line.
+    template<typename F> void ParseAngleContents(F f) {
+        {
+            DS<bool> ds(lex.single_gt, true);
             f();
-            if (lex.token == T_GT || !ListSep(T_COMMA, T_GT)) break;
         }
-        lex.allow_shift_right = outer;
         lex.OverrideCont(false);
         Expect(T_GT);
+    }
+
+    template<typename F> void ParseSpecializerList(F f) {
+        ParseAngleContents([&]() {
+            do {
+                f();
+            } while (lex.token != T_GT && ListSep(T_COMMA, T_GT));
+        });
     }
 
     // The return types of a function, which are a tuple when there is more than one.
@@ -1413,18 +1414,16 @@ struct Parser {
             case T_RESOURCE: {
                 lex.Next();
                 Expect(T_LT);
-                auto id = ExpectId();
-                auto rt = LookupResourceType(id);
-                if (rt) {
-                    dest = &rt->thistype;
-                } else {
-                    Error("unknown resource type ", Q(id));
-                    dest = ErrorType<T>();
-                }
-                // This may be the end of the line, so make sure Lex doesn't see it
-                // as a GT op.
-                lex.OverrideCont(false);
-                Expect(T_GT);
+                ParseAngleContents([&]() {
+                    auto id = ExpectId();
+                    auto rt = LookupResourceType(id);
+                    if (rt) {
+                        dest = &rt->thistype;
+                    } else {
+                        Error("unknown resource type ", Q(id));
+                        dest = ErrorType<T>();
+                    }
+                });
                 break;
             }
             case T_IDENT: {

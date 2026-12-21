@@ -65,9 +65,9 @@ Tokens are matched longest-first. The operator and punctuation tokens are:
 `not`, `and` and `or`. Any other character outside a string or comment is an
 error ("illegal token").
 
-`>>` and `>>=` are only recognized outside a type argument list; inside `<`
-`>` in a type, two `>` characters are two `>` tokens (so `dictionary<string,
-dictionary<string, int>>` parses).
+Inside a type argument list or a field width, `>` is always a single token.
+This allows nested types such as `dictionary<string, dictionary<string, int>>`
+and an initializer immediately after a type, as in `x:int<8>=1`.
 
 ### Identifiers and keywords
 
