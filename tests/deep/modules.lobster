@@ -72,6 +72,17 @@ def modules_tests():
             "import from \"{dir}\"\nimport relimport.nsvars\nreturn nsvars.sum()", [], 1)
         test_eq(nsrerr, nil)
         test_eq(nsret, "6")
+        // The first token after an import or namespace declaration can use its prefix.
+        let bump, bumperr = compile_run_code(
+            "import from \"{dir}\"\nimport relimport.nsvars\nnsvars.bump()\nreturn nsvars.y", [])
+        test_eq(bumperr, nil)
+        test_eq(bump, "3")
+        let _, prefixerr = compile_run_code("""
+            namespace foo
+            foo.check()
+            def check(): assert true
+            """, [])
+        test_eq(prefixerr, nil)
         let pathret, patherr = compile_run_code("""
             namespace foo
             namespace another.foo.bar

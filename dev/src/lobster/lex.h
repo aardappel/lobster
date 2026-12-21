@@ -156,6 +156,7 @@ struct Lex : LoadedFile {
     void PopIncludeContinue() {
         *((LoadedFile *)this) = parentfiles.back();
         parentfiles.pop_back();
+        ScanNamespaceMembers();
     }
 
     void Push(TType t, string_view a = {}) {
@@ -174,6 +175,28 @@ struct Lex : LoadedFile {
     }
 
     void Next() {
+        NextRaw();
+        ScanNamespaceMembers();
+    }
+
+    // A namespace declaration or import can introduce the prefix of the next line's
+    // first identifier, already scanned as lookahead for its indentation. Complete the
+    // name when the parser gets the token. An identifier replayed by Undo may be older
+    // than the one at the input cursor.
+    void ScanNamespaceMembers() {
+        if (token != T_IDENT || sattr.data() != tokenstart) return;
+        while (*p == '.' && namespaces.find(sattr) != namespaces.end()) {
+            p++;
+            if (!IsIdentStart(*p)) {
+                Report("missing namespace member after \".\"");
+                break;
+            }
+            while (IsIdentCont(*p)) p++;
+            sattr = string_view(tokenstart, p - tokenstart);
+        }
+    }
+
+    void NextRaw() {
         token_count++;
         if (gentokens.size()) {
             token = gentokens.back().t;
@@ -233,7 +256,7 @@ struct Lex : LoadedFile {
             } else {
                 Push(T_LINEFEED);
             }
-            Next();
+            NextRaw();
         }
     }
 
@@ -530,23 +553,6 @@ struct Lex : LoadedFile {
                         case 'w':
                             if (sattr == TName(T_WHILE)) return T_WHILE;
                             break;
-                    }
-                    // Doing this in the Lex is not the cleanest, but it avoids us having to handle
-                    // namespaces everywhere the parser deals with idents.
-                    while (namespaces.find(sattr) != namespaces.end() && *p == '.') {
-                        // FIXME: we have individual uses of namespaces such as "import gl" or
-                        // simply a redeclaration of an existing namespace, etc.
-                        // However without this error if someone puts a space after "." they'll get an
-                        // unknown identifier.
-                        //if (*p != '.') Error(cat("use of namespace ", Q(sattr), " must be directly followed by \".\""));
-                        p++;
-                        if (!IsIdentStart(*p)) {
-                            Report("missing namespace member after \".\"");
-                            break;
-                        }
-                        p++;
-                        while (IsIdentCont(*p)) p++;
-                        sattr = string_view(tokenstart, p - tokenstart);
                     }
                     return T_IDENT;
                 }
