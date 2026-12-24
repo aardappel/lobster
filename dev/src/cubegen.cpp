@@ -722,6 +722,27 @@ BUILTIN(create_3d_texture, "block,textureformat,monochrome", "R:voxelsII?", "R:t
     return vm.NewResource(&texture_type, new OwnedTexture(tex));
 }
 
+// The nodes a .vox file refers to each node from.
+typedef map<int32_t, vector<int32_t>> NodeParents;
+
+// Calls `f` with the nodes from a shape up to the root, `path` being the shape to start with.
+// Copies of an object or group are stored as several references to the same node, so there is
+// one such path for every time the shape is in the scene. Returns false if a node contains itself.
+template<typename F> bool ForEachScenePath(const NodeParents &parents, vector<int32_t> &path, F f) {
+    auto it = parents.find(path.back());
+    if (it == parents.end()) {
+        f(path);
+        return true;
+    }
+    for (auto parent : it->second) {
+        if (std::find(path.begin(), path.end(), parent) != path.end()) return false;
+        path.push_back(parent);
+        if (!ForEachScenePath(parents, path, f)) return false;
+        path.pop_back();
+    }
+    return true;
+}
+
 // https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox.txt
 // https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox-extension.txt
 // https://github.com/VoxelChain/voxelchain-formats/blob/main/src/vox.ts
@@ -776,7 +797,7 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
                 palette_init_materials();
             }
         };
-        map<int32_t, int32_t> node_graph;
+        NodeParents node_parents;
         map<int32_t, int32_t> node_to_model;
         map<int32_t, int32_t> node_to_layer;
         map<int32_t, string> layer_names;
@@ -853,7 +874,7 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
                 if (!ParseNames(node_names, node_id)) return erreof();
                 int32_t child_node_id;
                 if (!ReadSpanInc<int32_t>(p, child_node_id)) return erreof();
-                node_graph.insert_or_assign(child_node_id, node_id);
+                node_parents[child_node_id].push_back(node_id);
                 [[maybe_unused]] int32_t reserved;
                 ReadSpanInc(p, reserved);
                 int32_t layer_id;
@@ -905,7 +926,7 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
                 for (int i = 0; i < child_num; ++i) {
                     int32_t child_node_id;
                     if (!ReadSpanInc(p, child_node_id)) return erreof();
-                    node_graph.insert_or_assign(child_node_id, node_id);
+                    node_parents[child_node_id].push_back(node_id);
                 }
             } else if (!strncmp(id, "nSHP", 4)) {
                 int32_t node_id;
@@ -1062,14 +1083,19 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
                 }
             }
         }
-        if (voxvec->SLen() < (ssize_t)node_to_model.size()) {
+        // Every copy of a model that is in the scene, with the nodes that place it.
+        vector<pair<int32_t, vector<int32_t>>> instances;
+        for (auto &[node_id, model_id] : node_to_model) {
+            vector<int32_t> path = { node_id };
+            if (!ForEachScenePath(node_parents, path, [&, model_id = model_id](auto &nodes) {
+                    instances.push_back({ model_id, nodes });
+                })) return errf(".vox file has a node that contains itself");
+        }
+        vector<int> copies_needed(voxvec->SLen());
+        for (auto &[model_id, _] : instances) copies_needed[model_id]++;
+        if (std::any_of(copies_needed.begin(), copies_needed.end(), [](int n) { return n > 1; })) {
             auto new_voxvec = vm.NewVec(0, 0, TYPE_ELEM_VECTOR_OF_RESOURCE);
-            vector<int> copies_needed(node_to_model.size());
-            for(auto& [_, model_id]: node_to_model) {
-                assert(model_id < voxvec->SLen());
-                copies_needed[model_id]++;
-            }
-            for(auto& [_, model_id]: node_to_model) {
+            for (auto &[model_id, _] : instances) {
                 auto value = voxvec->AtS(model_id);
                 if (--copies_needed[model_id] > 0) {
                     auto *voxels = &GetVoxels(value);
@@ -1089,38 +1115,33 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
             if ((layer_names.find(i.second) != layer_names.end()) &&
                 (node_names.find(i.first) == node_names.end()))
                 node_names.insert_or_assign(i.first, layer_names[i.second]);
-        for (auto &i : node_to_model) {
-            auto node_id = i.first;
-            auto model_id = i.second;
-            for (;;) {
-                Voxels& v = GetVoxels(voxvec->AtS(model_id));
-                if (node_rots.find(node_id) != node_rots.end()) {
-                    auto& rot = node_rots[node_id];
-                    v.grid.Rotate(rot);
+        for (auto &[model_id, path] : instances) {
+            Voxels &v = GetVoxels(voxvec->AtS(model_id));
+            for (auto node_id : path) {
+                auto rot = node_rots.find(node_id);
+                if (rot != node_rots.end()) {
+                    v.grid.Rotate(rot->second);
+                    // This also turns the offset from the nodes below this one.
+                    v.offset = v.offset * rot->second;
                     // Adjust pivot point due to rotation.
-                    v.offset -= sign(int3_1 * rot).equal(-1) * (v.grid.dim & 1);
+                    v.offset -= sign(int3_1 * rot->second).equal(-1) * (v.grid.dim & 1);
                 }
                 auto it = node_offset.find(node_id);
                 if (it != node_offset.end()) {
                     v.offset += it->second;
                 }
-                if (node_graph.find(node_id) == node_graph.end())
-                    break;
-                node_id = node_graph[node_id];
             }
-            node_id = i.first;
-            for (;;) {
-                if (node_names.find(node_id) != node_names.end()) {
-                    GetVoxels(voxvec->AtS(model_id)).name = node_names[node_id];
+            for (auto node_id : path) {
+                auto it = node_names.find(node_id);
+                if (it != node_names.end()) {
+                    v.name = it->second;
                     break;
                 }
-                if (node_graph.find(node_id) == node_graph.end())
-                    break;
-                node_id = node_graph[node_id];
             }
         }
         if (!voxels) return errf(".vox file missing SIZE chunk");
-        voxels->chunks_skipped = chunks_skipped;  // FIXME: only on last model.
+        // FIXME: only on last block.
+        GetVoxels(voxvec->AtS(voxvec->SLen() - 1)).chunks_skipped = chunks_skipped;
     } else {
         // It may be a voxlap file which uses the same extension, exported e.g. from Qubicle.
         // Sadly these don't have a header, so rely on verifying the size.
@@ -1182,7 +1203,7 @@ BUILTIN(load_vox_names, "name", "S", "S]S?",
     if ((bufs.size() >= 8) && (strncmp((const char *)bufs.data(), "VOX ", 4) == 0)) {
         // This looks like a MagicaVoxel file.
         bufs = bufs.subspan(8);
-        map<int32_t, int32_t> node_graph;
+        NodeParents node_parents;
         map<int32_t, int32_t> node_to_model;
         map<int32_t, string> node_names;
         while (bufs.size() >= 8) {
@@ -1221,7 +1242,7 @@ BUILTIN(load_vox_names, "name", "S", "S]S?",
                 if (!ParseNames(node_names, node_id)) return erreof();
                 int32_t child_node_id;
                 if (!ReadSpanInc<int32_t>(p, child_node_id)) return erreof();
-                node_graph.insert_or_assign(child_node_id, node_id);
+                node_parents[child_node_id].push_back(node_id);
             } else if (!strncmp(id, "nGRP", 4)) {
                 int32_t node_id;
                 if (!ParseNames(node_names, node_id)) return erreof();
@@ -1230,7 +1251,7 @@ BUILTIN(load_vox_names, "name", "S", "S]S?",
                 for (int i = 0; i < child_num; ++i) {
                     int32_t child_node_id;
                     if (!ReadSpanInc(p, child_node_id)) return erreof();
-                    node_graph.insert_or_assign(child_node_id, node_id);
+                    node_parents[child_node_id].push_back(node_id);
                 }
             } else if (!strncmp(id, "nSHP", 4)) {
                 int32_t node_id;
@@ -1250,16 +1271,16 @@ BUILTIN(load_vox_names, "name", "S", "S]S?",
             }
         }
         for (auto &i : node_to_model) {
-            auto node_id = i.first;
-            for (;;) {
-                if (node_names.find(node_id) != node_names.end()) {
-                    namevec->Push(vm, Value(vm.NewString(node_names[node_id])));
-                    break;
-                }
-                if (node_graph.find(node_id) == node_graph.end())
-                    break;
-                node_id = node_graph[node_id];
-            }
+            vector<int32_t> path = { i.first };
+            if (!ForEachScenePath(node_parents, path, [&](auto &nodes) {
+                    for (auto node_id : nodes) {
+                        auto it = node_names.find(node_id);
+                        if (it != node_names.end()) {
+                            namevec->Push(vm, Value(vm.NewString(it->second)));
+                            break;
+                        }
+                    }
+                })) return errf(".vox file has a node that contains itself");
         }
     } else {
         return errf("Expected MagicaVoxel .vox file");
