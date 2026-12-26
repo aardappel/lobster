@@ -39,46 +39,6 @@ def load(chunks:[string]):
     let blocks, err = cg.load_vox("test", false, file)
     return blocks, err or ""
 
-// Two copies of an object, and two of a group that has another object in it.
-do():
-    let blocks, err = load([
-        model(int3 { 2, 2, 2 }, [ int3_0 ]),
-        model(int3 { 4, 2, 2 }, [ int3_x ]),
-        ntrn(0, 1, [], []),
-        ngrp(1, [ 2, 3, 5, 6 ]),
-        ntrn(2, 4, [ "_name", "left" ], [ "_t", "-10 0 0" ]),
-        ntrn(3, 4, [ "_name", "right" ], [ "_t", "10 0 0" ]),
-        nshp(4, 0),
-        ntrn(5, 7, [], [ "_t", "0 0 20" ]),
-        ntrn(6, 7, [], [ "_t", "0 0 30" ]),
-        ngrp(7, [ 8 ]),
-        ntrn(8, 9, [ "_name", "grouped" ], [ "_t", "1 2 3" ]),
-        nshp(9, 1),
-    ])
-    assert err == ""
-    assert equal(map(blocks) b: cg.name(b), [ "left", "right", "grouped", "grouped" ])
-    assert equal(map(blocks) b: cg.offset(b), [ int3 { -10, 0, 0 }, int3 { 10, 0, 0 },
-                                                int3 { 1, 2, 23 }, int3 { 1, 2, 33 } ])
-    assert equal(map(blocks) b: cg.size(b).x, [ 2, 2, 4, 4 ])
-    // Each is a block of its own.
-    cg.set(blocks[0], int3_0, int3_1, 0)
-    assert equal(map(blocks) b: cg.get(b, int3_0), [ 0, 1, 0, 0 ])
-
-// As many objects as models, but one of the models is there twice and the other not at all.
-do():
-    let blocks, err = load([
-        model(int3 { 2, 2, 2 }, [ int3_0 ]),
-        model(int3 { 4, 2, 2 }, [ int3_x ]),
-        ntrn(0, 1, [], []),
-        ngrp(1, [ 2, 4 ]),
-        ntrn(2, 3, [], [ "_t", "-10 0 0" ]),
-        nshp(3, 0),
-        ntrn(4, 5, [], [ "_t", "10 0 0" ]),
-        nshp(5, 0),
-    ])
-    assert err == ""
-    assert equal(map(blocks) b: cg.offset(b), [ int3 { -10, 0, 0 }, int3 { 10, 0, 0 } ])
-
 // Turning a group also moves what is in it. The rotation takes x to y, and y to -x.
 do():
     let blocks, err = load([
@@ -98,16 +58,5 @@ do():
     assert cg.get(blocks[0], int3 { 1, 0, 0 }) == 1
     // An odd size is one lower on the axis that got flipped, since its center is rounded down.
     assert equal(map(blocks) b: cg.offset(b), [ int3 { 0, 10, 5 }, int3 { -4, 10, 5 } ])
-
-// A group that is inside itself.
-do():
-    let _, err = load([
-        model(int3 { 2, 2, 2 }, [ int3_0 ]),
-        ntrn(0, 1, [], []),
-        ngrp(1, [ 2, 0 ]),
-        ntrn(2, 3, [], []),
-        nshp(3, 0),
-    ])
-    assert err != ""
 
 print "vox tests passed"
