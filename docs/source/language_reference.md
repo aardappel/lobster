@@ -1612,6 +1612,23 @@ Names `bar` and `baz` can be used as-is inside this module, but must be referred
 to as `foo.bar` and `foo.baz` outside of this module. Non-top level items like `x` are not
 affected.
 
+Functions that work on a type from a namespace can be called as methods without naming
+that namespace, since the type of the object already says which one it is:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+namespace foo
+
+def double(b:bar): return b.x * 2
+
+namespace
+
+let b = foo.baz()
+print b.double()      // Same as foo.double(b)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A function called `double` that can be used where the call is written, and that accepts a
+`bar`, goes first.
+
 Most built-in functions come with a namespace, such as `gl` etc.
 
 Since namespaces look the same as object dereferencing, it is recommended to use

@@ -912,6 +912,9 @@ struct Function : Named {
 
     size_t FirstDefaultArg() const { return nargs() - default_args.size(); }
 
+    // Whether this many arguments make a call, with defaults for the rest.
+    bool TakesArgs(size_t n) const { return n <= nargs() && n >= FirstDefaultArg(); }
+
     int NumSubf() {
         int sum = 0;
         for (auto ov : overloads) sum += ov->NumSubf();
@@ -984,6 +987,8 @@ struct SymbolTable {
     // All named functions incl. ones in nested scopes, grouped per name
     // (each entry a sibf chain head), filled in by the declchecker.
     unordered_map<string_view, vector<Function *>> functions_by_name;
+    // The names, without their namespace, of the functions declared in any namespace.
+    set<string_view> namespaced_functions;
     unordered_map<string_view, Function *> operators;  // Key points to value!
     vector<Function *> functiontable;
     vector<SubFunction *> subfunctiontable;
@@ -1184,6 +1189,18 @@ struct SymbolTable {
 
     template<typename M> typename M::mapped_type *FindNS(M &dict, string_view name) {
         return FindNS(dict, name, current_namespace);
+    }
+
+    // The namespace that the full name of a declaration says it is in, empty for none.
+    static string_view NameSpaceOf(string_view name) {
+        auto dot = name.rfind('.');
+        return dot == name.npos ? string_view() : name.substr(0, dot);
+    }
+
+    // The function of this name in namespace `ns` itself, once the declchecker ran.
+    Function *FunctionInNS(string_view name, string_view ns) {
+        auto it = functions_by_name.find(NameSpaced(name, ns));
+        return it != functions_by_name.end() ? it->second[0] : nullptr;
     }
 
     string_view StoreName(const string &s) {
@@ -1594,6 +1611,8 @@ struct SymbolTable {
         auto fname = name.length() ? string(name) : cat("function", functiontable.size());
         auto f = new Function(fname, (int)functiontable.size(), scopelevels.size());
         functiontable.push_back(f);
+        if (auto ns = NameSpaceOf(f->name); !ns.empty())
+            namespaced_functions.insert(string_view(f->name).substr(ns.size() + 1));
         return *f;
     }
 

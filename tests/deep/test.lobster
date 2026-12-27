@@ -42,6 +42,7 @@ import .reflection
 import .exceptions
 import .geometry
 import .misc
+import .namespaces
 import .modules
 import .src_location
 import .noeffect

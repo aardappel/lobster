@@ -273,6 +273,13 @@ struct DeclChecker {
         call.cand_function = FindLexical(call.name, call.ns);
         call.cand_native = FindNativeNS(call.name, call.ns);
         call.cand_field = st.FieldUse(call.name);
+        if (call.fromdot) {
+            auto global = FindLexical(call.name, {});
+            if (global != call.cand_function) call.cand_hidden = global;
+            call.cand_receiver = call.cand_hidden ||
+                                 natreg.FindNative(call.name) != call.cand_native ||
+                                 st.namespaced_functions.count(call.name);
+        }
         // A variable in scope at the call (cand_var) is a candidate the parser found.
         if (!call.cand_function && !call.cand_native && !call.cand_field && !call.cand_var) {
             // Local functions can additionally be called from outside their
@@ -281,7 +288,7 @@ struct DeclChecker {
             // call path, so the typechecker picks (see GenericCall).
             if (FunctionExists(call.name, call.ns)) {
                 call.cand_nonlexical = true;
-            } else {
+            } else if (!call.cand_receiver) {
                 // The call stays without candidates, which is how GenericCall::TypeCheck
                 // knows this was reported.
                 Error(cat("unknown field/function reference ", Q(call.name)), call.line);

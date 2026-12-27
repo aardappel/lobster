@@ -121,7 +121,11 @@ struct TypeCheckQuery : virtual TypeCheckBase {
                     LocationQuery(g->line, Signature(*g));
                     return true;
                 }
-                if (auto f = st.FindFunctionAnywhere(name)) {
+                auto f = st.FindFunctionAnywhere(name);
+                // See LookupByReceiver.
+                for (auto g = parent; g && !f; g = GetGUDTAny(g->gsuperclass))
+                    f = st.FunctionInNS(name, SymbolTable::NameSpaceOf(g->name));
+                if (f) {
                     auto ov = f->overloads[0];
                     if (parent) for (auto candidate : f->overloads) {
                         if (!candidate->givenargs.empty() &&

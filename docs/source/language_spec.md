@@ -267,8 +267,9 @@ neither are declarations inside blocks or functions. Such a declaration's
 name is `ns.name`. Looking up an unqualified name while
 the current namespace is `ns` tries `ns.name` first, then `name`; a qualified
 name `ns.name` (a single identifier token, see Lexical structure) works from
-anywhere. The lexer only recognizes a namespace from the statement declaring
-it onward.
+anywhere. A call with a receiver, `x.f()`, can also find a function `f` in the
+namespace of the type of `x`, see Call resolution. The lexer only recognizes a
+namespace from the statement declaring it onward.
 
 ### private
 
@@ -842,7 +843,8 @@ An identifier in expression position is resolved, in this order:
 parenthesized expression (`f (1) * 3` is `f((1) * 3)`). `ident<` with no
 whitespace before `<`, where `ident` is a function that is not also a builtin
 or enum, starts a type argument list of a call; otherwise `<` is the
-comparison operator. `E(e)` where `E` is an enum type (and not a function)
+comparison operator. After a `.`, a function of that name declared earlier in
+any namespace counts as well. `E(e)` where `E` is an enum type (and not a function)
 converts an `int` expression to the enum (no range check).
 
 ### Constructors
@@ -1038,8 +1040,9 @@ Call forms:
 - `x.f(args)`: `f(x, args)`, for any `x` (the receiver is the first argument;
   this is the only way to call a method-like function on a receiver, and
   works for any function whose first parameter accepts `x`, including
-  builtins). `x.f` without `(` is a field access when the type of `x` has a
-  field `f`, and otherwise the call `f(x)`.
+  builtins), except that `f` may also be found in the namespace of the type of
+  `x` (see Call resolution). `x.f` without `(` is a field access when the type
+  of `x` has a field `f`, and otherwise the call `x.f()`.
 - `f x` (see Names in expressions): a call with one argument.
 - `f<T1, T2>(args)`: a call with explicit type arguments for the function's
   generics (fewer than declared is allowed; the rest are inferred).
@@ -1473,7 +1476,32 @@ For a call of name `f` with arguments `a0, a1, ...` (after the receiver of a
 `.` call has been placed first), the candidates are: the lexically visible
 function `f` (with its arity variants), the builtin `f`, the field `f` (for a
 receiver call without parentheses), and a variable `f` (for a non-receiver
-call). The choice:
+call).
+
+For a call with a receiver `x`, unless it is a field access (1 below), the
+function and builtin `f` that are visible at the call are only the candidates
+if one of them *can take* the call. Otherwise the candidates are what is named
+`f` in the first of these places where something can take it:
+
+- outside of any namespace, which is where the methods declared in a class body
+  are (this only matters if the current namespace has an `f` that hides it);
+- if the type of `x` is a class, struct or enum, or a nilable one: the namespace
+  that type was declared in, and then those its superclasses were declared in,
+  nearest first.
+
+A function can take the call if one of its arity variants accepts that many
+arguments (some may have defaults), and has an overload whose first parameter
+could be passed `x`: its type accepts that of `x`, has a type variable for it,
+or is a subclass of it that dynamic dispatch can lead to. The same goes for a
+builtin. Neither the other arguments nor privacy are considered, and nor is
+which of several is the better match: any function visible at the call with an
+untyped first parameter hides those in the namespace of the type of `x`. If
+nothing can take the call, it is an error. The functions of two places are
+never combined into one set of overloads. A call without a receiver, `f(x)`,
+does not look at the type of `x`: from outside of the namespace that is
+`ns.f(x)`.
+
+The choice between the candidates:
 
 1. A `.f` without parentheses where the receiver's type has field `f` is a
    field access.
@@ -1551,7 +1579,13 @@ except where only a function that is never called creates it (see
 Specialization).
 A `super f(...)` call resolves statically to the implementation for the
 superclass of the enclosing method's class. Methods of related types declared
-in different scopes cannot dispatch together (error).
+in different scopes cannot dispatch together (error). Neither can those in
+different namespaces: a call with a receiver, `x.f()`, that finds a method of
+the type of `x` in one namespace is an error if a subclass of that type is
+declared in another namespace that has an `f` for it (`ns.f(x)` calls the one in
+`ns`). Methods declared in class bodies are in no namespace, so those always
+dispatch together, and `def ns.f(..)` adds a method to namespace `ns` from
+anywhere.
 
 ### Default arguments
 

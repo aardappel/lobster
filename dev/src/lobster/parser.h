@@ -1945,7 +1945,9 @@ struct Parser {
                 } else {
                     auto nf = natreg.FindNative(idname);
                     auto f = st.FindFunction(idname);
-                    auto specializers = ParseSpecializers(f && !nf);
+                    // Any function the type of `n` may turn out to select counts.
+                    auto specializers = ParseSpecializers(
+                        (f || st.namespaced_functions.count(idname)) && !nf);
                     n = ParseFunctionCall(lex, f, idname, n, false, &specializers);
                 }
                 break;

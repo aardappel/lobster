@@ -901,6 +901,110 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         }
     }
 
+    // Whether a value of this type could be the argument for a parameter declared as `param`,
+    // whose type variables are not known yet. Anything that takes more than the two types to
+    // tell counts as yes.
+    bool CouldPass(TypeRef type, UnTypeRef param) {
+        auto elem = type->UnWrapAll()->t;
+        if (elem == V_FUNCTION || elem == V_VAR || param->t == V_TYPEVAR ||
+            UnConvertsTo(type, param, ConvertFlags(CF_COERCIONS | CF_COVARIANT))) return true;
+        if (param->t == V_NIL) return CouldPass(type->ElementIfNil(), { param->sub });
+        if (auto gudt = GetGUDTAny(param)) {
+            // A parameter of a subclass can be reached by dynamic dispatch.
+            return IsUDT(type->t) && (DistanceToSpecializedSuper(gudt, type->udt) >= 0 ||
+                                      DistanceFromSpecializedSub(type->udt, gudt) >= 0);
+        }
+        return st.IsGeneric(param) && (param->t != V_VECTOR || type->t == V_VECTOR);
+    }
+
+    // Whether function `ff` or builtin `nf` could take the call, going by the receiver and the
+    // number of arguments. If not, calling it is certain to be an error.
+    bool CouldTakeReceiver(const GenericCall &node, Function *ff, NativeFun *nf) {
+        auto nargs = node.children.size();
+        auto type = node.children[0]->exptype;
+        for (auto f = ff; f; f = f->sibf) {
+            if (!f->TakesArgs(nargs)) continue;
+            for (auto ov : f->overloads) if (CouldPass(type, ov->givenargs[0])) return true;
+        }
+        for (auto cnf = nf ? nf->first : nullptr; cnf; cnf = cnf->overloads) {
+            if (cnf->args.size() < nargs ||
+                (cnf->args.size() > nargs && !cnf->args[nargs].optional)) continue;
+            auto &arg = cnf->args[0];
+            if (arg.flags & NF_CONVERTANYTOSTRING || type->t == V_FUNCTION ||
+                (arg.vttype->UnWrapped()->t == V_VECTOR && type->t == V_VECTOR) ||
+                BuiltinArgFits(node, cnf, arg, 0)) return true;
+        }
+        return false;
+    }
+
+    // What `x.f(..)` calls depends on the type of `x`, which has been typechecked here. `ff` and
+    // `nf` are the function and builtin `f` refers to where the call is written. When neither
+    // could take the call, they become the first of these that could:
+    // - `f` outside of any namespace, where the methods declared in a class body are. The
+    //   namespace the call is in may have an `f` that hides it.
+    // - `f` in the namespace the type of `x` is declared in, and then in those of its
+    //   superclasses.
+    void LookupByReceiver(GenericCall &node, Function *&ff, NativeFun *&nf) {
+        auto type = node.children[0]->exptype;
+        auto etype = type->ElementIfNil();
+        auto udt = IsUDT(etype->t) ? etype->udt : nullptr;
+        auto is_field = node.noparens && node.cand_field;
+        if (is_field && udt && udt->g.Has(node.cand_field) >= 0) return;
+        if (!CouldTakeReceiver(node, ff, nf)) {
+            Function *rejected = nullptr;
+            auto found = [&](Function *f, NativeFun *n) {
+                if (f && f->istype) f = nullptr;
+                if (!CouldTakeReceiver(node, f, n)) {
+                    if (!rejected) rejected = f;
+                    return false;
+                }
+                ff = f;
+                nf = n;
+                return true;
+            };
+            auto in_namespace_of = [&](string_view tname) {
+                auto ns = SymbolTable::NameSpaceOf(tname);
+                return !ns.empty() && found(st.FunctionInNS(node.name, ns), nullptr);
+            };
+            if (!found(node.cand_hidden, parser.natreg.FindNative(node.name)) &&
+                !(etype->IsEnum() && in_namespace_of(etype->e->name))) {
+                auto u = udt;
+                while (u && !in_namespace_of(u->g.name)) u = u->ssuperclass;
+                // The call is an error, which is best explained by a function there is.
+                if (!u && !ff && !nf && !is_field) ff = rejected;
+            }
+        }
+        if (ff && IsDynamicType(type)) CheckNameSpacedDispatch(node, *ff, *udt);
+    }
+
+    // Functions in different namespaces are not overloads of each other, so where `f` is a
+    // method of `udt` in a namespace, one of the same name for a subclass that is in another
+    // would silently not be dispatched to.
+    void CheckNameSpacedDispatch(const GenericCall &node, const Function &f, const UDT &udt) {
+        auto ns = SymbolTable::NameSpaceOf(f.name);
+        if (ns.empty()) return;
+        auto method_for = [&](const Function *f, auto applies) {
+            for (; f; f = f->sibf) {
+                if (!f->TakesArgs(node.children.size())) continue;
+                for (auto ov : f->overloads)
+                    if (ov->method_of && applies(ov->method_of)) return true;
+            }
+            return false;
+        };
+        if (!method_for(&f, [&](GUDT *g) { return DistanceToSpecializedSuper(g, &udt) >= 0; }))
+            return;
+        for (auto sub : udt.subudts) {
+            auto sns = SymbolTable::NameSpaceOf(sub->g.name);
+            if (sub == &udt || sns.empty() || sns == ns) continue;
+            auto sf = st.FunctionInNS(node.name, sns);
+            if (!method_for(sf, [&](GUDT *g) { return g == &sub->g; })) continue;
+            Error(node, "call to ", Q(f.name), " on ", Q(udt.name), " does not dispatch to ",
+                        Q(sf->name), " for its subclass ", Q(sub->name), ": only methods in the"
+                        " same namespace dispatch together");
+            return;
+        }
+    }
+
     Node *Check(GenericCall &node, size_t reqret, TypeRef /*parent_bound*/) {
         STACK_PROFILE;
         // Here we decide which of Dot / Call / NativeCall this call should be transformed into,
@@ -926,9 +1030,11 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             TypeCheckList(&node, LT_KEEP);
             return ErrorNode(node);
         }
-        // Whether the name was reported as not referring to anything callable from here, by the
-        // declchecker (which leaves a call without any candidates) or below.
-        auto unknown_reported = !ff && !nf && !fld && !node.cand_var && !node.cand_nonlexical;
+        // Whether the declchecker (which then leaves a call without any candidates) reported
+        // the name as not referring to anything callable from here.
+        auto unknown_reported = !ff && !nf && !fld && !node.cand_var && !node.cand_nonlexical &&
+                                !node.cand_receiver;
+        bool out_of_block = false;
         if (!ff && node.cand_nonlexical) {
             // The name only refers to function(s) not lexically visible here
             // ("functions as environments"): callable while their enclosing
@@ -940,7 +1046,6 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             // if, say), and picking it here would make blocks that can never both
             // run share a function.
             auto this_call = scopes.back().sf->overload;
-            bool out_of_block = false;
             auto find_active = [&](string_view fname) -> Function * {
                 auto it = st.functions_by_name.find(fname);
                 if (it == st.functions_by_name.end()) return nullptr;
@@ -959,13 +1064,6 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 return nullptr;
             };
             ff = SymbolTable::LookupNS(node.name, node.ns, find_active);
-            if (!ff && out_of_block) {
-                Error(node, "function ", Q(node.name), " is declared in a block that does not"
-                                " contain this call (a different branch of an ", Q("if"),
-                                ", for instance): a local function is only visible in the block"
-                                " it is declared in");
-                unknown_reported = true;
-            }
         }
         // We first typecheck the children, because we want to at least look at arg 1 to decide
         // what to call. But this doesn't allow an accurate parent_bound, so we only specify
@@ -992,6 +1090,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 }
             }
             TT(c, 1, LT_ANY, parent_bound);
+            if (!i && node.cand_receiver) LookupByReceiver(node, ff, nf);
         }
         arglists.pop_back();
         TypeRef type;
@@ -1098,16 +1197,9 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             };
             small_vector<Variant, 4> viable;
             for (auto f = ff; f; f = f->sibf) {
-                if (f->nargs() < nargs) continue;
-                auto n2 = nargs;
-                bool needs_self = false;
-                if (n2 < f->nargs() && !node.fromdot && n2 + 1 >= f->FirstDefaultArg() &&
-                    find_self_arg(f).first) {
-                    n2++;
-                    needs_self = true;
-                }
-                if (n2 < f->nargs() && n2 >= f->FirstDefaultArg()) n2 = f->nargs();
-                if (n2 != f->nargs()) continue;
+                bool needs_self = !node.fromdot && f->TakesArgs(nargs + 1) &&
+                                  find_self_arg(f).first;
+                if (!needs_self && !f->TakesArgs(nargs)) continue;
                 auto [rsf, rdist] =
                     udt && f->nargs() ? best_receiver_overload(f) : pair<SubFunction *, int>{ nullptr, -1 };
                 viable.push_back({ f, needs_self, rsf, rdist });
@@ -1183,14 +1275,21 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 ErrorAlways(node, err);
                 return GiveUp(node);
             } else {
-                if (likely_field_access) {
+                if (out_of_block) {
+                    Error(node, "function ", Q(node.name), " is declared in a block that does not"
+                                " contain this call (a different branch of an ", Q("if"),
+                                ", for instance): a local function is only visible in the block"
+                                " it is declared in");
+                } else if (likely_field_access) {
                     Error(node, "type ", Q(TypeName(type)), " does not have field ", Q(fld->name),
                              DemotionNote(*node.children[0], fld));
                 } else if (checking_dead_code && node.cand_nonlexical) {
                     // An env-function call: only valid with an active caller.
                     ReleaseChildren(node);
                     return SkipDeadCode(node);
-                } else if (!unknown_reported) {
+                } else if (!unknown_reported && !(node.cand_receiver && type->IsError())) {
+                    // (A receiver that has no type, for which an error was reported already,
+                    // may well have led to a function.)
                     ErrorAlways(node, "unknown field/function reference ", Q(node.name));
                 }
                 return GiveUp(node);

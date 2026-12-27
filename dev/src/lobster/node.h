@@ -527,6 +527,12 @@ struct GenericCall : List {
     // other scopes: which one (if any) applies depends on what is active on
     // the call path, so TypeCheck resolves it.
     bool cand_nonlexical = false;
+    // For a call with a receiver: whether there is anything of this name in the other places
+    // it is looked for once the type of the receiver is known, and the one of those that does
+    // not depend on that type, a function without namespace hidden by `cand_function`. See
+    // TypeCheckCalls::LookupByReceiver.
+    bool cand_receiver = false;
+    Function *cand_hidden = nullptr;
     // The variable of this name in scope at the call, set by the parser, which
     // has the variable scopes: what is called when no function or builtin
     // takes precedence over it, see TypeCheck.

@@ -1101,6 +1101,36 @@ struct TypeCheckBase {
         }
         return type;
     }
+
+    static bool BuiltinRefFits(const Narg &arg, TypeRef type) {
+        return IsRefNilNoStruct(type->t) && !(arg.non_nil && type->t == V_NIL);
+    }
+
+    // Whether argument `i` of the call is acceptable to argument `arg` of overload `cnf`.
+    bool BuiltinArgFits(const List &node, const NativeFun *cnf, const Narg &arg, size_t i) {
+        if (i >= node.children.size()) {
+            // Default args always good for overload match.
+            return arg.optional;
+        }
+        // Special purpose treatment of V_ANY to allow generic vectors in overloaded
+        // length() etc.
+        auto etype = node.children[i]->exptype;
+        auto cf = CF_NUMERIC_NIL;
+        if (arg.vttype->t != V_STRING) cf = ConvertFlags(cf | CF_COERCIONS);
+        if (arg.vttype->t != V_ANY &&
+            (arg.vttype->t != V_VECTOR ||
+             etype->t != V_VECTOR ||
+             arg.vttype->sub->t != V_ANY) &&
+            !ConvertsTo(etype,
+                        ActualBuiltinType(arg.vttype, arg.flags, etype, cnf, true, i + 1, node),
+                        cf)) return false;
+        // A plain V_ANY argument takes a reference and nothing else, same as the check the
+        // argument loop does. Anything else has to find its overload elsewhere, and is told
+        // what there is when it fits none of them, rather than being reported against this
+        // one.
+        if (arg.vttype->t == V_ANY && !arg.flags && !BuiltinRefFits(arg, etype)) return false;
+        return true;
+    }
 };
 
 // Shared by the SimpleType implementations, see Node::SimpleType.
