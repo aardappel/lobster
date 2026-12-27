@@ -112,8 +112,7 @@ def find_or_push(xs, newval, fun):
 
 // return element index for which fun returns biggest value of type R (float or int).
 def find_best<R>(xs, fun):
-    let init = 0
-    var best:R = init
+    var best:R = 0
     var i = -1
     for(xs) x, j:
         let v = fun(x, j)
@@ -125,10 +124,9 @@ def find_best<R>(xs, fun):
 // Given a function that produces a weight (float or int, specified as R) for each list element,
 // return a random pick that takes that weight into account.
 def weighted_pick<R, T>(list:[T], wf):
-    let init = 0
-    let weights = fold<[T], R>(list, init): _a + wf(_x)
+    let weights = fold<[T], R>(list, 0): _a + wf(_x)
     assert(weights)
-    var acc:R = init
+    var acc:R = 0
     let pick = if acc is float: rnd_float() * weights else: rnd(weights)  // compile-time if!
     for(list) x, i:
         acc += wf(x)
@@ -137,11 +135,9 @@ def weighted_pick<R, T>(list:[T], wf):
 
 // These work on int or float vectors.
 def sum<T>(xs:[T]):
-    let init = 0
-    return fold<[T], T>(xs, init): _x + _y
+    return fold<[T], T>(xs, 0): _x + _y
 def product<T>(xs:[T]):
-    let init = 1
-    return fold<[T], T>(xs, init): _x * _y
+    return fold<[T], T>(xs, 1): _x * _y
 
 def zip(xs, ys): return map xs.length: [ xs[_], ys[_] ]
 
