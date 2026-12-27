@@ -276,8 +276,6 @@ def errors_tests():
     expect_error("return _1", "cannot add implicit argument `_1` at top level")
     expect_error("return 1._5", "_5")
     expect_error("return 1.0e_5", "float exponent has no digits")
-    // Exponents require a "." in the literal; 1e5 lexes as 1 then e5.
-    expect_error("return 1e5", "found `e5`")
     // Strings are immutable: indexed writes don't compile.
     expect_error("let s = \"abc\"\ns[0] = 65\nreturn s", "lvalue")
     // Named functions are not function values.
@@ -524,6 +522,13 @@ def errors_tests():
     // Malformed float exponents and out-of-range unicode_to_string codepoints.
     expect_error("return 1.5e+", "float exponent has no digits")
     expect_error("return 1.5e", "float exponent has no digits")
+    expect_error("return 1e", "float exponent has no digits")
+    expect_error("return 1e-", "float exponent has no digits")
+    expect_error("return 1e_5", "float exponent has no digits")
+    expect_error("return 1e5_", "`_` in a number must be between two digits")
+    // An exponent makes a float, even if the value is a whole number.
+    expect_error("let x:int = 1e5\nreturn x", "float")
+    expect_error("return 1em", "found `em`")
     expect_error("return unicode_to_string([ -1 ])", "character value out of range")
     expect_error("return unicode_to_string([ 0x80000000 ])", "character value out of range")
 

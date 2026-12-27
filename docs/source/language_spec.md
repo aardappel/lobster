@@ -128,16 +128,17 @@ is an error.
 
     floatlit = digits `.` digits? exponent?
              | `.` digits exponent?
+             | digits exponent
              | `inf` | `infinity` | `nan`
     exponent = (`e` | `E`) (`+` | `-`)? digits
 
 `digits .` is only a float when the character after the `.` is neither `.`
-nor the start of an identifier: `1..2` is `1` `..` `2`, and `1.abs` is
-`1` `.` `abs`. An
-exponent is only part of the literal after a form containing `.`: `1e5` lexes
-as `1` followed by the identifier `e5`. Literals are unsigned: `-inf` is the
-unary minus operator applied to `inf`, so `a -inf` is `a - inf`. The value is
-the nearest double as converted by the C library.
+nor the start of an identifier: `1..2` is `1` `..` `2`, `1.abs` is
+`1` `.` `abs`, and `1.e5` is `1` `.` `e5`. An exponent makes a float of a
+literal without a `.` as well: `1e5` is `100000.0`. An `e` followed by a
+letter does not start an exponent: `1else` is `1` `else`. Literals are
+unsigned: `-inf` is the unary minus operator applied to `inf`, so `a -inf` is
+`a - inf`. The value is the nearest double as converted by the C library.
 
 ### String literals
 

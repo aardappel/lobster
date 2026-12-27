@@ -576,7 +576,10 @@ struct Lex : LoadedFile {
                             isfloat = true;
                             ScanDigits(IsDigit);
                         }
-                        if (isfloat && (*p == 'e' || *p == 'E')) {
+                        // An `e` with a letter after it starts a name or keyword instead, like
+                        // in `if a: 1else: 2`.
+                        if ((*p == 'e' || *p == 'E') && !IsAlpha(*(p + 1))) {
+                            isfloat = true;
                             p++;
                             if (*p == '+' || *p == '-') p++;
                             if (!IsDigit(*p)) Report("float exponent has no digits");

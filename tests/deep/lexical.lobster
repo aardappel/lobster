@@ -59,8 +59,7 @@ def lexical_tests():
     let _lead = 4
     test_eq(iffy_2 + format + classy + _lead, 10)
 
-    // Float literals: leading/trailing digit forms and exponents
-    // (exponents require a "." in the literal).
+    // Float literals: leading/trailing digit forms and exponents.
     test_eq(.5, 0.5)
     test_eq(1., 1.0)
     test_eq(1.5, 3.0 / 2.0)
@@ -69,6 +68,21 @@ def lexical_tests():
     test_eq(1.5E2, 150.0)
     test_eq(2.5E-1, 0.25)
     test_eq(2.5e+2, 250.0)
+    // An exponent makes a float of a literal without a "." too.
+    test_eq(1e5, 100000.0)
+    test_eq(1e5, 1.0e5)
+    test_eq(2e-3, 0.002)
+    test_eq(1E+6, 1000000.0)
+    test_eq(0e0, 0.0)
+    test_eq(-1e2, -100.0)
+    test_eq(1_0e0_2, 1000.0)
+    test_eq(1e2.sqrt, 10.0)
+    test_true(1e5 is float)
+    // In a hex literal, "e" is a digit.
+    test_eq(0x1e5, 485)
+    // An "e" with a letter after it is not an exponent.
+    test_eq(if true: 1else: 2, 1)
+    test_eq(if true: 1.5else: 2.5, 1.5)
     // inf, infinity and nan are float literals. They are unsigned like all number
     // literals, so `-inf` is unary minus applied to `inf`, and `a -inf` is `a - inf`.
     test_eq(inf, 1.0 / 0.0)
@@ -98,6 +112,8 @@ def lexical_tests():
     def _inc_int(x:int): return x + 1
     test_eq(1._inc_int(), 2)
     test_eq(1_0._inc_int(), 11)
+    def e5(x:int): return x + 5
+    test_eq(1.e5, 6)
     // UTF-8 identifiers.
     let ⺆ = 19
     test_eq(⺆ + 1, 20)

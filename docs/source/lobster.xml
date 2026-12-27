@@ -789,8 +789,8 @@
         <keyword attribute="Constant" context="#stay" String="constants"/>
         <keyword attribute="Built-in" context="#stay" String="builtins"/>
         <RegExpr attribute="BaseN" context="#stay" String="\b0[xX][0-9A-Fa-f_]+\b"/>
-        <RegExpr attribute="Float" context="#stay" String="\b[0-9][0-9_]*\.[0-9_]*"/>
-        <RegExpr attribute="Float" context="#stay" String="\.[0-9][0-9_]*"/>
+        <RegExpr attribute="Float" context="#stay" String="\b[0-9][0-9_]*(\.[0-9_]*([eE][+-]?[0-9_]+)?|[eE][+-]?[0-9_]+)"/>
+        <RegExpr attribute="Float" context="#stay" String="\.[0-9][0-9_]*([eE][+-]?[0-9_]+)?"/>
         <RegExpr attribute="Decimal" context="#stay" String="\b[0-9][0-9_]*\b"/>
         <RegExpr attribute="Normal Text" context="#stay" String="[A-Za-z_][A-Za-z0-9_.]*"/>
         <AnyChar attribute="Operator" context="#stay" String="+-*/%=!&lt;&gt;^|&amp;"/>
