@@ -1626,8 +1626,9 @@ let b = foo.baz()
 print b.double()      // Same as foo.double(b)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A function called `double` that can be used where the call is written, and that accepts a
-`bar`, goes first.
+If there is also a function called `double` that can be used where the call is written, that
+one goes first if it declares a type for its first argument that accepts a `bar`. One that
+takes anything, such as the many in `std`, does not, and neither does a builtin.
 
 Most built-in functions come with a namespace, such as `gl` etc.
 

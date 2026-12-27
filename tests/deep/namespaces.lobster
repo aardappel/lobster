@@ -3,8 +3,9 @@ import std
 import .relimport.nstypes
 
 // Calls with a receiver, `x.f()`, find `f` in the namespace the type of `x` is declared in
-// when there is no `f` where the call is written that can take it. (Other uses of namespaces
-// are tested in misc.lobster and modules.lobster.)
+// when there is no `f` where the call is written that can take it, or only one that does not
+// declare a type for `x`. (Other uses of namespaces are tested in misc.lobster and
+// modules.lobster.)
 
 namespace shapes
 
@@ -50,6 +51,20 @@ def describe(s:Shape): return "a shape"
 def push(s:Square, n:int): s.side += n
 def length(s:Square): return s.side * 4
 
+// Names that something else that takes a shape has everywhere: an untyped function in `std`,
+// and builtins that take any reference or any int.
+def map(p:Point, f): return Point { f(p.x), f(p.y) }
+def copy(s:Square): return "copy {s.side}"
+def equal(a:Square?, b:Square): return "equal"
+def abs(k:Kind): return "abs"
+def from_inside():
+    let s = Square {}
+    return "{s.copy()} {s.equal(s)} {pointy.abs()}"
+
+def kind_of(s:Shape): return "shape"
+def visit(s:Square): return "square"
+def id_of(s): return "shapes {s.side}"
+
 namespace other
 
 class Tile:
@@ -71,6 +86,12 @@ def norm(): return -1
 def sum(s:string): return s
 def moved(p:shapes.Point, d:shapes.Point): return p
 def in_body(a, b): return -1
+// These do not declare a type for the receiver.
+def kind_of(x): return "anything"
+def id_of(x): return "other {x.side}"
+def twice(f): return f() + f()
+def scale(x): return x * 2
+def total(xs): return xs.length
 
 def calls_from_other():
     let s = shapes.Square { side: 3 }
@@ -82,8 +103,23 @@ def calls_from_other():
     test_eq((shapes.Point { 1, 2 }).moved(shapes.Point { 1, 1 }), shapes.Point { 1, 2 })
     test_eq((shapes.Point { 1, 2 }).shapes.moved(shapes.Point { 1, 1 }), shapes.Point { 2, 3 })
     test_eq(s.in_body(), "in_body shape")
+    // The function that declares a type for the receiver goes first.
+    test_eq(s.kind_of(), "shape")
+    test_eq(kind_of(s), "anything")
+    test_eq((Tile {}).kind_of(), "anything")
+    // When neither does, the one here.
+    test_eq(s.id_of(), "other 3")
+    // Only for a class, struct or enum: no other type has functions that belong to it.
+    test_eq((fn: 3).twice(), 6)
+    test_eq(3.scale(), 6)
+    test_eq([ 1, 2 ].total(), 2)
 
 namespace
+
+def twice(x:int): return x * -2
+def scale(x:float): return x * -2.0
+def total(xs:[int]): return -1
+def visit(x): return "anything"
 
 // Specialized for receivers from two namespaces.
 def label_of(x): return x.label()
@@ -128,6 +164,19 @@ def namespaces_tests():
     s.push(3)
     test_eq(s.side, 5)
     test_eq(s.length(), 20)
+    // An untyped function, or a builtin, that takes the receiver.
+    test_eq((shapes.Point { 1, 2 }).map(): _ * 10, shapes.Point { 10, 20 })
+    test_seq([ 1, 2 ].map(): _ * 10, [ 10, 20 ])
+    test_eq(s.copy(), "copy 5")
+    def with_local_map():
+        def map(x, f): return "local"
+        test_eq((shapes.Point { 1, 2 }).map(): _ + 1, shapes.Point { 2, 3 })
+        test_eq(s.map(): _, "local")
+    with_local_map()
+    // A builtin only yields to a function for the class of the receiver, as it does for a
+    // call in the namespace itself.
+    test_eq(shapes.from_inside(), "copy 2 true 1")
+    test_eq("{s.copy()} {s.equal(s)} {shapes.pointy.abs()}", "copy 5 true 1")
 
     // The superclass is in another namespace, and dynamic dispatch to overloads for it.
     let c = other.Cube {}
@@ -138,6 +187,8 @@ def namespaces_tests():
     let all:[shapes.Shape] = [ shapes.Square {}, c ]
     test_seq(map(all): _.area(), [ 4, 24 ])
     test_seq(map(all): _.label(), [ "label shape", "label shape" ])
+    // The type of the elements is abstract, so this can only be for its subclasses.
+    test_seq(map(all): _.visit(), [ "square", "square" ])
 
     test_eq(label_of(s), "label shape")
     test_eq(label_of(other.Tile {}), "tile 1")

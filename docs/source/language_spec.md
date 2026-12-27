@@ -1479,9 +1479,21 @@ receiver call without parentheses), and a variable `f` (for a non-receiver
 call).
 
 For a call with a receiver `x`, unless it is a field access (1 below), the
-function and builtin `f` that are visible at the call are only the candidates
-if one of them *can take* the call. Otherwise the candidates are what is named
-`f` in the first of these places where something can take it:
+function and builtin `f` that are visible at the call are not the only ones
+considered. Which are the candidates is the first of these that applies:
+
+- those visible at the call, if that function declares a type for its first
+  parameter (not just a type variable, or a nilable one) and *can take* the
+  call;
+- if `x` is a class, struct or enum, or a nilable one: the first function `f` in
+  the places below that takes that many arguments, and whose first parameter is
+  declared as the type of `x` or a superclass of it (or a subclass, if the type
+  of `x` is abstract), together with the visible builtin if that can take the
+  call;
+- those visible at the call, if one of them can take the call;
+- the first `f` in the places below that can take the call.
+
+These places are, in order:
 
 - outside of any namespace, which is where the methods declared in a class body
   are (this only matters if the current namespace has an `f` that hides it);
@@ -1494,8 +1506,8 @@ arguments (some may have defaults), and has an overload whose first parameter
 could be passed `x`: its type accepts that of `x`, has a type variable for it,
 or is a subclass of it that dynamic dispatch can lead to. The same goes for a
 builtin. Neither the other arguments nor privacy are considered, and nor is
-which of several is the better match: any function visible at the call with an
-untyped first parameter hides those in the namespace of the type of `x`. If
+which of several typed functions is the better match: one visible at the call
+for a superclass of the type of `x` hides one in the namespace of that type. If
 nothing can take the call, it is an error. The functions of two places are
 never combined into one set of overloads. A call without a receiver, `f(x)`,
 does not look at the type of `x`: from outside of the namespace that is

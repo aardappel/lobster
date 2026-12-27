@@ -917,15 +917,38 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         return st.IsGeneric(param) && (param->t != V_VECTOR || type->t == V_VECTOR);
     }
 
+    // Whether `param` declares the class, struct or enum that `type` is (a nilable of), or a
+    // superclass, such that a value of type `type` can be passed. For an abstract type, which
+    // no value has as its dynamic type, a subclass will do as well.
+    static bool DeclaresTypeOf(TypeRef type, UnTypeRef param) {
+        if (type->t == V_NIL && param->t != V_NIL) return false;
+        auto etype = type->ElementIfNil();
+        auto ptype = param->ElementIfNil();
+        if (ptype->Equal(*etype)) return true;
+        auto gudt = GetGUDTAny(ptype);
+        if (!gudt || !IsUDT(etype->t)) return false;
+        return (ptype->t == V_UUDT ? DistanceToSpecializedSuper(gudt, etype->udt)
+                                   : SuperDistance(ptype->udt, etype->udt)) >= 0 ||
+               (etype->udt->g.is_abstract && DistanceFromSpecializedSub(etype->udt, gudt) >= 0);
+    }
+
+    // Whether `f` has an overload for this number of arguments whose first parameter is one
+    // that `accepts` accepts.
+    template<typename F> bool AnyReceiverParam(const GenericCall &node, Function *f, F accepts) {
+        for (; f; f = f->sibf) {
+            if (!f->TakesArgs(node.children.size())) continue;
+            for (auto ov : f->overloads) if (accepts(ov->givenargs[0])) return true;
+        }
+        return false;
+    }
+
     // Whether function `ff` or builtin `nf` could take the call, going by the receiver and the
     // number of arguments. If not, calling it is certain to be an error.
     bool CouldTakeReceiver(const GenericCall &node, Function *ff, NativeFun *nf) {
         auto nargs = node.children.size();
         auto type = node.children[0]->exptype;
-        for (auto f = ff; f; f = f->sibf) {
-            if (!f->TakesArgs(nargs)) continue;
-            for (auto ov : f->overloads) if (CouldPass(type, ov->givenargs[0])) return true;
-        }
+        if (AnyReceiverParam(node, ff, [&](UnTypeRef p) { return CouldPass(type, p); }))
+            return true;
         for (auto cnf = nf ? nf->first : nullptr; cnf; cnf = cnf->overloads) {
             if (cnf->args.size() < nargs ||
                 (cnf->args.size() > nargs && !cnf->args[nargs].optional)) continue;
@@ -938,23 +961,26 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     }
 
     // What `x.f(..)` calls depends on the type of `x`, which has been typechecked here. `ff` and
-    // `nf` are the function and builtin `f` refers to where the call is written. When neither
-    // could take the call, they become the first of these that could:
+    // `nf` are the function and builtin `f` refers to where the call is written. These are the
+    // other places to look:
     // - `f` outside of any namespace, where the methods declared in a class body are. The
     //   namespace the call is in may have an `f` that hides it.
     // - `f` in the namespace the type of `x` is declared in, and then in those of its
     //   superclasses.
+    // A function there that declares the type of `x` replaces an `ff` that does not declare a
+    // type `x` fits, and is chosen over a builtin if it would be when called from where it is
+    // declared. Any other is only used when neither `ff` nor `nf` could take the call.
     void LookupByReceiver(GenericCall &node, Function *&ff, NativeFun *&nf) {
         auto type = node.children[0]->exptype;
         auto etype = type->ElementIfNil();
         auto udt = IsUDT(etype->t) ? etype->udt : nullptr;
         auto is_field = node.noparens && node.cand_field;
         if (is_field && udt && udt->g.Has(node.cand_field) >= 0) return;
-        if (!CouldTakeReceiver(node, ff, nf)) {
-            Function *rejected = nullptr;
+        Function *rejected = nullptr;
+        auto find_elsewhere = [&](auto accepts) {
             auto found = [&](Function *f, NativeFun *n) {
                 if (f && f->istype) f = nullptr;
-                if (!CouldTakeReceiver(node, f, n)) {
+                if (!accepts(f, n)) {
                     if (!rejected) rejected = f;
                     return false;
                 }
@@ -966,13 +992,25 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 auto ns = SymbolTable::NameSpaceOf(tname);
                 return !ns.empty() && found(st.FunctionInNS(node.name, ns), nullptr);
             };
-            if (!found(node.cand_hidden, parser.natreg.FindNative(node.name)) &&
-                !(etype->IsEnum() && in_namespace_of(etype->e->name))) {
-                auto u = udt;
-                while (u && !in_namespace_of(u->g.name)) u = u->ssuperclass;
-                // The call is an error, which is best explained by a function there is.
-                if (!u && !ff && !nf && !is_field) ff = rejected;
-            }
+            if (found(node.cand_hidden, parser.natreg.FindNative(node.name))) return true;
+            if (etype->IsEnum()) return in_namespace_of(etype->e->name);
+            for (auto u = udt; u; u = u->ssuperclass) if (in_namespace_of(u->g.name)) return true;
+            return false;
+        };
+        auto typed = [&](UnTypeRef p) {
+            return p->ElementIfNil()->t != V_TYPEVAR && CouldPass(type, p);
+        };
+        auto declares = [&](Function *f, NativeFun *) {
+            return AnyReceiverParam(node, f, [&](UnTypeRef p) { return DeclaresTypeOf(type, p); });
+        };
+        auto could_take = [&](Function *f, NativeFun *n) { return CouldTakeReceiver(node, f, n); };
+        auto visible_nf = nf;
+        if ((udt || etype->IsEnum()) && !AnyReceiverParam(node, ff, typed) &&
+            find_elsewhere(declares)) {
+            nf = could_take(nullptr, visible_nf) ? visible_nf : nullptr;
+        } else if (!could_take(ff, nf) && !find_elsewhere(could_take)) {
+            // The call is an error, which is best explained by a function there is.
+            if (!ff && !nf && !is_field) ff = rejected;
         }
         if (ff && IsDynamicType(type)) CheckNameSpacedDispatch(node, *ff, *udt);
     }
