@@ -240,15 +240,13 @@ declcheck_tests()
 // Whole programs whose meaning depends on top-level statement order,
 // run sandboxed. Only in JIT mode, like deep/errors.lobster.
 
-def expect_dk_ok(code:string, expect:string):
+def expect_dk_ok(code:string, expect:string, line = src_line()):
     let ret, err = compile_run_code(code, [])
     num_checks++
     if err:
-        num_failures++
-        print "FAIL [{current_suite}]: unexpected error: {err}\n  for: {code}"
+        fail("unexpected error: {err}\n  for: {code}", line)
     elif ret != expect:
-        num_failures++
-        print "FAIL [{current_suite}]: got {ret}, wanted {expect}\n  for: {code}"
+        fail("got {ret}, wanted {expect}\n  for: {code}", line)
 
 def declcheck_order_tests():
     suite("declcheck_order")

@@ -5,14 +5,12 @@ import std
 // compile_run_code, which runs a program in its own sandboxed VM and
 // returns its error as a value (JIT mode only).
 
-def expect_error(code:string, expect:string):
+def expect_error(code:string, expect:string, line = src_line()):
     let ret, err = compile_run_code(code, [])
     if not err:
-        num_failures++
-        print "FAIL [{current_suite}]: no error from: {code} (returned: {ret})"
+        fail("no error from: {code} (returned: {ret})", line)
     elif err.find_string(expect) < 0:
-        num_failures++
-        print "FAIL [{current_suite}]: error for: {code}\n  did not contain \"{expect}\": {err}"
+        fail("error for: {code}\n  did not contain \"{expect}\": {err}", line)
     num_checks++
 
 def errors_tests():
