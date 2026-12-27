@@ -1445,6 +1445,18 @@ def scaled(x, by:float):
 `update_fields` instead assigns these to the fields of the object you give it, which
 must be a class (for a struct, write `pos = map_fields(pos) value: ..`).
 
+All three can go over several objects of the same type at once, in which case the
+block gets the value of the field in each:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def blend(a, b, f:float):
+    return map_fields(a, b) x, y: x + (y - x) * f
+
+// Anything in `child` that is still at its default comes from `parent`.
+update_fields(child, parent, Settings {}) value, inherited, initial:
+    if value == initial: inherited else: value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 `compile_error` is for use in such code: it makes compilation fail with your message
 (and the calls and field that led to it) if the compiler ever gets to it, i.e. when
 it is not in a branch that is discarded. Here that is when `save` is called on

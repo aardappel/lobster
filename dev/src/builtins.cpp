@@ -1384,7 +1384,9 @@ BUILTIN_CODEGEN(BCG_FOR_FIELDS, for_fields, "obj,fun", "AL", "",
     "calls fun(value, name, index) for each field of a class or struct, in declaration order. The"
     " call is made per field at compile time, so value has the type of the field, and fun is"
     " specialized for it (use e.g. if value is int:). The fields are those of the static type"
-    " of obj. fun can leave out the parameters it doesn't need");
+    " of obj. fun can leave out the parameters it doesn't need. Given several objects of the"
+    " same type before fun, it is called with the value of the field in each of them, e.g."
+    " fun(value1, value2, name, index), which also goes for map_fields and update_fields");
 
 BUILTIN_CODEGEN(BCG_MAP_FIELDS, map_fields, "obj,fun", "AL", "A1",
     "a new value of the static type of obj (a class or struct), with each field set to what"
@@ -1392,7 +1394,8 @@ BUILTIN_CODEGEN(BCG_MAP_FIELDS, map_fields, "obj,fun", "AL", "A1",
 
 BUILTIN_CODEGEN(BCG_UPDATE_FIELDS, update_fields, "obj,fun", "AL", "",
     "sets each field of a class instance to what fun(value, name, index) returns for it. The"
-    " calls are those of for_fields. For a struct, use s = map_fields(s) instead");
+    " calls are those of for_fields, and given several objects, it is the first that is set. For a"
+    " struct, use s = map_fields(s) instead");
 
 BUILTIN_CODEGEN(BCG_COMPILE_ERROR, compile_error, "message", "S", "",
     "fails compilation with the given message (a string constant) if this call is part of what"

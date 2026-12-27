@@ -1650,6 +1650,13 @@ private is an error if the call is in another file than the field, as if it were
 named there. What a `member` or `member_frame` statement declares is not visited.
 `for_fields` returns no value.
 
+With several values before the block, `for_fields(x, y) value_x, value_y, name,
+index: body`, each call gets the field of each of them: `f(o.a, p.a, "a", 0)`. The
+fields are those of the static type of the first, and the static types of the
+others must be that same type or a subclass of it. This holds for `map_fields` and
+`update_fields` (which construct, and assign to, the type and object of the first)
+as well.
+
 `map_fields(x) value, name, index: body` makes the same calls, but as the
 initializers of a constructor of the static type `T` of `x`, and its value is what
 that constructs: `T { f(o.a, "a", 0), f(o.b, "b", 1) }`. Each call thus must

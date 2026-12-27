@@ -144,6 +144,15 @@ def df_bumped(x):
 class DFMapDefault:
     pos = map_fields(DFPos {}) v: v + 0.5
 
+def df_blend(a, b, f:float):
+    return map_fields(a, b) x, y: x + (y - x) * f
+
+def df_equal(a, b) -> bool:
+    for_fields(a, b) x, y:
+        let same = if x is DFPos: df_equal(x, y) elif x is [int]: equal(x, y) else: x == y
+        if not same: return false
+    return true
+
 def df_redact(x) -> string:
     update_fields(x) v, name:
         if v is string:
@@ -321,6 +330,24 @@ def fields_tests():
     test_eq(df_redact(DFSub { extra: "s" }), "done")
     test_eq(df_redact(DFSub { extra: "stop" }), "extra")
 
+    // Several objects at once.
+    test_eq(df_blend(DFPos {}, DFPos { x: 3.0, y: 0.0 }, 0.5), DFPos { x: 2.0, y: 1.0 })
+    test_true(df_equal(DFAll {}, DFAll {}))
+    test_true(not df_equal(DFAll {}, DFAll { on: false }))
+    test_true(not df_equal(DFAll {}, DFAll { pos: DFPos { y: 0.0 } }))
+    test_true(not df_equal(DFAll {}, DFAll { list: [ 1 ] }))
+    let parent = DFAll { name: "parent", scale: 0.25, note: "kept" }
+    let child = DFAll { scale: 8.0 }
+    update_fields(child, parent, DFAll {}) v, inherited, initial:
+        if v == initial: inherited else: v
+    test_eq(child.name, "parent")
+    test_eq(child.scale, 8.0)
+    test_eq(child.note, "kept")
+    test_eq(parent.scale, 0.25)
+    var names = ""
+    for_fields(DFBase {}, DFSub { id: 3 }) x, y, name, i: names += "{x} {y} {name} {i}"
+    test_eq(names, "7 3 id 0")
+
     // An untaken compile_error does nothing.
     test_eq(df_only_numbers(DFNarrow {}), 3.5)
     test_eq(df_only_numbers(DFPos {}), 3.0)
@@ -360,16 +387,16 @@ def fields_tests():
     expect_error("let m = 1\ncompile_error(\"a\{m\}\")\nreturn 0", "must be a string constant")
     // Misuse of for_fields.
     expect_error("for_fields(1): print _\nreturn 0",
-                 "`for_fields` (obj argument) requires type `class/struct`, got `int`")
+                 "`for_fields` (1st argument) requires type `class/struct`, got `int`")
     expect_error(decl + "var a:A? = nil\na = nil\nfor_fields(a): print _\nreturn 0",
-                 "`for_fields` (obj argument) requires type `class/struct`, got `A?`")
+                 "`for_fields` (1st argument) requires type `class/struct`, got `A?`")
     expect_error(decl + "for_fields(A \{\}, 1)\nreturn 0",
-                 "`for_fields` (fun argument) requires type `function`, got `int`")
+                 "`for_fields` (2nd argument) requires type `function`, got `int`")
     expect_error(decl + "for_fields(A \{\}) a, b, c, d: print a\nreturn 0",
                  "but this one has 4 parameters")
     expect_error(decl + "return for_fields(A \{\}): _", "`for_fields` returns 0 values, 1 needed")
     expect_error(decl + "for_fields(A \{\})\nreturn 0", "wrong number of arguments for for_fields")
-    expect_error(decl + "return map_fields(1): _", "`map_fields` (obj argument) requires type")
+    expect_error(decl + "return map_fields(1): _", "`map_fields` (1st argument) requires type")
     expect_error(decl + "let a, b = map_fields(A \{\}): _\nreturn 0",
                  "`map_fields` returns 1 values, 2 needed")
     expect_error("abstract class B:\n    x = 1\nclass C : B\n    y = 1\n" +
@@ -383,6 +410,14 @@ def fields_tests():
                  "`update_fields` cannot modify struct `S`")
     expect_error(decl + "update_fields(A \{\}): 1\nreturn 0", "in field `s` of `A`")
     expect_error(decl + "return update_fields(A \{\}): _", "`update_fields` returns 0 values")
+    expect_error(decl + "class B:\n    x = 1\nfor_fields(A \{\}, B \{\}) a, b: print a\nreturn 0",
+                 "`for_fields` (2nd argument) requires type `A`, got `B`")
+    // Another function of this name has to have more parameters, and is then what they call.
+    expect_error("def for_fields(a, b): return a + b\nreturn 0", "cannot define function")
+    let own, ownerr = compile_run_code("def for_fields(a, b, c): return a + b + c\n" +
+                                       "return for_fields(1, 2, 3)", [])
+    test_eq(ownerr, nil)
+    test_eq(own, "6")
     // A block that doesn't fit every field.
     expect_error(decl + "for_fields(A \{\}) v: print v * 2\nreturn 0", "in field `s` of `A`")
     expect_error(decl + "def ft(x:int) -> void\nlet f:ft = fn x: print x\n" +

@@ -1070,41 +1070,27 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     //     tmp.a = fun(tmp.a, "a", 0)
     //     tmp.b = fun(tmp.b, "b", 1)
     //
-    // From there on these are calls like any other, so a function value whose parameters have no
-    // type gets a specialization per type of field.
+    // Given several objects, the calls get the value of the field in each of them. From there on
+    // these are calls like any other, so a function value whose parameters have no type gets a
+    // specialization per type of field.
     Node *ExpandFields(GenericCall &node, size_t reqret) {
-        auto map = node.cand_native->def.codegen == BCG_MAP_FIELDS;
-        auto update = node.cand_native->def.codegen == BCG_UPDATE_FIELDS;
+        auto kind = node.cand_native->def.codegen;
         auto block = new Block(node.line);
-        auto objn = node.children[0];
-        auto funn = node.children[1];
         // `node` stays in the tree until this is done, see the DynCall case in Check below.
+        auto args = node.children;
         node.children.clear();
-        auto obj = DefineTemp(*block, "fields(..)", objn);
-        auto fun = DefineTemp(*block, "fields(..) fun", funn);
-        auto udt = FieldsType(node, *obj, *fun, *AssertIs<Define>(block->children[0])->child);
-        size_t nret = map ? 1 : 0;
-        if (udt && reqret > nret) {
-            ErrorAlways(node, Q(node.name), " returns ", nret, " values, ", reqret, " needed");
-            udt = nullptr;
-        }
-        if (udt && map && udt->g.is_abstract) {
-            ErrorAlways(node, "cannot instantiate abstract class/struct ", Q(udt->name));
-            udt = nullptr;
-        }
-        if (udt && update && udt->g.is_struct) {
-            // The temporary is a copy.
-            ErrorAlways(node, Q(node.name), " cannot modify struct ", Q(udt->name),
-                              ", assign the result of ", Q("map_fields"), " instead");
-            udt = nullptr;
-        }
+        vector<SpecIdent *> temps;
+        for (auto arg : args) temps.push_back(DefineTemp(*block, "fields(..)", arg));
+        auto fun = temps.back();
+        temps.pop_back();
+        auto udt = FieldsType(node, *block, temps, *fun, reqret);
         if (!udt) {
             delete &node;
             return ErrorNode(*block);
         }
         VoidNode(*block);
         ObjectConstructor *constructor = nullptr;
-        if (map) {
+        if (kind == BCG_MAP_FIELDS) {
             constructor = new ObjectConstructor(node.line, { &udt->thistype });
             constructor->per_field = true;
         }
@@ -1112,26 +1098,27 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         for (auto &field : udt->g.fields) {
             // What a `member` declares belongs to a method, and has no name outside of it.
             if (field.member_of || !field.in_scope) {
-                if (map) constructor->AddDefault(field.gdefaultval->Clone(true));
+                if (constructor) constructor->AddDefault(field.gdefaultval->Clone(true));
                 continue;
             }
             // A private field is as private here as where the program names it, see Dot.
-            auto dot = [&]() {
-                return new Dot(field.id, node.line, new IdentRef(node.line, obj));
+            auto dot = [&](SpecIdent *temp) {
+                return new Dot(field.id, node.line, new IdentRef(node.line, temp));
             };
             auto call = new DynCall(node.line, nullptr, fun);
-            call->Add(dot());
+            for (auto temp : temps) call->Add(dot(temp));
             call->Add(new StringConstant(node.line, string(field.id->name)));
             call->Add(new IntConstant(node.line, index++));
-            if (map) {
+            if (constructor) {
                 constructor->Add(call);
-            } else {
-                block->Add(update ? (Node *)new Assign(node.line, dot(), call) : call);
-                SymbolTable::ResolveScope rs(st, FieldContext(*udt, field));
-                TT(block->children.back(), 0, LT_ANY);
+                continue;
             }
+            if (kind == BCG_UPDATE_FIELDS) block->Add(new Assign(node.line, dot(temps[0]), call));
+            else block->Add(call);
+            SymbolTable::ResolveScope rs(st, FieldContext(*udt, field));
+            TT(block->children.back(), 0, LT_ANY);
         }
-        if (map) {
+        if (constructor) {
             block->Add(constructor);
             TT(block->children.back(), reqret, LT_ANY);
             block->exptype = block->children.back()->exptype;
@@ -1141,28 +1128,58 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         return block;
     }
 
-    // The type whose fields the call `node` iterates over, or null for one that can't, which got
-    // an error.
-    UDT *FieldsType(const GenericCall &node, const SpecIdent &obj, const SpecIdent &fun,
-                    const Node &objn) {
-        if (!IsUDT(obj.type->t)) {
-            if (!obj.type->IsError())
-                RequiresError("class/struct", obj.type, node, "obj", node.name, &objn);
+    // The type whose fields the call `node` iterates over, or null if it is not a correct call,
+    // which got an error. `block` holds a Define for each of its arguments.
+    UDT *FieldsType(const GenericCall &node, const Block &block, const vector<SpecIdent *> &objs,
+                    const SpecIdent &fun, size_t reqret) {
+        auto kind = node.cand_native->def.codegen;
+        for (auto [i, obj] : enumerate(objs)) {
+            if (IsUDT(obj->type->t)) continue;
+            if (!obj->type->IsError())
+                RequiresError("class/struct", obj->type, node, ArgName(i), node.name,
+                              AssertIs<Define>(block.children[i])->child);
+            return nullptr;
+        }
+        auto udt = objs[0]->type->udt;
+        for (auto [i, obj] : enumerate(objs)) {
+            if (SuperDistance(udt, obj->type->udt) >= 0) continue;
+            RequiresError(TypeName(objs[0]->type), obj->type, node, ArgName(i), node.name);
             return nullptr;
         }
         if (!fun.type->IsFunction()) {
             if (!fun.type->IsError())
-                RequiresError("function", fun.type, node, "fun", node.name);
+                RequiresError("function", fun.type, node, ArgName(objs.size()), node.name);
             return nullptr;
         }
         auto nargs = fun.type->sf->parent->nargs();
-        if (nargs > 3) {
-            ErrorAlways(node, Q(node.name), " calls its function value with a value, a name and an"
-                              " index, but this one has ", nargs, " parameters");
+        if (nargs > objs.size() + 2) {
+            ErrorAlways(node, Q(node.name), " calls its function value with ", objs.size() + 2,
+                              " arguments (", objs.size() > 1 ? "values" : "value",
+                              ", name, index), but this one has ", nargs, " parameters");
             return nullptr;
         }
-        EnsureUDTChecked(*obj.type->udt, node);
-        return obj.type->udt;
+        size_t nret = kind == BCG_MAP_FIELDS;
+        if (reqret > nret) {
+            ErrorAlways(node, Q(node.name), " returns ", nret, " values, ", reqret, " needed");
+            return nullptr;
+        }
+        if (kind == BCG_MAP_FIELDS && udt->g.is_abstract) {
+            ErrorAlways(node, "cannot instantiate abstract class/struct ", Q(udt->name));
+            return nullptr;
+        }
+        if (kind == BCG_UPDATE_FIELDS && udt->g.is_struct) {
+            // The temporary is a copy.
+            ErrorAlways(node, Q(node.name), " cannot modify struct ", Q(udt->name),
+                              ", assign the result of ", Q("map_fields"), " instead");
+            return nullptr;
+        }
+        EnsureUDTChecked(*udt, node);
+        return udt;
+    }
+
+    static bool IsFieldsBuiltin(const NativeFun *nf) {
+        return nf && (nf->def.codegen == BCG_FOR_FIELDS || nf->def.codegen == BCG_MAP_FIELDS ||
+                      nf->def.codegen == BCG_UPDATE_FIELDS);
     }
 
     Node *Check(GenericCall &node, size_t reqret, TypeRef /*parent_bound*/) {
@@ -1171,13 +1188,14 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         // from the candidates the declchecker resolved at our lexical position.
         st.current_namespace = node.ns;
         auto nf = node.cand_native;
-        // Before its arguments are typechecked, since these become part of what replaces it.
-        if (nf && node.Arity() == nf->args.size() &&
-            (nf->def.codegen == BCG_FOR_FIELDS || nf->def.codegen == BCG_MAP_FIELDS ||
-             nf->def.codegen == BCG_UPDATE_FIELDS))
-            return ExpandFields(node, reqret);
         auto fld = node.cand_field;
         auto ff = node.cand_function;
+        // Before its arguments are typechecked, since these become part of what replaces it. A
+        // function of this name can only have more parameters than the builtin declares, which
+        // is what a call with several objects looks like.
+        if (IsFieldsBuiltin(nf) &&
+            (node.Arity() == nf->args.size() || (node.Arity() > nf->args.size() && !ff)))
+            return ExpandFields(node, reqret);
         if (node.CallsVariable()) {
             if (node.super) ErrorAlways(node, "super must precede function call");
             // This node stays in the tree while the new one is typechecked, as it does in the
