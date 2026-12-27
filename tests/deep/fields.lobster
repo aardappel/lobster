@@ -3,8 +3,8 @@ import .test_helpers
 import .errors
 import .relimport.fields_private
 
-// for_fields, map_fields and compile_error: calling a block per field of a class or struct,
-// specialized for the type of the field, and refusing types at compile time.
+// for_fields, map_fields, update_fields and compile_error: calling a block per field of a class
+// or struct, specialized for the type of the field, and refusing types at compile time.
 
 enum DFKind:
     df_plain
@@ -143,6 +143,14 @@ def df_bumped(x):
 
 class DFMapDefault:
     pos = map_fields(DFPos {}) v: v + 0.5
+
+def df_redact(x) -> string:
+    update_fields(x) v, name:
+        if v is string:
+            if v == "stop": return name
+            "*"
+        else: v
+    return "done"
 
 def df_checked(x) -> string:
     let r = map_fields(x) v, name:
@@ -283,6 +291,36 @@ def fields_tests():
     test_eq(mem2.hit(), 1)
     test_eq(mem.hit(), 3)
 
+    // update_fields assigns what its block returns, to the object itself.
+    let up = DFAll { base: DFBase {} }
+    let uplist, upbase = up.list, up.base
+    update_fields(up) v, name, i:
+        if v is int: v + i
+        elif v is string: v + name
+        elif v is DFPos: map_fields(v): _ * 10.0
+        elif v is [int]: map(v): _ + 1
+        else: v
+    test_eq("{up}", "DFAll\{7, 2, 2.5, \"nmname\", true, df_fancy, DFPos\{10.0, 20.0\}, " +
+                    "[2, 3], nil, DFBase\{7\}\}")
+    test_seq(uplist, [ 1, 2 ])
+    test_true(up.base == upbase)
+    // A field is assigned before the next one is read, and after what its block does to it.
+    let order = DFAll {}
+    update_fields(order) v, name:
+        if name == "count": order.name = "early"
+        if v is string:
+            order.name = "gone"
+            v + "!"
+        else: v
+    test_eq(order.name, "early!")
+    // Narrow fields, and what a method keeps for itself.
+    let hits = mem.hit()
+    mem.update_fields(): _ * 2
+    test_eq(mem.a + mem.b, 6)
+    test_eq(mem.hit(), hits + 1)
+    test_eq(df_redact(DFSub { extra: "s" }), "done")
+    test_eq(df_redact(DFSub { extra: "stop" }), "extra")
+
     // An untaken compile_error does nothing.
     test_eq(df_only_numbers(DFNarrow {}), 3.5)
     test_eq(df_only_numbers(DFPos {}), 3.0)
@@ -341,6 +379,10 @@ def fields_tests():
     let mapped = decl + "return map_fields(A \{\}): 1.5"
     expect_error(mapped, "(1st argument) requires type `int`, got `float`")
     expect_error(mapped, "in field `x` of `A`")
+    expect_error("struct S:\n    x = 1\nvar s = S \{\}\nupdate_fields(s): _\nreturn 0",
+                 "`update_fields` cannot modify struct `S`")
+    expect_error(decl + "update_fields(A \{\}): 1\nreturn 0", "in field `s` of `A`")
+    expect_error(decl + "return update_fields(A \{\}): _", "`update_fields` returns 0 values")
     // A block that doesn't fit every field.
     expect_error(decl + "for_fields(A \{\}) v: print v * 2\nreturn 0", "in field `s` of `A`")
     expect_error(decl + "def ft(x:int) -> void\nlet f:ft = fn x: print x\n" +

@@ -1404,7 +1404,7 @@ above) for more complex cases.
 Both `for` and `while` can have a continue statement inside of them, that
 interrupts the current loop iteration.
 
-### for_fields, map_fields and compile_error
+### for_fields, map_fields, update_fields and compile_error
 
 `for_fields` calls its block for each field of a class or struct, with the value of
 the field, its name, and its index (leave out those you don't need):
@@ -1441,6 +1441,9 @@ def scaled(x, by:float):
     return map_fields(x) value:
         if value is float: value * by else: value
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+`update_fields` instead assigns these to the fields of the object you give it, which
+must be a class (for a struct, write `pos = map_fields(pos) value: ..`).
 
 `compile_error` is for use in such code: it makes compilation fail with your message
 (and the calls and field that led to it) if the compiler ever gets to it, i.e. when

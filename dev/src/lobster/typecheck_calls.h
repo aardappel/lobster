@@ -1065,10 +1065,16 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     //
     //     T { fun(tmp.a, "a", 0), fun(tmp.b, "b", 1) }
     //
+    // and `update_fields` with an assignment of each to the field:
+    //
+    //     tmp.a = fun(tmp.a, "a", 0)
+    //     tmp.b = fun(tmp.b, "b", 1)
+    //
     // From there on these are calls like any other, so a function value whose parameters have no
     // type gets a specialization per type of field.
     Node *ExpandFields(GenericCall &node, size_t reqret) {
         auto map = node.cand_native->def.codegen == BCG_MAP_FIELDS;
+        auto update = node.cand_native->def.codegen == BCG_UPDATE_FIELDS;
         auto block = new Block(node.line);
         auto objn = node.children[0];
         auto funn = node.children[1];
@@ -1084,6 +1090,12 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         }
         if (udt && map && udt->g.is_abstract) {
             ErrorAlways(node, "cannot instantiate abstract class/struct ", Q(udt->name));
+            udt = nullptr;
+        }
+        if (udt && update && udt->g.is_struct) {
+            // The temporary is a copy.
+            ErrorAlways(node, Q(node.name), " cannot modify struct ", Q(udt->name),
+                              ", assign the result of ", Q("map_fields"), " instead");
             udt = nullptr;
         }
         if (!udt) {
@@ -1103,15 +1115,18 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 if (map) constructor->AddDefault(field.gdefaultval->Clone(true));
                 continue;
             }
-            auto call = new DynCall(node.line, nullptr, fun);
             // A private field is as private here as where the program names it, see Dot.
-            call->Add(new Dot(field.id, node.line, new IdentRef(node.line, obj)));
+            auto dot = [&]() {
+                return new Dot(field.id, node.line, new IdentRef(node.line, obj));
+            };
+            auto call = new DynCall(node.line, nullptr, fun);
+            call->Add(dot());
             call->Add(new StringConstant(node.line, string(field.id->name)));
             call->Add(new IntConstant(node.line, index++));
             if (map) {
                 constructor->Add(call);
             } else {
-                block->Add(call);
+                block->Add(update ? (Node *)new Assign(node.line, dot(), call) : call);
                 SymbolTable::ResolveScope rs(st, FieldContext(*udt, field));
                 TT(block->children.back(), 0, LT_ANY);
             }
@@ -1158,7 +1173,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         auto nf = node.cand_native;
         // Before its arguments are typechecked, since these become part of what replaces it.
         if (nf && node.Arity() == nf->args.size() &&
-            (nf->def.codegen == BCG_FOR_FIELDS || nf->def.codegen == BCG_MAP_FIELDS))
+            (nf->def.codegen == BCG_FOR_FIELDS || nf->def.codegen == BCG_MAP_FIELDS ||
+             nf->def.codegen == BCG_UPDATE_FIELDS))
             return ExpandFields(node, reqret);
         auto fld = node.cand_field;
         auto ff = node.cand_function;

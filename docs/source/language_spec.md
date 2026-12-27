@@ -1624,7 +1624,7 @@ They are consumed by `let a, b = f()`, `a, b = f()`, another `return f()`
 branch several values need parentheses `(a, b)`. Any context consuming fewer
 values drops the rest; one consuming more is an error.
 
-### for_fields and map_fields
+### for_fields, map_fields and update_fields
 
 `for_fields(x) value, name, index: body` (or in any other call form) is a call of
 a builtin that is expanded where it is type checked, to the equivalent of
@@ -1657,6 +1657,11 @@ return a value that converts (with coercion) to the type of the field, and what
 applies to `T { ... }` applies here: `T` cannot be abstract, and if it has a
 constructor function this is only allowed inside one. What `member` statements
 declare gets its default. `x` itself is not modified.
+
+`update_fields(x) value, name, index: body` makes the same calls, and assigns what
+each returns to the field before the next call: `o.a = f(o.a, "a", 0)`. The static
+type of `x` must be a class: a struct is an error, since `o` is a copy of it (use
+`x = map_fields(x) ..`). It returns no value.
 
 ### compile_error
 

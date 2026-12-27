@@ -580,6 +580,7 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 return true;
             case BCG_FOR_FIELDS:
             case BCG_MAP_FIELDS:
+            case BCG_UPDATE_FIELDS:
             case BCG_COMPILE_ERROR:
                 break;
         }
