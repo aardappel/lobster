@@ -351,6 +351,15 @@ def control_tests():
         case 1: 10
         default: 0
     test_eq(swd, 0)
+    // Cases that are int constants, in a switch that is a float because of another case.
+    def swm(x:int): return switch x:
+        case 1: 1
+        case 2: 2.5
+        default: 0
+    test_eq(swm(1), 1.0)
+    test_eq(swm(2), 2.5)
+    test_eq(swm(3), 0.0)
+    test_true(swm(1) is float)
     // Character constants and negative values in cases and ranges.
     def swc(c:int): return switch c:
         case 'a'..'z': "lower"

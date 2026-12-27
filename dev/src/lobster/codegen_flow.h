@@ -597,7 +597,7 @@ struct CodeGenFlow : virtual CodeGenBase {
     }
 
     void Generate(const Case &node, size_t retval) {
-        if (node.cbody->Arity()) {
+        if (!node.IsEnumRangeError()) {
             Gen(node.cbody, retval);
             TakeTemp(retval, true);
         } else {
