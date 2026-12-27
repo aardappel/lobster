@@ -574,6 +574,15 @@ struct NativeFun : Named {
         }
     }
 
+    // A builtin is marked as deprecated by help text that starts with "deprecated: ", which
+    // the rest of is the message for whoever calls it. Null for one that isn't.
+    const char *Deprecated() const {
+        const string_view prefix = "deprecated: ";
+        return string_view(def.help).substr(0, prefix.size()) == prefix
+            ? def.help + prefix.size()
+            : nullptr;
+    }
+
     // Use the same ABI rules that BuiltinSig uses to declare the actual C++ function.
     // Nargs remain the typechecker's language types; they do not independently infer ABI.
     BuiltinArgKind ArgKind(size_t i) const {

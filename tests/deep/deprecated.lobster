@@ -273,6 +273,15 @@ def deprecated_tests():
         return f(p) + g(q) + p.twice().x
         """, [ "(11): warning: `P` is deprecated", "(12): warning: `P` is deprecated",
                "(13): warning: `P` is deprecated", "(14): warning: `f` is deprecated: use g" ])
+    // Builtins.
+    expect_warnings("""
+        def old():
+            attribute deprecated
+            rndm_seed(1)
+        rndm_seed(1)
+        return rndm(2) + rnd(2)
+        """, [ "(4): warning: `rndm_seed` is deprecated: use rnd_seed",
+               "(5): warning: `rndm` is deprecated: use rnd" ])
     // Something else with the name of a type.
     expect_warnings("""
         class old:

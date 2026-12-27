@@ -899,13 +899,13 @@ BUILTIN(rnd_select, "index", "I", "I",
 }
 
 BUILTIN(rndm, "max", "I", "I",
-    "deprecated: old mersenne twister version of the above for backwards compat.")
+    "deprecated: use rnd, of which this is the old mersenne twister version")
 (VM &vm, iint a) {
     return vm.rndm.rnd_int(std::max(1, (int)a));
 }
 
 BUILTIN(rndm_seed, "seed", "I", "",
-    "deprecated: old mersenne twister version of the above for backwards compat.")
+    "deprecated: use rnd_seed, of which this is the old mersenne twister version")
 (VM &vm, iint seed) {
     vm.rndm.seed((int)seed);
 }

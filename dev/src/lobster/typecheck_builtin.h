@@ -163,6 +163,8 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                 return GiveUp(node);
             }
         }
+        if (auto msg = node.nf->Deprecated(); msg && !InDeprecatedFunction())
+            Warn(node, DeprecatedWarning(node.nf->name, msg));
         for (auto [i, arg] : enumerate(node.nf->args)) {
             if (i >= node.Arity()) {
                 if (arg.optional) {

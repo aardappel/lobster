@@ -567,6 +567,8 @@ does a deprecated type (its superclass and its own body), a constructor
 function of one, or a deprecated function (its parameters included). A variable
 whose type is inferred does not name it, and calling its methods doesn't either.
 
+A builtin can be deprecated too, which its documentation then says.
+
 ### union declarations
 
     uniondecl = `union` (`class` | `struct`) tname `:`
