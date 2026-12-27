@@ -331,7 +331,7 @@ value wins (see Names in expressions).
 A `let` variable is single-assignment: any assignment, compound assignment or
 `++`/`--` to it is an error ("variable is constant"), and if its type is a
 struct, assigning any of its fields (at any nesting, including indexed
-elements of nested numeric structs) is an error; the contents of a class
+elements of numeric structs and arrays) is an error; the contents of a class
 instance or vector it refers to may be modified. A `var` may be reassigned.
 A `const` variable is a `let` variable whose type, given or not, is made
 `const` (see const types), so what it refers to cannot be modified thru it
@@ -623,10 +623,11 @@ Types
 
 ### Type syntax
 
-    type   = `const`? utype `?`?
+    type   = `const`? utype `?`? (arrsize `?`?)*
     utype  = `int` | `float` | `string` | `typeid` | `typeid` `<` type `>`
            | tname | tname `<` types `>`
            | `[` type `]` | `resource` `<` ident `>` | typevar | ftname
+    arrsize = `[` opexpr `]`                    (no whitespace before the `[`)
     types  = type (`,` type)*
 
 `tname` names a class, struct or enum (with namespace lookup); a generic type
@@ -641,6 +642,15 @@ T?` is the nilable version of `const T`. `void` is allowed only as
 a function's return type. `any` is not a type in source (only the builtin
 function `any`).
 
+`T[N]` is an array of `N` values of any type `T` (see Fixed-size arrays). `N`
+is a compile-time integer constant expression, as for an enum value, that may
+also name `let` variables declared at file scope and initialized with such an
+expression, and must be from 1 to 256. The suffixes apply left to right:
+`T?[N]` is an array of nilable values, and `T[N][M]` an array of `M` values of
+type `T[N]`. A `const` in front applies before them: `const T[N]` is an array
+of `const T` values. A `[` directly behind a type is always a size, so indexing a
+typed vector literal takes parentheses: `([ a, b ]::int)[i]`.
+
 ### Kinds of types
 
 - `int`: 64-bit two's complement integer. Enum types are distinct int types.
@@ -654,6 +664,7 @@ function `any`).
   its fields; nested structs are inline), single inheritance; a struct is
   either a struct of scalars or a struct of references (it has a field, at
   any nesting, holding a reference or nilable value).
+- `T[N]`: fixed-size array, a struct type whose fields are its `N` elements.
 - function types: the type of a function value, either the signature of a
   specific anonymous function (not nameable) or a declared function type.
 - `resource<name>`: opaque reference type provided by the host; compared by
@@ -682,6 +693,28 @@ have the same numeric type (the same `int` type, i.e. the same enum or plain
 indexing, and use as vector arguments of builtins (see the respective
 sections). The prelude's `int2`, `int3`, `int4`, `float2`, `float3`, `float4`
 are the canonical numeric structs of arities 2 to 4.
+
+### Fixed-size arrays
+
+`T[N]` is a struct type that has `N` fields of type `T`, its *elements*, which
+have no names: they are accessed by index. It is a value type stored inline
+like any struct, it is a struct of references when `T` holds any, it may not
+contain itself, and when `T` is numeric or a numeric struct it is a numeric
+struct, with everything that gives (vector arithmetic, comparisons, use as an
+argument of builtins that take a numeric struct of its number of slots). It
+differs from other structs in how it is constructed (see Constructors), in
+that it can be indexed and iterated over whatever its element type, giving
+elements (see Field access and indexing, for), and in what a comparison gives
+(see Operators on structs).
+
+`T[N]` written anywhere with the same `T` and `N` is one type. It is a type of
+its own: neither `T[M]` for another `M`, nor a declared struct with as many
+fields of type `T` (`float3` for `float[3]`), nor `[T]` converts to it or from
+it.
+
+The builtin `length` of an array is `N`, a compile-time constant (the argument
+is still evaluated for its side effects), so an `if` on it is decided at
+compile time.
 
 ### const types
 
@@ -746,8 +779,8 @@ variables is a separate specialization, created on demand. A type variable of
 a function is bound, per call, from the explicit type arguments (in order;
 fewer than declared may be given), else from the argument types by matching
 the parameter's given type structurally against the argument's type: through
-`[..]` and `..?` wrappers, and through the type arguments of a generic type
-(where the argument may be a subtype whose superclass is the generic type
+`[..]`, `..?` and `..[N]` wrappers (the latter for the same `N` only), and
+through the type arguments of a generic type (where the argument may be a subtype whose superclass is the generic type
 instantiated). A type variable that no argument determines is an error
 ("cannot implicitly bind type variable"). Inside the specialization the
 variable is the bound type: usable in `nil::T`, `[]::T`, `T {}`, `x is T`,
@@ -868,6 +901,8 @@ the right side of another assignment; it is not an operand of any operator.
            | `{` initializers `}`
            | tname (`<` types `>`)? `{` initializers `}`
            | typevar `{` initializers `}`
+           | (`int` | `float` | `string` | tname (`<` types `>`)? | typevar)
+             (`?`? arrsize)+ `{` initializers `}`
            | `fn` ...                                   (function value)
            | `typeof` (ident | type)
            | `super` ident callargs
@@ -911,7 +946,10 @@ whitespace before `<`, where `ident` is a function that is not also a builtin
 or enum, starts a type argument list of a call; otherwise `<` is the
 comparison operator. After a `.`, a function of that name declared earlier in
 any namespace counts as well. `E(e)` where `E` is an enum type (and not a function)
-converts an `int` expression to the enum (no range check).
+converts an `int` expression to the enum (no range check). `ident[` with no
+whitespace before `[`, where `ident` names a type and is not also a variable,
+field or explicit free variable visible here, starts the constructor of an
+array type; otherwise `[` is indexing.
 
 ### Constructors
 
@@ -939,6 +977,12 @@ type variable is bound to a non-class type, `V {}` is the default value of
 that type (`0`, `0.0`, `""`, `[]`, `nil`) and initializers are not allowed.
 Once a constructor function exists for `T`, `T { ... }` is only allowed inside
 one (error otherwise).
+
+A constructor of an array type `T[N]`, written out or from the context, has
+untagged initializers only: `N` of them, the elements in order; or a single
+one, which is evaluated once and is the value of every element (a reference
+is thus shared by them); or none, which makes every element the value of
+`T {}`, evaluated per element. Any other number is an error.
 
 A vector literal `[e1, e2]` has element type the union (with coercion) of
 the element types, each element converted to it; `[...]::T` makes the element
@@ -1019,8 +1063,9 @@ scalar on either side) apply it to every element (an `int` scalar with a
 `float` struct is converted; a `float` scalar with an `int` struct is an
 error). Unary `-` negates element-wise. Comparisons `< > <= >=` between two
 numeric structs, or a struct and a scalar, yield an `int` struct of the same
-arity (`int2`, `int3` or `int4`, so arity 2 to 4 only) with `1`/`0` per
-element. `==` between two structs of the same type (any struct, whatever the
+arity with `1`/`0` per element: for arrays an array `int[k]`, `k` being the
+number of slots, for other structs `int2`, `int3` or `int4` (so arity 2 to 4
+only). `==` between two structs of the same type (any struct, whatever the
 mix of its field types) yields one `bool`: `a == b` is true when every field
 of `a` equals the corresponding field of `b` under the `==` of that field's
 type (`int` and `float` by value, strings by contents, class, vector and
@@ -1029,7 +1074,8 @@ by this same rule), and, for family structs, the dynamic types are equal and
 the fields the static type does not declare (those of the dynamic type) are
 equal slot by slot, numbers by value and references by identity;
 `a != b` is `not (a == b)`. Indexing `s[i]` reads element
-`i` (0-based, field order flattened) of a numeric struct; out of range is a
+`i` (0-based, field order flattened) of a numeric struct that is not an array
+(see Field access and indexing for those); out of range is a
 runtime error; `s[i] = v` assigns it. Compound assignments `s += x` etc. apply
 the corresponding operator. Integer division and modulo per element check
 their divisors like scalars. Any struct that is not numeric supports none of
@@ -1090,6 +1136,11 @@ outermost: `m[int2 { x, y }]` is `m[y][x]`. `s[i]` with `s:string` reads byte
 `i` as an `int` in `0..255`; `i` may equal the length (the result is `0`);
 beyond that is a runtime error. Elements of vectors, and fields and elements
 of structs stored in them, are lvalues (`v[i] = e`, `v[i].x = e`, `v[i] += e`).
+
+`a[i]` with `a:T[N]` and `i:int` reads element `i` of an array, of type `T`
+(for an array of numeric structs the struct, not one of its slots). `i`
+outside `0 .. N-1` is a compile-time error when it is a constant, otherwise a
+runtime error. An element is an lvalue where a field of the array would be.
 
 ### Calls
 
@@ -1278,7 +1329,9 @@ compound forms), `rhs` is evaluated first, then the subexpressions of `lhs`
 (the object and index of `a[i]`, the object of `a.b`), each once. In `a, b =
 e`, `e` is evaluated, then the targets are assigned right to left. The
 initializers of a constructor and the elements of a vector literal are
-evaluated in order. A `for` loop's iterable is evaluated once, before the
+evaluated in order. In `a[i]`, `a` is evaluated before `i`; a struct or array is
+a value, so what is indexed is the one it had then, whatever evaluating `i`
+does to the variable it came from. A `for` loop's iterable is evaluated once, before the
 loop. A `switch` value is evaluated once.
 
 
@@ -1350,7 +1403,9 @@ element. For a vector, the body runs for each index from `0` while the index
 is less than the vector's current length (re-read every iteration, so
 elements appended during the loop are visited and removed elements skipped),
 with the element at that index (a copy of a struct element, a reference for a
-reference element). The first loop variable is the element, the second the
+reference element). For a fixed-size array, the body runs for each element,
+of the value the array had before the loop (writes to it in the body are not
+seen by the loop). The first loop variable is the element, the second the
 index; at most two, each assignable in the body (a fresh binding per
 iteration); `(x::T)` puts the element's fields in scope. With no loop
 variables, `_` and `_name` in the body declare them (see Function values), and
@@ -1891,7 +1946,8 @@ with a fractional part (`1.0`, `100000000000000000000.0`, `0.0000001`), `inf`,
 `\n \t \r \\ \" \'` and `\xHH` for other bytes outside `0x20..0x7E` when
 nested in a vector or object; vectors as `[e1, e2]`; class and struct values
 as `Name{f1, f2}` with the dynamic type's name and its fields in order (a
-family struct prints as the member it holds); `nil` as `nil`; function values
+family struct prints as the member it holds; the name of an array is its type,
+`float[2]{1.0, 2.0}`); `nil` as `nil`; function values
 as `<FUNCTION:n>`; resources as `(resource:name)`; typeids as `int`. Nesting
 deeper than the print depth (default 10) prints `..`, and output beyond the
 print length budget is cut with `....`; both, the number of float decimals,

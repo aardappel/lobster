@@ -22,6 +22,7 @@ import .structs
 import .abstract_structs
 import .unions
 import .packed_fields
+import .fixed_arrays
 import .vecutils
 import .control
 import .defers

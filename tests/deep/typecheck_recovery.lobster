@@ -401,7 +401,7 @@ def typecheck_recovery_tests():
         continue
         let z:float = "s"
         return r + s
-        """, [ "`for` can only iterate over int / string / vector, not `A`",
+        """, [ "`for` can only iterate over int / string / vector / array, not `A`",
                "switch value must be int / float / string / class",
                "enum value `e_b` not tested in switch", "enum value `e_c` not tested in switch",
                "non-exhaustive switch that returns a value must have a default case",

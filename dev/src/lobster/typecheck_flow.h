@@ -319,8 +319,12 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
             itertype = type_int;
         else if (itertype->t == V_VECTOR)
             itertype = itertype->Element();
-        else {
-            Error(node, Q("for"), " can only iterate over int / string / vector, not ",
+        else if (ArrayLen(itertype)) {
+            // The loop is over the array as it was at the start, so it keeps what that holds.
+            if (itertype->t == V_STRUCT_R) AdjustLifetime(node.iter, LT_KEEP);
+            itertype = ArrayElement(itertype);
+        } else {
+            Error(node, Q("for"), " can only iterate over int / string / vector / array, not ",
                             Q(TypeName(itertype)), DemotionNote(*node.iter));
             itertype = type_error;
         }
@@ -677,6 +681,12 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
     Node *Check(Assert &node, size_t reqret, TypeRef /*parent_bound*/) {
         // If the assert value is passed on, we want any lifetime, so we can minimize inc/dec.
         // If it is not used we just want to borrow it, so it is not up to us to dec it.
+        // A length is a constant only for a fixed-size array, which code that works on anything
+        // that has one can't know.
+        auto length = node.child->Any([](Node *n) {
+            auto call = Is<GenericCall>(n);
+            return call && call->name == "length";
+        });
         TT(node.child, 1, reqret ? LT_ANY : LT_BORROW);
         node.exptype = node.child->exptype;
         node.lt = node.child->lt;
@@ -689,7 +699,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         }
         VTValue val;
         auto t = node.child->ConstVal(this, val);
-        if (t != V_VOID && val.i) {
+        if (t != V_VOID && val.i && !length) {
             string sd;
             val.ToString(sd, t);
             Warn(node, "assert will always succeed with constant value: ", sd);

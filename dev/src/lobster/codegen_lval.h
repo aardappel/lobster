@@ -61,6 +61,9 @@ struct CodeGenLval : virtual CodeGenBase {
     // A struct local staged in an array to be indexed at runtime, which goes back into its
     // variables once the modifier has written it, see EmitLvalStructIndex.
     struct { int idx = 0, width = 0; VKind k = VK_INT; } f_writeback;
+    // The local an element of a fixed-size array being written is in, whose shadow the write
+    // has to reach as well, see EmitLvalArrayIndex.
+    struct { int idx = 0, width = 0; } f_lval_array;
 
     CodeGenLval() {}
 
@@ -175,9 +178,11 @@ struct CodeGenLval : virtual CodeGenBase {
                 GenPushField(retval, dot->child, sstype, ftype, sfield.slot + offset);
                 return;
             } else if (auto indexing = Is<Indexing>(object)) {
-                // For now only do this for vectors.
                 if (indexing->object->exptype->t == V_VECTOR) {
                     GenPushIndex(retval, indexing->object, indexing->index, ftype, offset);
+                    return;
+                } else if (ArrayLen(indexing->object->exptype)) {
+                    GenPushArrayIndex(retval, *indexing, ftype, offset);
                     return;
                 }
             }
@@ -397,8 +402,78 @@ struct CodeGenLval : virtual CodeGenBase {
         if (!retval) TrackUseDef(outw, 0);
     }
 
+    // Whether the value of this expression is somewhere in memory, for an lvalue to it to say
+    // where. Such an expression has a variable, object or vector at its root.
+    static bool IsInMemory(const Node *n) {
+        if (Is<IdentRef>(n)) return true;
+        if (auto dot = Is<Dot>(n))
+            return dot->child->exptype->t == V_CLASS || IsInMemory(dot->child);
+        if (auto ix = Is<Indexing>(n))
+            return ix->object->exptype->t == V_VECTOR || IsInMemory(ix->object);
+        return false;
+    }
+
+    // Pushes the part of an element of a fixed-size array that is of type `subtype`, at
+    // `suboffset` in it. A constant index is a field at a known place, and an array in memory
+    // is read where it is, unless evaluating the index can change it, since the array is
+    // evaluated first. Any other array is on the stack, whose slots have to go in an array
+    // to be indexed.
+    void GenPushArrayIndex(size_t retval, const Indexing &ix, TypeRef subtype, int suboffset) {
+        auto type = ix.object->exptype;
+        auto width = ValWidth(type);
+        auto elem_width = ValWidth(ArrayElement(type));
+        auto subwidth = ValWidth(subtype);
+        if (auto ic = ConstArrayIndex(ix)) {
+            GenPushField(retval, ix.object, type, subtype,
+                         (int)ic->integer * elem_width + suboffset);
+            return;
+        }
+        if (IsInMemory(ix.object) && !ix.index->SideEffectRec()) {
+            GenAssignLvalRec(&ix, suboffset, 0, subtype);
+            f_lval_array.width = 0;
+            if (!retval) return;
+            TrackUseDef(0, subwidth);
+            for (int i = 0; i < subwidth; i++) {
+                CopyValue(cb, Slot(-i, subtype, i), Lval(i, subtype));
+            }
+            return;
+        }
+        Gen(ix.object, 1);
+        Gen(ix.index, 1);
+        TakeTemp(2, true);
+        TrackUseDef(width + 1, subwidth);
+        auto base = regso - width - 1;
+        append(cb, "    {\n    Value _s[", width, "];\n");
+        for (int i = 0; i < width; i++) {
+            auto stype = SlotType(type, i);
+            CopyValue(cb, Mem(cat("_s[", i, "]"), stype), SlotVar(base + i, RtTypeOf(stype)));
+        }
+        append(cb, "    long long _i = ", Read(SlotVar(base + width, RTT_INT)), ";\n");
+        GenArrayRangeCheck(ArrayLen(type));
+        for (int i = 0; i < subwidth; i++) {
+            auto stype = SlotType(subtype, i);
+            CopyValue(cb, SlotVar(base + i, RtTypeOf(stype)),
+                      Mem(cat("_s[", ArrayElemOffset(elem_width, suboffset + i), "]"), stype));
+        }
+        cb += "    }\n";
+        if (!retval) TrackUseDef(subwidth, 0);
+    }
+
+    void GenArrayRangeCheck(int len) {
+        if (cpp) append(cb, "    if ((uint64_t)_i >= ", len, ") vm.IDXErrS(_i, ", len, ");\n");
+        else append(cb, "    if ((unsigned long long)_i >= ", len, ") IDXErrS(vm, _i, ", len,
+                    ");\n");
+    }
+
+    // The slot at `offset` in the element _i of an array.
+    static string ArrayElemOffset(int elem_width, int offset) {
+        return cat("_i", elem_width > 1 ? cat(" * ", elem_width) : string(),
+                   offset ? cat(" + ", offset) : string());
+    }
+
     void Generate(const Indexing &node, size_t retval) {
-        GenPushIndex(retval, node.object, node.index);
+        if (ArrayLen(node.object->exptype)) GenPushArrayIndex(retval, node, node.exptype, 0);
+        else GenPushIndex(retval, node.object, node.index);
     }
 
     // Indexing to get an lvalue hands the address to whatever follows thru a local rather than
@@ -455,7 +530,13 @@ struct CodeGenLval : virtual CodeGenBase {
         if (f_lval_kind == LVK_FIELD) cb += "    { LObject *_lo = lo;\n";
         if (f_lval_kind == LVK_ELEM)
             cb += "    { void *_lvec = lvec; long long _lidx = lidx;\n";
+        // An element of a fixed-size array, which is itself one.
+        auto in_array = f_lval_kind == LVK_PTR || f_lval_kind == LVK_NUMPTR;
+        auto lval_array = f_lval_array;
+        if (in_array) cb += "    { void *_lv = lv;\n";
         Gen(index, 1);
+        f_lval_array = lval_array;
+        if (in_array) cb += "    lv = _lv; }\n";
         std::tie(f_lval_kind, f_lval_idx, f_lval_udt, f_lval_elem,
                  f_lval_elems, f_lval_index) = std::move(target);
         if (f_lval_kind == LVK_FIELD) cb += "    lo = _lo; }\n";
@@ -527,9 +608,60 @@ struct CodeGenLval : virtual CodeGenBase {
         f_lval_kind = kind;
     }
 
+    // Steps the lvalue, a fixed-size array, to the slot at `offset` in the element at the index
+    // on the stack. Whatever the array is in, a local included (see local_arrays), its slots
+    // are next to each other in memory, so where that is follows from the start of the
+    // local, object or vector the array is in rather than from any member of it.
+    void EmitLvalArrayIndex(int offset, TypeRef type) {
+        auto elem_width = ValWidth(ArrayElement(type));
+        TrackUseDef(1, 0);
+        f_uses_lval = true;
+        f_lval_packed = nullptr;
+        string base;
+        auto kind = LVK_NUMPTR;
+        auto slots = cat("(", IType(), " *)");
+        switch (f_lval_kind) {
+            case LVK_LOCAL: {
+                auto width = ValWidth(type);
+                base = LocalPtr(f_lval_idx, width);
+                f_lval_array = { f_lval_idx, width };
+                kind = LVK_PTR;
+                break;
+            }
+            case LVK_GLOBAL:
+            case LVK_PTR:
+                base = LvalPtr();
+                kind = LVK_PTR;
+                break;
+            case LVK_FIELD:
+                base = cat(slots, "(lo + 1)");
+                offset += f_lval_idx;
+                break;
+            case LVK_ELEM: {
+                auto width = ValWidth(f_lval_elem);
+                base = cat(slots, f_lval_elems, " + ", f_lval_index,
+                           width > 1 ? cat(" * ", width) : string());
+                offset += f_lval_idx;
+                break;
+            }
+            default:
+                assert(f_lval_kind == LVK_NUMPTR);
+                base = cat(slots, "lv");
+                break;
+        }
+        append(cb, "    {\n    long long _i = ", Read(Slot(1, VK_INT)), ";\n");
+        GenArrayRangeCheck(ArrayLen(type));
+        append(cb, "    lv = ", base, " + ", ArrayElemOffset(elem_width, offset), ";\n    }\n");
+        f_lval_kind = kind;
+    }
+
     // What a modifier wrote thru the lvalue lands where it belongs: a staged struct back in
     // its variables, and any local in its shadow, see LocalWritten.
     void GenLvalWriteBack(TypeRef type) {
+        if (f_lval_array.width) {
+            LocalWritten(f_lval_array.idx, f_lval_array.width);
+            f_lval_array.width = 0;
+        }
         if (f_writeback.width) {
             for (int j = 0; j < f_writeback.width; j++) {
                 Write(cb, Local(f_writeback.idx + j),
@@ -683,7 +815,7 @@ struct CodeGenLval : virtual CodeGenBase {
                 if (!self.empty()) self += " || ";
                 append(self, ReadAs(Slot(start[i], ao.type), VK_STRING), " == _s");
             }
-            if (f_lval_kind == LVK_FIELD || f_lval_kind == LVK_ELEM) {
+            if (f_lval_kind == LVK_FIELD || f_lval_kind == LVK_ELEM || f_lval_kind == LVK_NUMPTR) {
                 for (auto &ao : f_sappend) {
                     auto vt = ao.type->ElementIfNil()->t;
                     if (ao.kind == AppendOp::AK_VALUE && (vt == V_VECTOR || vt == V_CLASS)) {
@@ -707,7 +839,7 @@ struct CodeGenLval : virtual CodeGenBase {
                 rc_tag.clear();
             };
             if (f_lval_kind == LVK_LOCAL || f_lval_kind == LVK_FIELD ||
-                f_lval_kind == LVK_ELEM) {
+                f_lval_kind == LVK_ELEM || f_lval_kind == LVK_NUMPTR) {
                 // The place may hold the string as another kind of reference (a field of a
                 // struct in an abstract struct family, see SlotTypeOf), which is a cast
                 // both ways.
@@ -847,6 +979,18 @@ struct CodeGenLval : virtual CodeGenBase {
             // A field stored in part of its slot is the last step of the chain, since it is
             // a scalar, so this is what the modifier sees, see GenLvalModifierPacked.
             if (sfield.bits) f_lval_packed = &sfield;
+        } else if (auto indexing = Is<Indexing>(lval);
+                   indexing && ArrayLen(indexing->object->exptype)) {
+            auto atype = indexing->object->exptype;
+            if (auto ic = ConstArrayIndex(*indexing)) {
+                offset += (int)ic->integer * ValWidth(ArrayElement(atype));
+                GenAssignLvalRec(indexing->object, offset, take_temp, type, more);
+            } else {
+                GenAssignLvalRec(indexing->object, 0, take_temp, type, true);
+                GenStructIndex(indexing->index);
+                TakeTemp(1, true);
+                EmitLvalArrayIndex(offset, atype);
+            }
         } else if (auto indexing = Is<Indexing>(lval)) {
             if (IsStruct(indexing->object->exptype->t)) {
                 // This generates an LVAL producing OP which is then indexed below and turned into another LVAL!

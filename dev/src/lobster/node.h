@@ -581,6 +581,8 @@ struct ObjectConstructor : List {
     // The initializers all come from one line that doesn't say which field each is for, see
     // TypeCheckCalls::ExpandFields.
     bool per_field = false;
+    // For a fixed-size array: the one initializer is the value of every element.
+    bool fill = false;
     ObjectConstructor(const Line &ln, UnTypeRef _type) : List(ln), giventype(_type) {};
     void AddDefault(Node *a) {
         defaults.resize(children.size());
@@ -592,6 +594,8 @@ struct ObjectConstructor : List {
     bool IsConstProp(TypeRef resolved) const {
         // Use resolved instead of giventype.
         if (resolved->t != V_STRUCT_S) return false;
+        // An array is indexed at runtime, so it is worth having in one place in memory.
+        if (ArrayLen(resolved)) return false;
         if (children.size() != resolved->udt->sfields.size()) return false;
         for (auto n : children) {
             if (!n->IsConstProp(n->exptype)) return false;
@@ -599,7 +603,8 @@ struct ObjectConstructor : List {
         return true;
     }
     bool EqAttr(const Node *o) const {
-        return EqualGiven(giventype, ((ObjectConstructor *)o)->giventype);
+        auto oc = (ObjectConstructor *)o;
+        return fill == oc->fill && EqualGiven(giventype, oc->giventype);
     }
     SHARED_SIGNATURE(ObjectConstructor, "object_constructor", false)
     SIMPLEMETHOD

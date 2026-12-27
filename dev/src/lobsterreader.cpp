@@ -97,6 +97,26 @@ struct ValueParser : Deserializer {
         Expect(T_RIGHTCURLY);
         if (push && ti.t == RTT_CLASS) PushObject(ti, typeoff);
     }
+
+    // A fixed-size array: `T[N] { .. }`, a struct whose name has that of the element type in
+    // it, which can be any type, so it is compared a token at a time.
+    void ParseArray(const TypeInfo &ti, type_elem_t typeoff, bool push) {
+        auto name = vm.StructName(ti);
+        string given;
+        auto rest = name;
+        while (lex.token != T_LEFTCURLY && lex.token != T_ENDOFFILE) {
+            auto tok = lex.TokStr();
+            given += tok;
+            while (!rest.empty() && rest[0] == ' ') rest.remove_prefix(1);
+            if (rest.substr(0, tok.size()) == tok) rest.remove_prefix(tok.size());
+            else rest = "?";
+            lex.Next();
+        }
+        if (!rest.empty()) lex.Error(cat("array type ", name, " required, ", given, " given"));
+        Expect(T_LEFTCURLY);
+        ParseStructElems(ti, typeoff, push);
+    }
+
     void ExpectType(RTType given, RTType needed) {
         if (given != needed && needed != RTT_INVALID) {
             lex.Error("type " +
@@ -114,6 +134,10 @@ struct ValueParser : Deserializer {
         }
         if (ti->IsTypeId()) lex.Error(string(typeid_error));
         auto vt = ti->t;
+        if (RTIsUDT(vt) && lex.token != T_NIL && vm.StructName(*ti).back() == ']') {
+            ParseArray(*ti, typeoff, push);
+            return;
+        }
         switch (lex.token) {
             case T_INT: {
                 ExpectType(RTT_INT, vt);

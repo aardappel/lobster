@@ -148,6 +148,10 @@ struct CodeGenConstructors : virtual CodeGenBase {
             GenerateFamilyStruct(node, retval);
             return;
         }
+        if (node.fill) {
+            GenerateArrayFill(node, retval);
+            return;
+        }
         int arg_width = 0;
         for (auto c : node.children) {
             Gen(c, retval);
@@ -168,6 +172,24 @@ struct CodeGenConstructors : virtual CodeGenBase {
             assert((int)args.size() == arg_width); (void)arg_width;
             EmitNewObject(offset, args, node.exptype);
         }
+    }
+
+    // A fixed-size array whose elements are all the one value given, which is evaluated once.
+    void GenerateArrayFill(const ObjectConstructor &node, size_t retval) {
+        Gen(node.children[0], retval);
+        if (!retval) return;
+        TakeTemp(1, true);
+        auto type = ArrayElement(node.exptype);
+        auto width = ValWidth(type);
+        rc_tag = "arrayfill";
+        for (int n = ArrayLen(node.exptype); n > 1; n--) {
+            TrackUseDef(0, width);
+            for (int i = 0; i < width; i++) {
+                CopyValue(cb, Slot(-i, type, i), Slot(width - i, type, i));
+                if (IsRefNil(SlotType(type, i)->t)) GenIncRef(cb, Slot(-i, type, i));
+            }
+        }
+        rc_tag.clear();
     }
 
     // A member of an abstract struct family also sits inline, but has slots that are not fields

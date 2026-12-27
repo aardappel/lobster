@@ -316,9 +316,21 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         auto itype = node.index->exptype;
         if (vtype->t != V_VECTOR &&
             vtype->t != V_STRING &&
-            (!IsStruct(vtype->t) || !vtype->udt->sametype->Numeric())) {
+            (!IsStruct(vtype->t) || (!vtype->udt->sametype->Numeric() && !ArrayLen(vtype)))) {
             RequiresError("vector/string/numeric struct", vtype, node, "container", "", node.object);
             node.exptype = type_error;
+        } else if (auto n = ArrayLen(vtype); n && itype->t == V_INT) {
+            EnsureUDTChecked(*vtype->udt, node);
+            node.exptype = ArrayElement(vtype);
+            if (vtype->t == V_STRUCT_R && node.index->SideEffectRec()) {
+                // The array is a value that was evaluated before the index, which may overwrite
+                // what it was read from, so it has to keep its elements alive by itself.
+                DecBorrowers(node.object->lt, node);
+                MakeLifetime(node.object, LT_BORROW, 1, 1);
+            }
+            VTValue i;
+            if (node.index->ConstVal(this, i) == V_INT && (i.i < 0 || i.i >= n))
+                Error(node, "index ", i.i, " out of range of ", Q(TypeName(vtype)));
         } else if (itype->t == V_INT) {
             node.exptype = vtype->t == V_VECTOR
                 ? vtype->Element()

@@ -124,6 +124,7 @@ struct Indexer {
         auto toplevel = st.toplevel->overload;
         // Types first: functions and fields refer to them.
         for (auto g : st.gudttable) {
+            if (g->array_len) continue;
             auto sup = GetGUDTAny(g->gsuperclass);
             auto gid = Def(g, g->is_struct ? "struct" : "class", g->name, g->line,
                            Field("s", Id(sup)));

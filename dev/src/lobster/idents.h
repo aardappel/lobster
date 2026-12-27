@@ -307,6 +307,9 @@ struct GUDT : Named {
     // by the declchecker. All members are then structs of references, since a value of any
     // of their types may hold any member, see DeclChecker::FinalizeFamilies.
     bool family_hasref = false;
+    // N for the generic struct whose specializations are the types `T[N]`, 0 for any type the
+    // program declares, see SymbolTable::ArrayGUDT.
+    int array_len = 0;
     SpecUDT unspecialized;
     UnType unspecialized_type;
     map<string_view, string_view> attributes;
@@ -615,6 +618,25 @@ inline TypeRef SlotTypeOf(const UDT &udt, int i, bool in_family = false) {
     }
     assert(false);
     return type_undefined;
+}
+
+// A fixed-size array `T[N]`, see SymbolTable::ArrayGUDT: how many elements it has (0 for any
+// other type), and their type, which is that of each of its fields.
+inline int ArrayLen(TypeRef type) { return IsStruct(type->t) ? type->udt->g.array_len : 0; }
+inline TypeRef ArrayElement(TypeRef type) { return type->udt->bound_generics[0]; }
+
+// Whether a value of this type is or has in it such an array, whose elements the program can
+// index at runtime.
+inline bool HasArray(TypeRef type) {
+    if (type.Null() || !IsStruct(type->t)) return false;
+    if (ArrayLen(type)) return true;
+    for (auto &sfield : type->udt->sfields) if (HasArray(sfield.type)) return true;
+    return false;
+}
+
+// Such an array is named by its element type with its size behind it.
+inline string ArrayName(UnTypeRef elem, int n, int depth = 0) {
+    return cat(TypeName(elem, true, depth), "[", n, "]");
 }
 
 // The root of the abstract struct family a struct belongs to: the topmost abstract struct
@@ -1002,6 +1024,9 @@ struct SymbolTable {
     unordered_map<string_view, Enum *> enums;  // Key points to value!
     unordered_map<string_view, EnumVal *> enumvals;  // Key points to value!
     vector<Enum *> enumtable;
+
+    // See ArrayGUDT.
+    map<int, GUDT *> array_gudts;
 
     vector<TypeVariable *> typevars;
     // The type variables in scope, innermost last, each with the type it is bound to (null
@@ -1515,6 +1540,34 @@ struct SymbolTable {
         return *NewStruct(name, is_struct, line, true);
     }
 
+    // The fixed-size arrays `T[N]` of one N are the specializations of a generic struct that
+    // has N fields of its one type variable, so they are structs to everything that does not
+    // ask (see ArrayLen). The struct has a name no program can refer to it by, and so do its
+    // fields, which are the same ones for every N.
+    GUDT *ArrayGUDT(int n, Line &line) {
+        auto &gudt = array_gudts[n];
+        if (gudt) return gudt;
+        gudt = NewStruct(cat("[", n, "]"), true, line, false);
+        gudt->array_len = n;
+        auto tv = NewGeneric("T");
+        gudt->generics.push_back({ &tv->thistype, tv });
+        gudt->unspecialized.specializers.push_back(&tv->thistype);
+        gudt->fields.reserve(n);
+        for (int i = 0; i < n; i++) {
+            gudt->fields.push_back(Field(&FieldDecl(to_string(i), gudt), { &tv->thistype },
+                                         nullptr, false, true, line));
+        }
+        return gudt;
+    }
+
+    // The type `T[N]`, which for an element type that still involves type variables is one to
+    // be resolved, like any generic type is.
+    UnTypeRef ArrayType(UnTypeRef elem, int n, Line &line) {
+        auto type = NewSpecUDT(ArrayGUDT(n, line));
+        type->spec_udt->specializers.push_back(elem.get());
+        return IsUnresolved(elem) ? type : UnTypeRef(ResolveTypeVars(type, line).get());
+    }
+
     // Stands in for a type the parser could not resolve or declare, such that it can go on as
     // if it had one: a pre-declared class, a state everything in the parser already accepts,
     // not registered under any name.
@@ -1887,6 +1940,13 @@ struct SymbolTable {
                (u->t == V_UUDT && u->spec_udt->IsGeneric());
     }
 
+    // Whether this type, or one it wraps, is only known once type variables are bound.
+    static bool IsUnresolved(UnTypeRef type) {
+        auto u = type->UnWrapAll();
+        if (u->t == V_TYPEID) return u->sub->t != V_ANY && IsUnresolved(u->sub);
+        return u->t == V_TYPEVAR || u->t == V_UUDT;
+    }
+
     bool IsNillable(UnTypeRef type) {
         return (IsRef(type->t) && type->t != V_STRUCT_R) ||
                (type->t == V_UUDT && !type->spec_udt->gudt->is_struct) ||
@@ -1964,8 +2024,11 @@ struct SymbolTable {
                     nomatch:;
                 }
                 // No existing specialization found, create a new one.
-                auto udt =
-                    MakeSpecialization(*type->spec_udt->gudt, type->spec_udt->gudt->name, false, true);
+                auto n = type->spec_udt->gudt->array_len;
+                auto udt = MakeSpecialization(*type->spec_udt->gudt,
+                                              n ? ArrayName(types[0], n)
+                                                : type->spec_udt->gudt->name,
+                                              false, true);
                 if (udt->g.generics.size() != types.size()) {
                     // FIXME: this can happen for class foo<T> : bar<T, .. > where generics
                     // are inherited from bar.
@@ -1976,6 +2039,9 @@ struct SymbolTable {
                 }
                 udt->bound_generics = types;
                 ResolveFields(*udt, errl);
+                // No declaration completes an array type, so its size is computed as soon as
+                // it can be; that of one of structs follows theirs, see GUDTRef::TypeCheck.
+                if (n && !IsStruct(types[0]->t) && types[0]->t != V_VAR) udt->ComputeSizes(*this);
                 type_check_call_back(*udt);
                 return &udt->thistype;
             }
@@ -2519,10 +2585,13 @@ string TypeName(UnTypeRef type, bool tuple_brackets, int depth) {
         case V_STRUCT_S:
         case V_CLASS: {
             auto udt = type->udt;
-            return udt->unnamed_specialization ? specialized(udt->name, udt->bound_generics)
-                                               : udt->name;
+            return udt->unnamed_specialization && !udt->g.array_len
+                ? specialized(udt->name, udt->bound_generics)
+                : udt->name;
         }
         case V_UUDT:
+            if (auto n = type->spec_udt->gudt->array_len)
+                return ArrayName(type->spec_udt->specializers[0], n, depth);
             return specialized(type->spec_udt->gudt->name, type->spec_udt->specializers);
         case V_VECTOR:
             return type->Element()->t == V_VAR

@@ -157,7 +157,8 @@ struct TypeCheckOps : virtual TypeCheckLocations {
     void StructCompResult(BinOp &n, TypeRef u) {
         EnsureUDTChecked(*u->udt, n);
         auto nslots = u->udt->numslots;
-        n.exptype = st.GetVectorType(V_INT, 0, nslots);
+        n.exptype = ArrayLen(u) ? TypeRef(st.ArrayType(type_int, nslots, n.line).get())
+                                : st.GetVectorType(V_INT, 0, nslots);
         if (n.exptype.Null())
             ErrorNode(n, "no suitable struct of int type of size ", nslots, " known");
     }

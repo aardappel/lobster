@@ -218,6 +218,15 @@ struct CodeGenFunctions : virtual CodeGenBase {
                 CopyValue(fb, Shadow(var_to_local[varidx]), p);
             }
         }
+        // An argument that is an array in memory comes in as a parameter per slot all the same.
+        for (auto &la : local_arrays) {
+            for (int i = 0; i < (int)f_args.size(); i++) {
+                auto varidx = f_args[i];
+                if (sids[varidx].used_as_freevar) continue;
+                auto k = var_to_local[varidx];
+                if (k >= la.first && k < la.first + la.width) CopyValue(fb, Local(k), f_arg_places[i]);
+            }
+        }
         // A parameter that owns a copy of what the caller passed takes it here, see
         // SpecIdent::copy_on_entry. Given up on exit with the other owned variables, see
         // EmitReturn, which is where --rcstats counts it.
@@ -322,7 +331,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         int nargs_local = 0;
         for (auto varidx : f_args) if (!sids[varidx].used_as_freevar) nargs_local++;
         for (int i = nargs_local; i < (int)local_places.size(); i++)
-            if (local_used[i]) locals.push_back(local_places[i]);
+            if (local_used[i] && local_places[i].var) locals.push_back(local_places[i]);
         GenPlaceDecls(sd, slots);
         for (auto k : { VK_INT, VK_FLOAT }) {
             if (f_stage_max[k])
@@ -332,6 +341,13 @@ struct CodeGenFunctions : virtual CodeGenBase {
         GenPlaceDecls(sd, keeps);
         GenPlaceDecls(sd, rems);
         GenPlaceDecls(sd, locals);
+        for (auto &la : local_arrays) {
+            if (std::find(local_used.begin() + la.first, local_used.begin() + la.first + la.width,
+                          true) != local_used.begin() + la.first + la.width)
+                append(sd, "    Value ", la.name, "[", la.width, "];\n");
+        }
+        for (auto [i, width] : enumerate(f_loop_arrays))
+            append(sd, "    Value ", LoopArray((int)i), "[", width, "];\n");
         if (ShadowLocals() && !local_places.empty())
             append(sd, "    Value locals[", local_places.size(), "];\n");
         if (f_uses_lval) append(sd, "    void *lv = 0;\n");
@@ -354,8 +370,10 @@ struct CodeGenFunctions : virtual CodeGenBase {
         f_uses_lval = false;
         f_uses_lobj = false;
         f_uses_lelem = false;
+        f_loop_arrays.clear();
         local_places.clear();
         local_used.clear();
+        local_arrays.clear();
         f_names_used.clear();
         nlabel = 0;
         has_profile = false;
@@ -412,9 +430,11 @@ struct CodeGenFunctions : virtual CodeGenBase {
         #endif
         local_places.clear();
         local_used.clear();
+        local_arrays.clear();
         f_names_used.clear();
         f_arg_places.clear();
         f_ret_types = ReturnTypes(sf);
+        optional<set<const SpecIdent *>> arrays_indexed;
         auto emitvars = [&](const vector<Arg> &v, vector<int> &f_ad) {
             f_ad.clear();
             for (auto &arg : v) {
@@ -422,6 +442,15 @@ struct CodeGenFunctions : virtual CodeGenBase {
                     continue;
                 }
                 auto n = ValWidth(arg.sid->type);
+                auto in_memory = false;
+                if (HasArray(arg.sid->type) && !sids[arg.sid->Idx()].used_as_freevar) {
+                    if (!arrays_indexed) arrays_indexed = ArraysIndexed(*sf.sbody);
+                    in_memory = arrays_indexed->count(arg.sid) != 0;
+                }
+                if (in_memory) {
+                    local_arrays.push_back({ (int)local_places.size(), n,
+                                             UniqueName(arg.sid->id->name) });
+                }
                 for (int i = 0; i < n; i++) {
                     auto varidx = arg.sid->Idx() + i;
                     f_ad.push_back(varidx);
@@ -434,9 +463,15 @@ struct CodeGenFunctions : virtual CodeGenBase {
                     auto vtype = var_types[varidx];
                     if (!sids[varidx].used_as_freevar) {
                         var_to_local[varidx] = (int)local_places.size();
-                        local_places.push_back(Var(LocalName(*arg.sid, i), RtTypeOf(vtype)));
+                        local_places.push_back(in_memory
+                            ? Mem(cat(local_arrays.back().name, "[", i, "]"), vtype)
+                            : Var(LocalName(*arg.sid, i), RtTypeOf(vtype)));
                         local_used.push_back(false);
-                        if (&f_ad == &f_args) f_arg_places.push_back(local_places.back());
+                        if (&f_ad == &f_args) {
+                            f_arg_places.push_back(in_memory
+                                ? Var(LocalName(*arg.sid, i), RtTypeOf(vtype))
+                                : local_places.back());
+                        }
                     } else if (&f_ad == &f_args) {
                         // Lives in a global while the function runs, so the parameter only
                         // holds the old value of that meanwhile, see DefineFunction.

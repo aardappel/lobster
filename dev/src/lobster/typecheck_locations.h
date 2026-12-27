@@ -472,6 +472,23 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             ErrorAlways(*n, "function-call cannot be an l-value");
         if (auto idx = Is<Indexing>(n); idx && idx->object->exptype->t == V_STRING)
             Error(*n, "cannot use string element as lvalue (strings are immutable)");
+        // Writing to an element of an array does not read the array, so it needs none of the
+        // references Indexing::TypeCheck made it keep for that.
+        for (auto ln = n; ln;) {
+            if (auto dot = Is<Dot>(ln)) {
+                ln = dot->child;
+            } else if (auto idx = Is<Indexing>(ln)) {
+                if (auto keep = Is<ToLifetime>(idx->object); keep && ArrayLen(keep->exptype) &&
+                                                             keep->incref && keep->decref) {
+                    idx->object = keep->child;
+                    keep->child = nullptr;
+                    delete keep;
+                }
+                ln = idx->object;
+            } else {
+                break;
+            }
+        }
         if (auto idr = Is<IdentRef>(n)) {
             // This has been done before in the parser, but that missed FreeVarRef's etc.
             // FIXME: what if this is the only assignement, and other checks against

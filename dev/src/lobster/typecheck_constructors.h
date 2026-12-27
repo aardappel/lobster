@@ -49,6 +49,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
     // off, returns null on any failure instead, leaving `ac` unchanged.
     ObjectConstructor *ResolveAutoConstructor(AutoConstructor *ac, GUDT *g, UnTypeRef ctype,
                                               bool report_errors) {
+        if (g->array_len) return ResolveArrayConstructor(ac, g, ctype, report_errors);
         node_small_vector exps(g->fields.size(), nullptr);
         for (auto [i, c] : enumerate(ac->children)) {
             auto tag = ac->tags[i];
@@ -105,6 +106,55 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
         for (auto [i, e] : enumerate(exps)) {
             if (e) constructor->Add(e);
             else constructor->AddDefault(g->fields[i].gdefaultval->Clone(true));
+        }
+        ac->children.clear();
+        return constructor;
+    }
+
+    // The same for a fixed-size array: an initializer per element, or a single one that is the
+    // value of all of them, or none, which makes each the default value of its type.
+    ObjectConstructor *ResolveArrayConstructor(AutoConstructor *ac, GUDT *g, UnTypeRef ctype,
+                                               bool report_errors) {
+        auto n = size_t(g->array_len);
+        auto given = ac->Arity();
+        for (auto tag : ac->tags) {
+            if (!tag) continue;
+            if (report_errors)
+                Error(*ac, "type ", Q(TypeName(ctype)), " does not have field ", Q(tag->name));
+            return nullptr;
+        }
+        if (given > 1 && given != n) {
+            if (report_errors)
+                Error(*ac, Q(TypeName(ctype)), " needs ", n, " initializers (or a single one for"
+                           " all elements), not ", given);
+            return nullptr;
+        }
+        auto constructor = new ObjectConstructor(ac->line, ctype);
+        if (!given) {
+            UnTypeRef elem = ctype->t == V_UUDT ? ctype->spec_udt->specializers[0]
+                                                : ctype->udt->bound_generics[0].get();
+            for (size_t i = 0; i < n; i++) {
+                if (elem->t == V_FLOAT) {
+                    constructor->Add(new FloatConstant(ac->line, 0.0));
+                } else if (elem->t == V_INT && !elem->e) {
+                    constructor->Add(new IntConstant(ac->line, 0));
+                } else {
+                    auto def = new AutoConstructor(ac->line);
+                    def->giventype = elem;
+                    constructor->Add(def);
+                }
+            }
+        } else if (given == n) {
+            for (auto c : ac->children) constructor->Add(c);
+        } else {
+            auto c = ac->children[0];
+            VTValue val;
+            if (c->ConstVal(nullptr, val) != V_VOID || Is<StringConstant>(c)) {
+                for (size_t i = 1; i < n; i++) constructor->Add(c->Clone(true));
+            } else {
+                constructor->fill = true;
+            }
+            constructor->Add(c);
         }
         ac->children.clear();
         return constructor;
@@ -424,9 +474,9 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             return ErrorNode(node);
         };
         if (!ctype.Null()) {
-            if (ctype->t == V_TYPEVAR) {
+            if (!GetGUDTAny(ctype)) {
                 // A `T {}` constructor: what it constructs is only known now that
-                // the type variable is bound.
+                // the type variable is bound. Or an element of an array.
                 auto rt = st.ResolveTypeVars(ctype, node.line);
                 if (rt->IsError()) return give_up();
                 if (!IsUDT(rt->t)) {
@@ -604,7 +654,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             btv.PushSupers(udt);
             // Fill in default args.. already done in the parser normally, but can happen if
             // this is a T {} constructor.
-            for (size_t i = node.children.size(); i < udt->sfields.size(); i++) {
+            for (size_t i = node.children.size(); i < udt->sfields.size() && !node.fill; i++) {
                 if (udt->sfields[i].defaultval) {
                     // If this type's own defaults are being type checked right now, then this
                     // default recursively constructs it, which would never terminate (and
@@ -683,6 +733,13 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
         if (!node.predeclaration) {
             for (auto udt = node.gudt->first; udt; udt = udt->next) {
                 EnsureUDTChecked(*udt, node);
+            }
+            // Arrays of it have no declaration of their own.
+            for (auto &[n, array] : st.array_gudts) {
+                for (auto udt = array->first; udt; udt = udt->next) {
+                    if (GetGUDTAny(udt->bound_generics[0].get()) == node.gudt)
+                        EnsureUDTChecked(*udt, node);
+                }
             }
         }
         return VoidNode(node);

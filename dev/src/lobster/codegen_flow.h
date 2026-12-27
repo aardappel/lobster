@@ -210,19 +210,58 @@ struct CodeGenFlow : virtual CodeGenBase {
     int GenForCond(ValueType itertype) {
         // Reads the counter and the object being iterated, and leaves both for the body.
         TrackUseDef(2, 2);
-        auto lab = Label();
         auto len = LenOf(itertype, Slot(1, itertype == V_INT ? VK_INT
                                          : itertype == V_STRING ? VK_STRING : VK_VECTOR));
-        auto i = Slot(2, VK_INT);
+        return GenForNext(Slot(2, VK_INT), len);
+    }
+
+    int GenForNext(const Place &i, string_view len) {
+        auto lab = Label();
         Write(cb, i, cat(Read(i), " + 1"));
         append(cb, "    if (!(", Read(i), " < ", len, ")) goto block", lab, ";\n");
         return lab;
     }
 
-    // Both of these copy the loop counter to the top of the stack.
-    void GenForCounter(int useslots, int defslots) {
+    // Both of these copy the loop counter to the top of the stack, from below the object being
+    // iterated, which is `width` slots.
+    void GenForCounter(int useslots, int defslots, int width = 1) {
         TrackUseDef(useslots, defslots);
-        CopyValue(cb, Slot(0, VK_INT), Slot(2, VK_INT));
+        CopyValue(cb, Slot(0, VK_INT), Slot(width + 1, VK_INT));
+    }
+
+    // A loop over a fixed-size array reads its elements from an array that has a copy of what
+    // is on the stack. Gives the index of it, see LoopArray.
+    int GenLoopArray(TypeRef type) {
+        auto width = ValWidth(type);
+        auto array = (int)f_loop_arrays.size();
+        f_loop_arrays.push_back(width);
+        TrackUseDef(width, width);
+        for (int i = 0; i < width; i++) {
+            auto s = Slot(width - i, type, i);
+            CopyValue(cb, Mem(cat(LoopArray(array), "[", i, "]"), SlotType(type, i)), s);
+            // Only the references are used again, to give them up at the end.
+            if (type->t != V_STRUCT_R && HasPending(s.slot)) pending[s.slot].expr.clear();
+        }
+        return array;
+    }
+
+    // The element the loop is on, which the loop variable gets references of its own to.
+    void GenForArrayElem(TypeRef type) {
+        auto elemtype = ArrayElement(type);
+        auto width = ValWidth(elemtype);
+        auto array_width = ValWidth(type);
+        TrackUseDef(array_width + 1, array_width + 1 + width);
+        auto idx = Read(Slot(array_width + 1, VK_INT));
+        if (width > 1) idx = cat(idx, " * ", width);
+        for (int i = 0; i < width; i++) {
+            auto d = Slot(-i, elemtype, i);
+            CopyValue(cb, d, Mem(cat(LoopArray(loops.back().array), "[", idx,
+                                     i ? cat(" + ", i) : string(), "]"),
+                                 SlotType(elemtype, i)));
+            rc_tag = "forelem";
+            if (IsRefNil(SlotType(elemtype, i)->t)) GenIncRef(cb, d);
+            rc_tag.clear();
+        }
     }
 
     // The element the loop is on, at the counter below the object being iterated. The loop
@@ -255,8 +294,11 @@ struct CodeGenFlow : virtual CodeGenBase {
         EmitPushInt(-1);  // i
         temptypestack.push_back({ type_int, LT_ANY });
         Gen(node.iter, 1);
+        auto itertype = node.iter->exptype;
+        auto array_len = ArrayLen(itertype);
+        auto array = array_len ? GenLoopArray(itertype) : -1;
         auto startloop = EmitLabelDefBackwards();
-        loops.push_back({ &node, temptypestack.size(), startloop, defers.size() });
+        loops.push_back({ &node, temptypestack.size(), startloop, defers.size(), array });
         auto break_level = breaks.size();
         auto tstack_level = tstack_size;
         int exitloop = -1;
@@ -264,15 +306,27 @@ struct CodeGenFlow : virtual CodeGenBase {
             case V_INT:      exitloop = GenForCond(V_INT); break;
             case V_STRING:   exitloop = GenForCond(V_STRING); break;
             case V_VECTOR:   exitloop = GenForCond(V_VECTOR); break;
+            case V_STRUCT_R:
+            case V_STRUCT_S: {
+                auto width = ValWidth(itertype);
+                TrackUseDef(width + 1, width + 1);
+                exitloop = GenForNext(Slot(width + 1, VK_INT), cat(array_len));
+                break;
+            }
             default:         assert(false);
         }
         Gen(node.fbody, 0);
         EmitJumpBack(startloop);
         EmitLabelDef(exitloop);
         loops.pop_back();
-        TakeTemp(2, false);
         assert(tstack_level == tstack_size); (void)tstack_level;
-        PopTemp();
+        if (array_len) {
+            GenPop(temptypestack.back());
+            TakeTemp(2, true);
+        } else {
+            TakeTemp(2, false);
+            PopTemp();
+        }
         PopTemp();
         ApplyBreaks(break_level);
         assert(!retval);
@@ -295,13 +349,17 @@ struct CodeGenFlow : virtual CodeGenBase {
                 GenForElem(false, sub, !borrowed);
                 break;
             }
+            case V_STRUCT_R:
+            case V_STRUCT_S:
+                GenForArrayElem(typelt.type);
+                break;
             default:
                 assert(false);
         }
     }
 
     void Generate(const ForLoopCounter & /*node*/, size_t /*retval*/) {
-        GenForCounter(1, 2);
+        GenForCounter(1, 2, ValWidth(temptypestack.back().type));
     }
 
     void GenLoopExit(bool is_break, size_t retval) {

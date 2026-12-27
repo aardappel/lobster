@@ -111,9 +111,31 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                nf->args[subarg].vttype->t == V_VECTOR;
     }
 
+    // The length of a fixed-size array is part of its type, so all that is left of asking for
+    // it is whatever else evaluating the array does.
+    Node *ArrayLength(NativeCall &node) {
+        auto array = node.children[0];
+        node.children.clear();
+        DecBorrowers(array->lt, node);
+        Node *r = new IntConstant(node.line, ArrayLen(array->exptype));
+        r->exptype = type_int;
+        r->lt = LT_ANY;
+        if (array->MustEvaluate()) {
+            r = new Seq(node.line, array, r);
+            r->exptype = type_int;
+            r->lt = LT_ANY;
+        } else {
+            delete array;
+        }
+        delete &node;
+        return r;
+    }
+
     Node *Check(NativeCall &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
         // The arguments were typechecked by the GenericCall this came from.
         assert(node.children.empty() || node.children[0]->exptype->t != V_UNDEFINED);
+        if (node.nf->def.codegen == BCG_LENGTH && node.Arity() == 1 &&
+            ArrayLen(node.children[0]->exptype)) return ArrayLength(node);
         if (node.nf->first->overloads) {
             // Multiple overloads available, figure out which we want to call.
             auto cnf = node.nf->first;

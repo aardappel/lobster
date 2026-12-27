@@ -1425,6 +1425,43 @@ struct Parser {
         return dest;
     }
 
+    // Replaces the variables in the expression of an array size that are constants by the
+    // expressions they are initialized with.
+    static void InlineConstants(Node *&n) {
+        if (auto idr = Is<IdentRef>(n)) {
+            auto id = idr->sid->id;
+            if (!id->constant || !id->toplevel_initializer) return;
+            auto init = id->toplevel_initializer->Clone(true);
+            delete n;
+            n = init;
+        }
+        for (size_t i = 0; i < n->Arity(); i++) InlineConstants(n->Children()[i]);
+    }
+
+    // The `[N]` behind an element type.
+    int ParseArraySize(UnTypeRef elem) {
+        enum { MAX_ARRAY_LEN = 256 };
+        Expect(T_LEFTBRACKET);
+        if (IsNext(T_RIGHTBRACKET)) {
+            Error("array size expected (a vector of ", Q(TypeName(elem)), " is written ",
+                  Q(cat("[", TypeName(elem), "]")), ")");
+            return 1;
+        }
+        auto errors_before = lex.num_errors;
+        auto size = ParseOpExp();
+        ExpectClosing(T_RIGHTBRACKET);
+        InlineConstants(size);
+        VTValue val;
+        auto t = size->ConstVal(nullptr, val);
+        delete size;
+        if (t == V_INT && val.i >= 1 && val.i <= MAX_ARRAY_LEN) return (int)val.i;
+        if (lex.num_errors == errors_before) {
+            if (t == V_INT) Error("array size must be from 1 to ", (int)MAX_ARRAY_LEN, ", not ", val.i);
+            else Error("array size must be an integer constant");
+        }
+        return 1;
+    }
+
     TypeRef FindTypeVar(string_view name) {
         for (auto &gv : reverse(st.bound_typevars_stack)) {
             for (auto &btv : gv) {
@@ -1572,17 +1609,35 @@ struct Parser {
                 Error(Q("const"), " only applies to class and vector types, not ",
                       Q(TypeName(dest)));
         }
-        if (IsNext(T_QUESTIONMARK)) {
-            if (st.IsNillable(dest) || dest->t == V_TYPEVAR)
-                dest = st.Wrap(dest, V_NIL);
-            else if (nil_any)
-                *nil_any = true;
-            else
-                Error("value types can\'t be made nilable");
+        for (;;) {
+            if (IsNext(T_QUESTIONMARK)) {
+                if (st.IsNillable(dest) || dest->t == V_TYPEVAR)
+                    dest = st.Wrap(dest, V_NIL);
+                else if (nil_any)
+                    *nil_any = true;
+                else
+                    Error("value types can\'t be made nilable");
+            }
+            if (!AtArraySize()) break;
+            Line line = lex;
+            auto n = ParseArraySize(dest);
+            if (dest->t == V_VOID) Error("cannot have an array of ", Q("void"));
+            else dest = (const Type *)st.ArrayType(dest, n, line).get();
         }
-        if (withtype && dest->t != V_UUDT && !IsUDT(dest->t))
+        if (withtype && ((dest->t != V_UUDT && !IsUDT(dest->t)) || GetGUDTAny(dest)->array_len))
             Error(":: must be used with a class type");
         return dest;
+    }
+
+    // Behind a type, a `[` with nothing in between is the start of the size of an array of it.
+    bool AtArraySize() { return lex.token == T_LEFTBRACKET && !lex.whitespacebefore; }
+
+    // Whether a name stands for a type and nothing else in an expression here, see AtArraySize.
+    bool NamesOnlyType(string_view name) {
+        if (!st.LookupSpecialization(name) && !st.LookupStruct(name) &&
+            !st.EnumLookup(name, false) && FindTypeVar(name).Null()) return false;
+        SymbolTable::WithStackElem *wse = nullptr;
+        return !st.Lookup(name) && !FindExplicitFreeVar(name) && !st.LookupWithStruct(name, wse);
     }
 
     Node *ParseMultiRet(Node *first) {
@@ -2085,8 +2140,13 @@ struct Parser {
             case T_ANYTYPE: {
                 // These are also used as built-in functions, so allow them to function as
                 // identifier for calls.
+                auto tok = lex.token;
                 auto idname = lex.sattr;
                 lex.Next();
+                if (AtArraySize() && tok != T_ANYTYPE) {
+                    lex.Undo(tok, idname);
+                    return ParseTypeConstructor(ParseType(false));
+                }
                 if (lex.token != T_LEFTPAREN) return ErrorExp("type used as expression");
                 return IdentFactor(idname);
             }
@@ -2423,6 +2483,24 @@ struct Parser {
         return constructor;
     }
 
+    // The initializers `{ .. }` of a constructor of a type that was written out.
+    Node *ParseTypeConstructor(UnTypeRef type) {
+        if (!IsNext(T_LEFTCURLY)) {
+            Expected(T_LEFTCURLY);
+            return ErrorExp();
+        }
+        auto gudt = GetGUDTAny(type);
+        if (gudt && gudt->is_abstract)
+            Error("cannot instantiate abstract class/struct ", Q(gudt->name));
+        if (!gudt && type->t != V_TYPEVAR)
+            Error("type ", Q(TypeName(type)), " does not have a {} constructor");
+        // AutoConstructor::TypeCheck resolves tags, defaults and the argument count
+        // once pre-declarations are complete and type variables are bound.
+        auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor());
+        constructor->giventype = type;
+        return constructor;
+    }
+
     Node *IdentFactor(string_view idname) {
         // First see if this a type constructor.
         auto udt = st.LookupSpecialization(idname);
@@ -2440,36 +2518,20 @@ struct Parser {
                 type = { tv };
             } else {
                 auto [gu, su] = TypeUse(idname);
-                gudt = gu;
-                udt = su;
-                if (udt) {
-                    type = { &udt->thistype };
+                if (su) {
+                    type = { &su->thistype };
                 } else {
                     // FIXME: would like to enforce this in the future.
-                    //Error(cat(gudt->name, " requires specializers"));
+                    //Error(cat(gu->name, " requires specializers"));
                     // This is a special type we allow no-where else: a spec UDT with no specializers.
-                    type = { st.NewSpecUDT(gudt) };
+                    type = { st.NewSpecUDT(gu) };
                 }
             }
-        } else {
-            gudt = nullptr;
-            udt = nullptr;
+        } else if (AtArraySize() && NamesOnlyType(idname)) {
+            lex.Undo(T_IDENT, idname);
+            type = ParseType(false);
         }
-        if (!type.Null()) {
-            if (!IsNext(T_LEFTCURLY)) {
-                Expected(T_LEFTCURLY);
-                return ErrorExp();
-            }
-            if (gudt && gudt->is_abstract)
-                Error("cannot instantiate abstract class/struct ", Q(gudt->name));
-            if (!gudt && type->t != V_TYPEVAR)
-                Error("type ", Q(TypeName(type)), " does not have a {} constructor");
-            // AutoConstructor::TypeCheck resolves tags, defaults and the argument count
-            // once pre-declarations are complete and type variables are bound.
-            auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor());
-            constructor->giventype = type;
-            return constructor;
-        }
+        if (!type.Null()) return ParseTypeConstructor(type);
         // If we see "f(" the "(" is the start of an argument list, but for "f (", "(" is
         // part of an expression of a single argument with no extra "()".
         // This avoids things like "f (1 + 2) * 3" ("* 3" part of the single arg) being

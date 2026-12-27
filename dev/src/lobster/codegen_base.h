@@ -88,6 +88,7 @@ struct CodeGenBase {
         size_t temp_level;
         int continue_label;
         size_t defer_level;
+        int array = -1;  // For a loop over a fixed-size array, see f_loop_arrays.
     };
     vector<LoopState> loops;
     // The `defer` statements the code being emitted comes after in the blocks it is inside of,
@@ -188,6 +189,9 @@ struct CodeGenBase {
     bool f_uses_lobj = false;
     bool f_uses_lelem = false;
     int f_stage_max[2] = { 0, 0 };
+    // How many slots the array has of each loop over a fixed-size array, which is a copy of
+    // what the loop is over, see GenLoopArray.
+    vector<int> f_loop_arrays;
     vector<int> funstarttables;
     // The C name of each function, by its SubFunction index, see FunName.
     vector<string> fun_names;
@@ -198,6 +202,11 @@ struct CodeGenBase {
     // Whether the code of the function names each of those, which is what decides if it is
     // declared, see Local and DefineFunction.
     vector<bool> local_used;
+    // The locals that have a fixed-size array in them the function indexes at runtime are an
+    // array of Values rather than a variable per slot: which of local_places each has, and its
+    // name.
+    struct LocalArray { int first; int width; string name; };
+    vector<LocalArray> local_arrays;
     set<string> f_names_used;
     // The static type of each slot of every variable, by its index in sids.
     vector<TypeRef> var_types;
@@ -1002,6 +1011,41 @@ struct CodeGenBase {
         local_used[i] = true;
         return local_places[i];
     }
+    // Whether an index into a fixed-size array is a constant that is in range.
+    static const IntConstant *ConstArrayIndex(const Indexing &ix) {
+        auto ic = Is<IntConstant>(ix.index);
+        return ic && ic->integer >= 0 && ic->integer < ArrayLen(ix.object->exptype) ? ic : nullptr;
+    }
+
+    // The variables that have a fixed-size array in them this code indexes at runtime.
+    static set<const SpecIdent *> ArraysIndexed(Node &body) {
+        set<const SpecIdent *> sids;
+        body.Iterate([&](Node *n) {
+            auto ix = Is<Indexing>(n);
+            if (!ix || !ArrayLen(ix->object->exptype) || ConstArrayIndex(*ix)) return;
+            Node *from = ix->object;
+            while (IsStruct(from->exptype->t)) {
+                if (auto idr = Is<IdentRef>(from)) {
+                    sids.insert(idr->sid);
+                    break;
+                } else if (auto dot = Is<Dot>(from)) {
+                    from = dot->child;
+                } else if (auto outer = Is<Indexing>(from)) {
+                    from = outer->object;
+                } else {
+                    break;
+                }
+            }
+        });
+        return sids;
+    }
+
+    // The address of a run of the slots of a local that is an array, see local_arrays.
+    string LocalPtr(int i, int width) {
+        for (int j = 0; j < width; j++) Local(i + j);
+        return cat("&", local_places[i].s);
+    }
+    static string LoopArray(int i) { return cat("_fa", i); }
     // With stack traces on, every write to a local also lands in an array, since that is where
     // a trace dumps them from, see PushFunId.
     bool ShadowLocals() { return runtime_checks >= RUNTIME_STACK_TRACE; }

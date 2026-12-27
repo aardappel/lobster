@@ -94,7 +94,7 @@ args = [ list( ident [ ( `:` \| `::` ) type ] [ `=` exp ] ) ]
 body = ( expstat \| indent stats dedent )
 
 type = [ `const` ] ( `int` \| `float` \| `string` \| `[` type `]` \| `resource` `<` ident `>` \| `void`
-\| ident [ specializers ] )
+\| ident [ specializers ] ) \| type `[` opexp `]`
 
 call = [ specializers ] `(` [ list( exp ) ] `)` [ block [ `fn` block … ] ]
 
@@ -255,6 +255,39 @@ these fields are invisible: they print, serialize and compare like any other. Wh
 allowed on a struct with such fields is what treats all fields as one numeric type: vector
 math (`pixel + pixel`), indexing it like a vector (`p[i]`), and passing it to builtins that
 take a numeric struct.
+
+### Fixed-size arrays
+
+`T[N]` is an array of `N` values of type `T`. Unlike a vector (`[T]`), which is an object of
+its own that can grow, it is like a `struct` with `N` fields that you access by index: stored
+in-line in whatever it is part of, and copied by value.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+class creature:
+    resist = float[4] { 1.0 }     // All 4 elements are 1.0
+    counts = int[3] {}            // All 0
+    parts:string?[2] = {}         // All nil
+    lod:float[3]                  // To be given when constructing one
+
+let c = creature { lod: { 10.0, 20.0, 40.0 } }
+c.resist[2] = 0.5
+c.resist *= 0.9
+for(c.lod) dist, i: print "{i}: {dist}"
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+You construct one with a value per element, a single value for all of them, or nothing for
+the default value of the type. The size is part of the type, and has to be a constant (a
+number, an enum value or a `let` variable that is one, or an expression with those). A function
+that should work for any size leaves out the type of its argument, and uses `a.length`.
+
+An array of numbers does what other structs of numbers do: math (with another array of the same
+type, or a single number), comparisons, and being passed to builtins that take 1 to 4 numbers.
+The type of the elements can be anything though, including other arrays: `float[4][3]` is an
+array of 3 `float[4]`, whose elements are `m[row][column]`.
+
+Since it is copied by value, an array is best kept small when passed to functions (each element
+is an argument), and a function that is to modify one needs to return it, or be given the
+object it is in.
 
 ### Generic UDTs
 
@@ -1377,8 +1410,8 @@ line, which is only recommended when very short, e.g. `if a < 0: 0 else: a`
 `for` is the only built-in construct taking 0 to 2 arguments to the block: the element
 being iterated over, and iteration index.
 
-We can iterate over vectors (each element), strings (each byte), or integers (values
-0..N-1):
+We can iterate over vectors and fixed-size arrays (each element), strings (each byte), or
+integers (values 0..N-1):
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
 for("hello") a, i:
