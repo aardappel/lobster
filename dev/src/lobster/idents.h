@@ -1086,7 +1086,9 @@ struct SymbolTable {
         const Function *f = nullptr;  // The function, for an argument of one.
         string_view name;             // The field or argument it is about, empty if none.
         const char *tail = nullptr;   // The rest of the phrase, after the type.
-        const Line *line = nullptr;   // What asked for it, if not the type's own line.
+        // What asked for it, if not the type's own line. Only given for a default value: the
+        // call or constructor that left it out, see TypeCheckBase::EvaluatedAt.
+        const Line *line = nullptr;
     };
     vector<ResolveContext> resolve_context;
 

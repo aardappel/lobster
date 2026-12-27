@@ -420,6 +420,8 @@ enum BuiltinCodegen {
     BCG_DIV,
     BCG_TYPE_ID,
     BCG_VM_COMPILED_MODE,
+    BCG_SRC_FILE,
+    BCG_SRC_LINE,
     BCG_PASS,
     BCG_STRING,
 };

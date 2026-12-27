@@ -212,6 +212,19 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
             ErrorAlways(node, NatCallMsg("too many arguments for ", node.nf, node));
             return GiveUp(node);
         }
+        if (auto cg = node.nf->def.codegen; cg == BCG_SRC_FILE || cg == BCG_SRC_LINE) {
+            auto &at = EvaluatedAt(node);
+            Node *c;
+            if (cg == BCG_SRC_LINE) {
+                c = new IntConstant(node.line, at.line);
+            } else {
+                // Imports use / on every platform, the main file may have been given with a \ too.
+                auto &path = parser.lex.filenames[at.fileidx].first;
+                c = new StringConstant(node.line, path.substr(path.find_last_of("/\\") + 1));
+            }
+            delete &node;
+            return c->TypeCheck(ASTChecker(), 1, {});
+        }
         vector<TypeRef> argtypes(node.children.size());
         for (auto [i, c] : enumerate(node.children)) {
             auto &arg = node.nf->args[i];

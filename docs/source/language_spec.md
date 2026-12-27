@@ -1523,6 +1523,17 @@ A default is evaluated at the call site each time it is used, after the
 explicit arguments, in the caller's context (it may read variables that were
 visible at the function's declaration).
 
+The builtins `src_file()` (a `string`) and `src_line()` (an `int`) are
+constants that give a location in the source: the name of the file, without
+directories, and the line in it, counted from 1. That is the location of the
+call to the builtin, except in a default value, of a parameter or of a field,
+where it is that of the call or constructor that left the value out. If that is
+in turn written in a default value, it is that of the one that left out that
+value, and so on. The location of a call or constructor that spans several lines
+is the line of the name of what is called or constructed. A function value
+written in a default value is not part of it for this purpose: like the body of
+any other function, it gives the location of the calls to the builtins in it.
+
 ### Multiple return values and tuples
 
 A function may return several values (`return a, b`, declared `-> A, B`).

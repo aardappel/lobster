@@ -959,6 +959,20 @@ Default arguments are simple substitution, writing `da(1, 2)` is exactly the sam
 as writing `da(1, 2, x + 1)`. That's why you can even use variables in these
 default arguments, as long as they're in scope when called.
 
+It is also how a function can know where it was called from, using the builtins
+`src_file()` and `src_line()`, which give the file name and line they're on:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def info(msg, file = src_file(), line = src_line()):
+    print "{file}({line}): {msg}"
+
+info("hello")
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+This prints the location of the call to `info`, e.g. `game.lobster(4): hello`. They're
+constants, so this costs nothing beyond passing the arguments. The same goes for the
+default value of a field, which gives the location of the constructor that leaves it out.
+
 
 ### Operator overloading.
 

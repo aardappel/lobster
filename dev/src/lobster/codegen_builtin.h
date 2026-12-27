@@ -566,6 +566,11 @@ struct CodeGenBuiltin : virtual CodeGenBase {
             case BCG_VM_COMPILED_MODE:
                 EmitCompiledMode(rets);
                 return true;
+            case BCG_SRC_FILE:
+            case BCG_SRC_LINE:
+                // The typechecker replaced these with a constant.
+                assert(false);
+                return false;
             case BCG_PASS:
                 // Does nothing, which is best done by emitting nothing at all.
                 return true;

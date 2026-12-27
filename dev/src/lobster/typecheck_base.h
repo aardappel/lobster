@@ -279,6 +279,19 @@ struct TypeCheckBase {
         add_resolve_contexts(0);
     }
 
+    // The location `n` is evaluated for, which is its own, unless it is in a default value:
+    // then it is that of the call or constructor that left the value out. If that is in a
+    // default value in turn, the outermost one counts. A function value written in a default
+    // is a function (and thus a scope) of its own, and may be shared by all that leave it out,
+    // so has its own location.
+    const Line &EvaluatedAt(const Node &n) {
+        auto &rcs = st.resolve_context;
+        for (auto i = scopes.back().resolve_context_size; i < rcs.size(); i++) {
+            if (rcs[i].line) return *rcs[i].line;
+        }
+        return n.line;
+    }
+
     // Errors don't stop typechecking: they get collected (see Lex::Report), and the code that
     // hit one carries on, with the error type (see V_ERROR) standing in for whatever it could
     // not type. That type converts to and from anything (see UnConvertsTo), and an error

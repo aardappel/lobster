@@ -1408,6 +1408,16 @@ BUILTIN(program_name, "", "", "S",
     return vm.NewString(vm.GetProgramName());
 }
 
+BUILTIN_CODEGEN(BCG_SRC_FILE, src_file, "", "", "S",
+    "the name (without directories) of the source file this call is in, as a compile time"
+    " constant. In the default value of an argument (or field), that of the call (or constructor)"
+    " that left it out, so a function with an argument file = src_file() knows where it was called"
+    " from.");
+
+BUILTIN_CODEGEN(BCG_SRC_LINE, src_line, "", "", "I",
+    "the line (starting at 1) this call is on, as a compile time constant. In the default value of"
+    " an argument (or field), that of the call (or constructor) that left it out, see src_file.");
+
 BUILTIN_CODEGEN(BCG_VM_COMPILED_MODE, vm_compiled_mode, "", "", "B",
     "returns if the VM is running in compiled mode (Lobster -> C++), or false for JIT.");
 

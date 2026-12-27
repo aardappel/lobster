@@ -43,6 +43,7 @@ import .exceptions
 import .geometry
 import .misc
 import .modules
+import .src_location
 import .noeffect
 import .errors
 import .errorfiles
