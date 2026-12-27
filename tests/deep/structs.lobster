@@ -469,4 +469,184 @@ def structs_tests():
     def take_vec2i(v:vec2<int>): return v.x + v.y
     test_eq(take_vec2i(int2 { 1, 2 }), 3)
 
+// The element variable of a `for` over structs is a copy, whose fields can't be assigned.
+class LoopCopyRef:
+    n:int
+
+struct LoopCopyMixed:
+    pos:int2
+    ref:LoopCopyRef
+    nums:[int]
+
+abstract struct LoopCopyShape
+
+struct LoopCopyCircle : LoopCopyShape
+    radius:int
+
+struct LoopCopyBox : LoopCopyShape
+    size:int2
+
+def loop_copy_bump(p:int2):
+    p.x += 100
+    return p.x
+
+def loop_copy_reset(xs):
+    for(xs) x: x.n = 0
+
+def loop_copy_tests():
+    suite("loop copy")
+
+    // The whole variable can be assigned, which leaves the element as it is.
+    let v = [ int2 { 1, 2 }, int2 { 3, 4 } ]
+    var sum = int2_0
+    for(v) p:
+        p += 10
+        p = p * 2
+        sum += p
+    test_eq(sum, int2 { 48, 52 })
+    test_seq(v, [ int2 { 1, 2 }, int2 { 3, 4 } ])
+    // The two ways to modify a field: of a copy, and of the element.
+    let copies = []
+    for(v) p:
+        var q = p
+        q.x = 0
+        copies.push(q)
+    test_seq(copies, [ int2 { 0, 2 }, int2 { 0, 4 } ])
+    for(v) p, i:
+        v[i].x += p.y
+        v[i][1] = i
+    test_seq(v, [ int2 { 3, 0 }, int2 { 7, 1 } ])
+    // A function that modifies its own parameter can be passed the variable.
+    sum = int2_0
+    for(v) p: sum += int2 { loop_copy_bump(p), p.x }
+    test_eq(sum, int2 { 210, 10 })
+
+    // What a field refers to is shared with the element.
+    let mixed = [ LoopCopyMixed { int2_0, LoopCopyRef { 0 }, [ 1 ] } ]
+    for(mixed) m:
+        m.ref.n = 5
+        m.nums[0]++
+        m.nums.push(3)
+    for(mixed): _.ref.n += 1
+    test_eq(mixed[0].ref.n, 6)
+    test_seq(mixed[0].nums, [ 2, 3 ])
+
+    // Elements that are references.
+    let refs = [ LoopCopyRef { 1 }, LoopCopyRef { 2 } ]
+    for(refs) r, i: r.n += i
+    for(refs): _.n *= 10
+    test_eq(refs[0].n, 10)
+    test_eq(refs[1].n, 30)
+    loop_copy_reset(refs)
+    test_eq(refs[1].n, 0)
+    let vecs = [ [ 1, 2 ], [ 3 ] ]
+    for(vecs) xs: xs[0] = 9
+    test_seq(vecs, [ [ 9, 2 ], [ 9 ] ])
+
+    // Replacing a member of a struct family by a modified copy.
+    let shapes:[LoopCopyShape] = [ LoopCopyCircle { 1 }, LoopCopyBox { int2_1 } ]
+    for(shapes) shape, i:
+        switch shape:
+            case LoopCopyCircle:
+                var c = shape
+                c.radius = 7
+                shapes[i] = c
+            case LoopCopyBox:
+                var b = shape
+                b.size.y = 8
+                shapes[i] = b
+    test_eq("{shapes}", "[LoopCopyCircle\{7\}, LoopCopyBox\{int2\{1, 8\}\}]")
+
+    guard not vm_compiled_mode()
+    let copy_error = " is a copy of a vector element: "
+    // Fields, nested fields, elements, and every kind of assignment.
+    expect_errors("""
+        struct outer:
+            a:int2
+            k:int
+        let v = [ outer { int2 { 0, 0 }, 1 } ]
+        for(v) p: p.k = 1
+        for(v) p, j: p.k += j
+        for(v) p: p.k++
+        for(v) p: --p.k
+        for(v) p: p.a.x = 1
+        for(v) p: p.a[1] = 1
+        for(v) p: p.a = int2 { 1, 1 }
+        for(v) p: p.a += 1
+        for(v) p: p.a.x, p.k = 1, 2
+        for(v) (p::outer): k = 1
+        for(v) p:
+            let f = fn: p.k = 1
+            f()
+        let n = [ int2 { 0, 0 } ]
+        for(n) p: p[0] = 1
+        for(n) p: p[rnd(2)] |= 1
+        let z:float = "s"
+        return 1
+        """, [ "cannot modify `p.k`, loop variable `p`" + copy_error +
+                   "use `v[i].k` to modify the element (`i` being a second loop variable), " +
+                   "or a `var` initialized with `p` to modify a copy",
+               "cannot modify `p.k`, loop variable `p`" + copy_error +
+                   "use `v[j].k` to modify the element, " +
+                   "or a `var` initialized with `p` to modify a copy",
+               "cannot modify `p.k`",
+               "cannot modify `p.k`",
+               "use `v[i].a.x` to modify the element",
+               "use `v[i].a[1]` to modify the element",
+               "use `v[i].a` to modify the element",
+               "use `v[i].a` to modify the element",
+               "cannot modify `p.k`",
+               "cannot modify `p.a.x`",
+               "cannot modify `p.k`",
+               "cannot modify `p.k`",
+               "cannot modify `p[0]`",
+               "cannot modify `p[..]`",
+               "requires type `float`, got `string`" ])
+    // Implicit loop variables, vectors reached in other ways, and ones that can't be.
+    expect_errors("""
+        class holder:
+            items = [ int2 { 0, 0 } ]
+        def make(): return [ int2 { 0, 0 } ]
+        let h = holder {}
+        let nested = [ [ int2 { 0, 0 } ] ]
+        for(h.items): _.x = 1
+        for h.items: _a.x = _b
+        for(nested) n: for(n) p: p.x = 1
+        for(nested[0]) p: p.x = 1
+        for(make()) p: p.x = 1
+        let z:float = "s"
+        return 1
+        """, [ "loop variable `_`" + copy_error + "use `h.items[i].x`",
+               "loop variable `_a`" + copy_error + "use `h.items[_b].x`",
+               "use `n[i].x`",
+               "use `nested[0][i].x`",
+               "loop variable `p`" + copy_error + "use a `var` initialized with `p`",
+               "requires type `float`, got `string`" ])
+    // Only the specialization of a generic function for structs is an error.
+    expect_errors("""
+        class ref:
+            x = 0
+        def f(xs):
+            for(xs) x: x.x = 1
+        f([ ref {} ])
+        f([ int2 { 0, 0 } ])
+        return 1
+        """, [ "cannot modify `x.x`" ])
+    // An element can't be known to be a particular member of a struct family.
+    expect_errors("""
+        abstract struct shape
+        struct circle : shape
+            radius:int
+        struct box : shape
+            size:int
+        let shapes:[shape] = [ circle { 1 } ]
+        for(shapes) s:
+            switch s:
+                case circle: s.radius = 2
+                case box(size): size = 2
+        return 1
+        """, [ "cannot modify `s.radius`, loop variable `s`" + copy_error + "use a `var`",
+               "cannot modify `s.size`, loop variable `s`" + copy_error + "use a `var`" ])
+
 structs_tests()
+loop_copy_tests()

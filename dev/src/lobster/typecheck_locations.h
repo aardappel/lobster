@@ -389,6 +389,37 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         return nullptr;
     }
 
+    // `n`, which gets written to, is part of the struct in the element variable `sid` of a `for`
+    // loop, so the write would never reach the vector.
+    void LoopCopyError(const Node &n, const SpecIdent &sid) {
+        LValContext lv(n);
+        auto name = lv.Name();
+        string elem;
+        for (auto [i, def] : enumerate(definestack)) {
+            auto fle = Is<ForLoopElem>(SkipCoercions(def->child));
+            if (!fle || def->tsids[0].sid != &sid) continue;
+            LValContext vec(*SkipCoercions(fle->iter));
+            // Elements of a temporary can't be reached any other way.
+            if (!vec.IsValid()) continue;
+            // The definition of the index variable, if the loop has one, follows the element's.
+            auto idef = i + 1 < definestack.size() ? definestack[i + 1] : nullptr;
+            auto has_index = idef && Is<ForLoopCounter>(idef->child);
+            elem = cat("use ",
+                       Q(cat(vec.Name(), "[", has_index ? idef->tsids[0].sid->id->name : "i", "]",
+                             name.substr(sid.id->name.size()))),
+                       " to modify the element",
+                       has_index ? "" : cat(" (", Q("i"), " being a second loop variable)"), ", or ");
+        }
+        // What is only known about the type of the copy would not hold for the element, since
+        // flow typing does not apply to elements.
+        for (auto &flow : flowstack) {
+            if (!flow.now->Equal(*flow.old) && lv.IsPrefix(flow)) elem.clear();
+        }
+        Error(n, "cannot modify ", Q(name), ", loop variable ", Q(sid.id->name),
+                 " is a copy of a vector element: ", elem.empty() ? "use " : elem, "a ", Q("var"),
+                 " initialized with ", Q(sid.id->name), " to modify a copy");
+    }
+
     // `overwritetype` is what an assignment stores, see AssignEvent.
     void CheckLval(Node *n, TypeRef overwritetype = {}) {
         // This can happen due to late specialization of GenericCall.
@@ -403,13 +434,19 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             idr->sid->id->single_assignment = false;
         } else {
             auto fn = n;
+            // Whether what is written is part of the variable itself, rather than of an object
+            // or vector that a field of it refers to.
+            auto in_var = true;
             for (;;) {
                 if (auto dot = Is<Dot>(fn)) fn = dot->child;
                 else if (auto idx = Is<Indexing>(fn)) fn = idx->object;
                 else break;
+                if (!IsStruct(fn->exptype->t)) in_var = false;
             }
             if (auto idr = Is<IdentRef>(fn)) {
-                if (IsStruct(idr->exptype->t)) {
+                if (idr->sid->id->loop_var) {
+                    if (in_var) LoopCopyError(*n, *idr->sid);
+                } else if (IsStruct(idr->exptype->t)) {
                     idr->sid->id->StructAssign(parser.lex,&fn->line);
                 }
             }

@@ -69,7 +69,8 @@ struct Ident : Named {
 
     bool predeclaration = false;
     bool preferfree = false;
-    // A for loop variable, which is not declared with let or var, so gets no suggestion to.
+    // A for loop variable, which is not declared with let or var, so gets no suggestion to. If
+    // a struct, its fields cannot be assigned, see TypeChecker::LoopCopyError.
     bool loop_var = false;
 
     SpecIdent *cursid = nullptr;

@@ -1284,9 +1284,17 @@ with the element at that index (a copy of a struct element, a reference for a
 reference element). The first loop variable is the element, the second the
 index; at most two, each assignable in the body (a fresh binding per
 iteration); `(x::T)` puts the element's fields in scope. With no loop
-variables, `_` and `_name` in the body declare them (see Function values);
-the form without parentheses around the iterable takes no loop variables.
-The body is a block scope.
+variables, `_` and `_name` in the body declare them (see Function values), and
+these cannot be assigned; the form without parentheses around the iterable
+takes no loop variables. The body is a block scope.
+
+If the element is a struct, assigning any of the element variable's fields (at
+any nesting, including indexed elements of numeric structs, and by compound
+assignment or `++`/`--`) is an error ("loop variable `x` is a copy of a vector
+element"), also when the variable itself has been assigned before: it would not
+modify the element. `v[i].f = e` does, and a `var` initialized with the element
+variable is a copy that can be modified. The contents of a class instance or
+vector that a field refers to may be modified.
 
 ### break, continue
 

@@ -2491,6 +2491,7 @@ struct Parser {
                               " with existing arguments");
                     }
                     id->constant = true;
+                    id->loop_var = true;
                     ForLoopVar(bs.implicits, id->cursid, type, bs.block->children);
                     bs.implicits++;
                 } else {

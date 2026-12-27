@@ -1348,6 +1348,19 @@ for("hello") a, i:
 
 Here `a` will contain the 5 characters and `i` will be just `0` to `4`.
 
+If the elements of a vector are structs, the loop variable is a copy of the element, so
+to modify the element, index the vector. Assigning a field of the loop variable is an
+error, since that would only modify the copy:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+let v = [ int2 { 1, 2 }, int2 { 3, 4 } ]
+for(v) p, i:
+    v[i].x = p.y    // Modifies the vector.
+    p.x = p.y       // Error!
+    var q = p       // A copy to modify, if that is what you need.
+    q.x = q.y
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 The module `std` contains further useful loop constructs on top of `for`, like
 `map`, `filter`, and `exists` etc.
 
