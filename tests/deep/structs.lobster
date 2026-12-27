@@ -469,6 +469,20 @@ def structs_tests():
     def take_vec2i(v:vec2<int>): return v.x + v.y
     test_eq(take_vec2i(int2 { 1, 2 }), 3)
 
+    // The fields of a `let` struct can't be written to, the objects and vectors they refer to can.
+    class LetRef:
+        x = 1
+    struct LetHolder:
+        o:LetRef
+        v:[int]
+    let holder = LetHolder { LetRef {}, [ 1, 2 ] }
+    holder.o.x = 5
+    holder.v[1] += 5
+    test_eq("{holder}", "LetHolder\{LetRef\{5\}, [1, 7]\}")
+    if not vm_compiled_mode():
+        let _, holder_err = compile_run_code("class A:\n    x = 1\nstruct S:\n    a:A\nlet s = S \{ A \{\} \}\ns.a = A \{\}\nreturn 1", [])
+        test_true(holder_err and holder_err.find_string("constant struct") >= 0)
+
 // The element variable of a `for` over structs is a copy, whose fields can't be assigned.
 class LoopCopyRef:
     n:int

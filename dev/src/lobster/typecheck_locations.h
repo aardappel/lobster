@@ -478,19 +478,18 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             // single_assignment make the wrong decision?
             idr->sid->id->single_assignment = false;
         } else {
+            // What is reached thru an object or vector is not part of the variable.
             auto fn = n;
-            // Whether what is written is part of the variable itself, rather than of an object
-            // or vector that a field of it refers to.
-            auto in_var = true;
             for (;;) {
-                if (auto dot = Is<Dot>(fn)) fn = dot->child;
-                else if (auto idx = Is<Indexing>(fn)) fn = idx->object;
-                else break;
-                if (!IsStruct(fn->exptype->t)) in_var = false;
+                auto dot = Is<Dot>(fn);
+                auto idx = Is<Indexing>(fn);
+                auto from = dot ? dot->child : idx ? idx->object : nullptr;
+                if (!from || !IsStruct(from->exptype->t)) break;
+                fn = from;
             }
             if (auto idr = Is<IdentRef>(fn)) {
                 if (idr->sid->id->loop_var) {
-                    if (in_var) LoopCopyError(*n, *idr->sid);
+                    LoopCopyError(*n, *idr->sid);
                 } else if (IsStruct(idr->exptype->t)) {
                     idr->sid->id->StructAssign(parser.lex,&fn->line);
                 }
