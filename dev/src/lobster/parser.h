@@ -686,7 +686,7 @@ struct Parser {
                 Error("can only declare a single variable in condition");
         }
         if (IsNext(T_ASSIGN)) {
-            def->child = iscond ? ParseOpExp(5 /* no and/or */) : ParseMultiRet(ParseOpExp());
+            def->child = iscond ? ParseOpExp(7 /* no and/or */) : ParseMultiRet(ParseOpExp());
         } else if (iscond) {
             Error("variable definition in condition must have initializer");
             def->child = ErrorExp();
@@ -1696,15 +1696,18 @@ struct Parser {
         }
     }
 
-    Node *ParseOpExp(int level = 6) {
+    Node *ParseOpExp(int level = 9) {
         static TType ops[][4] = {
             { T_MULT, T_DIV, T_MOD, T_NONE },
             { T_PLUS, T_MINUS, T_NONE, T_NONE },
             { T_ASL, T_ASR, T_NONE, T_NONE },
-            { T_BITAND, T_BITOR, T_XOR, T_NONE },
+            { T_BITAND, T_NONE, T_NONE, T_NONE },
+            { T_XOR, T_NONE, T_NONE, T_NONE },
+            { T_BITOR, T_NONE, T_NONE, T_NONE },
             { T_LT, T_GT, T_LTEQ, T_GTEQ },
             { T_EQ, T_NEQ, T_NONE, T_NONE },
-            { T_AND, T_OR, T_NONE, T_NONE },
+            { T_AND, T_NONE, T_NONE, T_NONE },
+            { T_OR, T_NONE, T_NONE, T_NONE },
         };
         unique_ptr<Node> exp(level ? ParseOpExp(level - 1) : ParseOperand());
         TType *o = &ops[level][0];
@@ -1753,7 +1756,7 @@ struct Parser {
             case T_DECR:  return new PreDecr(lex, UnaryArg());
             case T_NOT:  // Different precedence.
                 lex.Next();
-                return new Not(lex, ParseOpExp(5));
+                return new Not(lex, ParseOpExp(7));
             default:
                 return ParseDeref();
         }

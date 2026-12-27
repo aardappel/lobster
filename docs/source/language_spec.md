@@ -714,7 +714,7 @@ Expressions
     opexpr   = binary expression over operands, levels below
     operand  = unary (`is` type)?
     unary    = `-` unary | `~` unary | `++` unary | `--` unary
-             | `not` opexpr(level 5)
+             | `not` opexpr(level 7)
              | postfix
     postfix  = factor ( `.` ident callargs? | `[` expr `]` | `++` | `--` )*
 
@@ -723,12 +723,15 @@ Binary operators, from tightest to loosest, all left associative:
     0: `*`  `/`  `%`
     1: `+`  `-`
     2: `<<` `>>`
-    3: `&`  `|`  `^`
-    4: `<`  `>`  `<=` `>=`
-    5: `==` `!=`
-    6: `and` `or`
+    3: `&`
+    4: `^`
+    5: `|`
+    6: `<`  `>`  `<=` `>=`
+    7: `==` `!=`
+    8: `and`
+    9: `or`
 
-`not` takes as its operand an expression of level 5 (so `not a == b` is
+`not` takes as its operand an expression of level 7 (so `not a == b` is
 `not (a == b)`, while `not a and b` is `(not a) and b`). The prefix operators
 `-` `~` `++` `--` bind tighter than all binary operators and apply to a unary
 expression, so `-a * b` is `(-a) * b`, but they bind looser than postfix
@@ -737,9 +740,10 @@ the prefix operators and tighter than every binary operator: `-x is int` is
 `(-x) is int`, `a + b is int` is `a + (b is int)`, and `not x is int` is
 `not (x is int)`. Postfix `++`/`--` end a postfix chain (nothing can follow
 them). Comparisons chain as ordinary left-associative binary operators:
-`1 < 2 < 3` is `(1 < 2) < 3`. `&`, `|` and `^` share one level: `a | b & c` is
-`(a | b) & c`. `and` and `or` share one level: `a or b and c` is
-`(a or b) and c`.
+`1 < 2 < 3` is `(1 < 2) < 3`. `and` binds tighter than `or`: `a or b and c` is
+`a or (b and c)`. `&` binds tighter than `^`, which binds tighter than `|`:
+`a | b ^ c & d` is `a | (b ^ (c & d))`. Unlike in C, all three bind tighter
+than the comparisons: `a & b == c` is `(a & b) == c`.
 
 Assignment is only parsed at the top of an expression (`expr`), i.e. in a
 statement, a parenthesized expression, a call argument, an initializer, or
@@ -935,11 +939,12 @@ Struct values cannot be tested (error in `if`, `while`, `not`, `and`/`or`,
 
 `a and b`: evaluates `a`; if false, the value is `a`, else `b`. `a or b`:
 evaluates `a`; if true, the value is `a`, else `b`. The type is the union
-(without coercion) of the operand types, where a nilable left operand of `or`
-contributes its non-nil type, and an `and` that is itself the left operand of
-an `or` contributes only its right operand's type (`(a and b) or c` is typed
-from `b` and `c`); if there is no union, or one operand is an enum and the
-other a plain `int` or a different enum, both operands are converted to
+(without coercion) of the operand types, where every operand of an `or` chain
+but the last contributes only what it can be when true: its non-nil type if it
+is nilable, and for an `and` what its right operand can be (so `a and b or c`
+is typed from `b` and `c`, while `a or b and c`, which can yield a false `b`,
+is typed from all three); if there is no union, or one operand is an enum and
+the other a plain `int` or a different enum, both operands are converted to
 `bool` (`1`/`0` by truth) and the result is `bool`. Thus `n or 1` with
 `n:string?` is `true` of type `bool`, as is `1 or nil`, `0 or 2.5` is
 `true`, and `true and 5` is `true` (not `5`). A bare `nil` (or a variable
@@ -1178,8 +1183,8 @@ statement discards its value.
 ### if, elif, else
 
     ifstmt = `if` cond `:` body (NL `elif` cond `:` body)* (NL `else` `:` body)?
-    cond   = expr | (`let` | `var`) ident (`:` type)? `=` opexpr
-             (`and` (`let` | `var`) ident ... `=` opexpr)*
+    cond   = expr | (`let` | `var`) ident (`:` type)? `=` opexpr(level 7)
+             (`and` (`let` | `var`) ident ... `=` opexpr(level 7))*
 
 The condition is any expression except a struct value; it is tested for truth.
 `elif`/`else` must start a line at the same indentation as the `if` (or follow
@@ -1469,8 +1474,12 @@ function:
 - After `if x:` (and inside `x and ...`), a nilable `x` has its non-nil type
   in the true branch; after `if not x:` or `if x == nil:` in the false branch
   (`x != nil` the true branch). Chains of `and` promote for later operands and
-  the true branch; `or` promotes for the false branch. Only chains of one
-  operator kind are analyzed.
+  the true branch; `or` promotes for later operands and the false branch what
+  its operands establish when false (so in `x == nil or x.f and x.g`, `x` is
+  non-nil in both operands of the `and`). An `or` establishes nothing by being
+  true, nor an `and` by being false, also as an operand of the other: after
+  `if x and (y or z):`, only `x` is promoted in the true branch, and after
+  `if x == nil or y and z:`, only `x` in the false branch.
 - After `if x is T:`, `x` has type `T` in the true branch (for a nilable `x`,
   `x is T` with non-nilable `T` also excludes nil).
 - `assert x` promotes `x` for the following code (nil excluded, `is` applied).

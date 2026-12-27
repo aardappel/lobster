@@ -91,6 +91,16 @@ def errors_tests():
                  "assertion failed: n - (n - 1) == 5 or -(n + 1) == 4")
     expect_error("let n = 3\nreturn assert n == 1 and (n == 2 or n == 3)",
                  "assertion failed: n == 1 and (n == 2 or n == 3)")
+    expect_error("let n = 3\nreturn assert n == 1 or n == 3 and n > 5",
+                 "assertion failed: n == 1 or n == 3 and n > 5")
+    expect_error("let n = 3\nreturn assert (n == 1 or n == 3) and n > 5",
+                 "assertion failed: (n == 1 or n == 3) and n > 5")
+    expect_error("let n = 3\nreturn assert not (n or n and 0)",
+                 "assertion failed: not (n or n and 0)")
+    expect_error("let n = 3\nreturn assert (n | 4) & 8 == n | 4 & 8",
+                 "assertion failed: (n | 4) & 8 == n | 4 & 8")
+    expect_error("let n = 3\nreturn assert n ^ 1 & 2 | 4 == (n | 4) ^ (1 | 2)",
+                 "assertion failed: n ^ 1 & 2 | 4 == (n | 4) ^ (1 | 2)")
     expect_error("struct P:\n    x:int\n    y:int\nlet p = P \{ 1, 2 \}\n" +
                  "return assert P \{ 3, 4 \} == p and p.x + p.y == 5",
                  "assertion failed: P \{ 3, 4 \} == p and p.x + p.y == 5")
@@ -489,6 +499,19 @@ def errors_tests():
     expect_error("class N:\n    v = 1\nlet x:N? = nil\n" +
                  "if (x and x.v) or rnd(2): return x.v\nreturn 0",
                  "dereferencing nillable")
+    // The same with `and` binding tighter than `or` rather than parentheses.
+    expect_error("class N:\n    v = 1\nlet x:N? = nil\n" +
+                 "if rnd(2) or x and x.v: return x.v\nreturn 0",
+                 "dereferencing nillable")
+    expect_error("class N:\n    v = 1\nlet x:N? = nil\n" +
+                 "if rnd(2) and x == nil or rnd(2): return 0\nreturn x.v",
+                 "dereferencing nillable")
+    expect_error("class N:\n    v = 1\nvar x:N? = nil\n" +
+                 "def clear():\n    x = nil\n    return true\n" +
+                 "if x == nil or clear() and rnd(2): return 0\nreturn x.v",
+                 "dereferencing nillable")
+    expect_error("let a = nil::string\nlet b = nil::string\nlet c:string = a or b and \"c\"\n" +
+                 "return c", "requires type")
 
     // Malformed float exponents and out-of-range unicode_to_string codepoints.
     expect_error("return 1.5e+", "float exponent has no digits")

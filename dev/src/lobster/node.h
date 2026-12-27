@@ -844,11 +844,14 @@ struct NodePrinter {
     enum {
         P_NONE = -100,  // A place any expression can go, like between brackets.
         P_STATEMENT = -10,
-        P_ANDOR = 0,
+        P_OR = 0,
+        P_AND = 3,
         P_NOT = 5,
         P_EQ = 10,
         P_CMP = 20,
-        P_BIT = 30,
+        P_BITOR = 30,
+        P_XOR = 33,
+        P_BITAND = 36,
         P_SHIFT = 40,
         P_ADD = 50,
         P_MUL = 60,
@@ -866,12 +869,15 @@ struct NodePrinter {
 
     static int Prec(const Node &n) {
         if (IsCoercion(n)) return Prec(*((const Unary &)n).child);
-        if (Is<And>(n) || Is<Or>(n)) return P_ANDOR;
+        if (Is<Or>(n)) return P_OR;
+        if (Is<And>(n)) return P_AND;
         if (Is<Not>(n)) return P_NOT;
         if (Is<Equal>(n) || Is<NotEqual>(n)) return P_EQ;
         if (Is<LessThan>(n) || Is<GreaterThan>(n) || Is<LessThanEq>(n) || Is<GreaterThanEq>(n))
             return P_CMP;
-        if (Is<BitAnd>(n) || Is<BitOr>(n) || Is<Xor>(n)) return P_BIT;
+        if (Is<BitOr>(n)) return P_BITOR;
+        if (Is<Xor>(n)) return P_XOR;
+        if (Is<BitAnd>(n)) return P_BITAND;
         if (Is<ShiftLeft>(n) || Is<ShiftRight>(n)) return P_SHIFT;
         if (Is<Plus>(n) || Is<Minus>(n)) return P_ADD;
         if (Is<Multiply>(n) || Is<Divide>(n) || Is<Mod>(n)) return P_MUL;

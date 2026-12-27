@@ -103,9 +103,9 @@ condexp = exp \| vardef
 
 exp = opexp [ ( `=` \| `+=` \| `-=` \| `*=` \| `/=` \| `%=` ) exp ]
 
-opexp = unary [ ( `*` \| `/` \| `%` \|\| `+` \| `-` \|\| `<` \| `>` \| `>=` \|
-`<=` \|\| `==` \| `!=` \|\| `&` \| `|` \| `and` \| `or` \| \^ \|
-`<<` \| `>>`) unary ]
+opexp = unary [ ( `*` \| `/` \| `%` \|\| `+` \| `-` \|\| `<<` \| `>>` \|\|
+`&` \|\| \^ \|\| `|` \|\| `<` \| `>` \| `>=` \| `<=` \|\| `==` \| `!=` \|\|
+`and` \|\| `or` ) unary ]
 
 unary = ( `-` \| `++` \| `--` \| \~ \| `not` ) unary \| deref
 
@@ -443,6 +443,9 @@ The increment and decrement operators `++` and `--` work either as prefix
 any lvalues.
 
 Bitwise operators `& | ^ ~ << >>` behave like they do in any other language.
+From higher to lower precedence they are `<< >>`, `&`, `^` and `|`, all below `+ -`
+but, unlike in C, above the comparison operators, so `flags & mask == mask` needs no
+parentheses.
 
 ### Comparison and Logical Operators
 
@@ -454,11 +457,12 @@ in particular for `vector` and `class` compare *by reference*, i.e they will
 give true only if both sides refer to the same object (*object identity*). To
 test for *structural identity* instead, use the built-in function `equal`.
 
-The logical operators `and` and `or` are the next lower level of precedence,
-and both short-circuit: `a or b` returns `a` if it is not a false value (one
-of `0 0.0 nil`), and `b` otherwise. `a and b` returns `a` if it is a false
-value, `b` otherwise. The unary operator `not` turns false values into `1`
-and others into `0`.
+The logical operators `and` and, below it, `or` have the lowest precedence, so
+`a or b and c` means `a or (b and c)`. Both short-circuit: `a or b` returns `a`
+if it is not a false value (one of `0 0.0 nil`), and `b` otherwise. `a and b`
+returns `a` if it is a false value, `b` otherwise. The unary operator `not` turns
+false values into `1` and others into `0`. It binds tighter than `and` and `or`, but
+looser than all others: `not a == b` means `not (a == b)`.
 
 The `is` operator returns true if the left hand side value is of the type
 specified on the right, e.g. `x is float`. For a class, a value of any of its

@@ -87,6 +87,32 @@ def nil_tests():
     let andn = nil and m1
     test_true(andn == nil)
 
+    // An `and` that ends an `or` chain can yield its false operand, so nil here. One that is
+    // followed by another `or` cannot.
+    test_eq(maybe(0) or maybe(1) and "w", "w")
+    test_true((maybe(0) or maybe(0) and "w") == nil)
+    test_eq(slen(maybe(0) or maybe(0) and "w" or "dflt"), 4)
+    test_eq(slen(maybe(0) or maybe(1) and maybe(1) or "dflt"), 1)
+    // What an operand of `or` establishes by being false holds in all of an `and` chain that
+    // follows it, and past the condition, whatever the chain does.
+    class Link:
+        val = 1
+        next:Link? = nil
+    def nil_or_next(l:Link?, v:int): return l == nil or l.next and l.next.val == v
+    test_true(nil_or_next(Link { next: Link { val: 2 } }, 2))
+    test_true(not nil_or_next(Link { next: Link {} }, 2))
+    test_true(not nil_or_next(Link {}, 2))
+    test_true(nil_or_next(nil, 2))
+    def val_unless(l:Link?, a:int, b:int) -> int:
+        if l == nil or a and b: return 0
+        return l.val
+    test_eq(val_unless(Link {}, 1, 0), 1)
+    test_eq(val_unless(Link {}, 1, 1), 0)
+    test_eq(val_unless(nil, 0, 0), 0)
+    def val_when(l:Link?, a:int, b:int): return if l and (a or b): l.val else: 0
+    test_eq(val_when(Link {}, 0, 1), 1)
+    test_eq(val_when(Link {}, 0, 0), 0)
+
     // Unconditional assignment un-nils a variable for the rest of the block.
     var progressive = nil::string
     test_true(progressive == nil)

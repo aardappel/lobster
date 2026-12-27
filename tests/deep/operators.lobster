@@ -31,8 +31,8 @@ def operators_tests():
     test_approx(4.0 % 1.5, 1.0)
     test_approx(-4.0 % 1.5, -1.0)  // fmod semantics: sign of the dividend.
 
-    // Precedence: * / % over + -, over << >>, over & | ^, over comparisons,
-    // over == !=, over and/or.
+    // Precedence: * / % over + -, over << >>, over &, over ^, over |, over < > <= >=,
+    // over == !=, over and, over or.
     test_eq(2 + 3 * 4, 14)
     test_eq(10 - 4 - 3, 3)          // Left associative.
     test_eq(24 / 4 / 2, 3)
@@ -55,14 +55,51 @@ def operators_tests():
     let isv = [ 1 ]
     test_true(-isv[0] is int)
     test_true(isv.length is int)
-    // & | ^ are a single precedence level, left associative.
+    // & binds tighter than ^, which binds tighter than |.
     let i2 = 2
-    test_eq(i2 | 1 & 1, 1)          // (2|1)&1, not 2|(1&1).
-    test_eq(i2 ^ 2 | 2, 2)          // (2^2)|2.
-    // and/or are also one shared level, left associative.
+    test_eq(i2 | 1 & 1, 3)          // 2|(1&1), not (2|1)&1.
+    test_eq((i2 | 1) & 1, 1)
+    test_eq(i2 ^ 3 & 1, 3)          // 2^(3&1), not (2^3)&1.
+    test_eq((i2 ^ 3) & 1, 1)
+    test_eq(i2 | 3 ^ 2, 3)          // 2|(3^2), not (2|3)^2.
+    test_eq((i2 | 3) ^ 2, 1)
+    test_eq(i2 ^ 2 | 2, 2)          // (2^2)|2, not 2^(2|2).
+    test_eq(i2 & 1 | 4, 4)          // (2&1)|4, not 2&(1|4).
+    test_eq(8 | i2 ^ 6 & 3, 8)      // 8|(2^(6&3)).
+    test_eq(6 & 3 ^ i2 | 8, 8)      // ((6&3)^2)|8.
+    test_eq(1 | i2 & 6 | 8, 11)     // (1|(2&6))|8.
+    test_eq(1 << 1 | 1 + 3 & 4, 6)  // (1<<1)|((1+3)&4).
+    test_eq(6 & 3 == 2, true)       // (6&3)==2, unlike in C.
+    // and binds tighter than or.
     let i0 = 0
-    test_eq(i2 or i0 and i0, 0)     // (2 or 0) and 0, not 2 or (0 and 0).
+    test_eq(i2 or i0 and i0, 2)     // 2 or (0 and 0), not (2 or 0) and 0.
+    test_eq((i2 or i0) and i0, 0)
     test_eq(i0 and i0 or i2, 2)     // (0 and 0) or 2.
+    test_eq(i0 and (i0 or i2), 0)
+    test_eq(i2 or i0 and i7 or i1, 2)       // (2 or (0 and 7)) or 1.
+    test_eq(i1 and i2 or i7 and i0, 2)      // (1 and 2) or (7 and 0).
+    test_eq(true or false and false, true)
+    test_eq(not i0 or i7 and i0, true)      // (not 0) or (7 and 0).
+    test_eq(not (i2 or i0 and i0), false)
+    // Neither depends on the operands being known at compile time, nor on the result being
+    // used as a value or as a condition, and only what decides the result is evaluated.
+    var evaluated = ""
+    def operand(name:string, val:int):
+        evaluated += name
+        return val
+    for(2) a: for(2) b: for(2) c:
+        evaluated = ""
+        test_eq(operand("a", a) or operand("b", b) and operand("c", c), a | b & c)
+        test_eq(evaluated, if a: "a" elif b: "abc" else: "ab")
+        evaluated = ""
+        test_eq(operand("a", a) and operand("b", b) or operand("c", c), a & b | c)
+        test_eq(evaluated, if not a: "ac" elif b: "ab" else: "abc")
+        test_eq(if a or b and c: 1 else: 0, a | b & c)
+        test_eq(if a and b or c: 1 else: 0, a & b | c)
+        test_eq(if not (a or b and c): 1 else: 0, 1 - (a | b & c))
+        test_eq(if (a or b) and c: 1 else: 0, (a | b) & c)
+        test_eq(a | b ^ c & 1, a | (b ^ c))
+        test_eq((a | b) ^ c, if a or b: 1 - c else: c)
 
     // Integer arithmetic wraps around (two's complement).
     var big = 0x7FFFFFFFFFFFFFFF
