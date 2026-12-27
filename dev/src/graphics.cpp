@@ -560,7 +560,7 @@ BUILTIN(color, "col", "F}:4", "F}:4",
     return ToVec<double4>(oldcolor);
 }
 
-BUILTIN(polygon, "vertlist", "F}]", "",
+BUILTIN(polygon, "vertlist", "F}]c", "",
     "renders a polygon using the list of points given."
     " warning: gl.polygon creates a new mesh every time, gl.new_poly/gl.render_mesh is faster.")
 (VM &vm, LVector *vl) {
@@ -799,7 +799,7 @@ BUILTIN(rect, "size,centered", "F}:2I?", "",
                           float4x4(float4(vec, 1)));
 }
 
-BUILTIN(rect_tc_col, "size,tc,tcsize,cols", "F}:2F}:2F}:2F}:4]", "",
+BUILTIN(rect_tc_col, "size,tc,tcsize,cols", "F}:2F}:2F}:2F}:4]c", "",
     "Like gl.rect renders a sized quad, but allows you to specify texture coordinates and"
     " optionally colors (empty list for all white). Slow.")
 (VM &vm, double2 size, double2 tc, double2 tcsize, LVector *cols) {
@@ -878,7 +878,7 @@ BUILTIN(ortho3d, "center,extends", "F}:3F}:3", "",
     Set3DOrtho(GetFrameBufferSize(GetScreenSize()), center, extends);
 }
 
-BUILTIN(new_poly, "positions", "F}]", "R:mesh",
+BUILTIN(new_poly, "positions", "F}]c", "R:mesh",
     "creates a mesh out of a loop of points, much like gl.polygon."
     " gl.line_mode determines how this gets drawn (fan or loop)."
     " automatically generates texcoords and normals."
@@ -888,7 +888,7 @@ BUILTIN(new_poly, "positions", "F}]", "R:mesh",
     return vm.NewResource(&mesh_type, m);
 }
 
-BUILTIN(new_mesh, "format,positions,colors,normals,texcoords1,texcoords2,indices", "SF}:3]F}:4]F}:3]F}:2]F}:2]I]?", "R:mesh",
+BUILTIN(new_mesh, "format,positions,colors,normals,texcoords1,texcoords2,indices", "SF}:3]cF}:4]cF}:3]cF}:2]cF}:2]cI]c?", "R:mesh",
     "creates a new vertex buffer and returns an integer id (1..) for it."
     " format must be made up of characters P (position), C (color), T (texcoord), N (normal)."
     " indices may be []. positions is obligatory."
@@ -1053,7 +1053,7 @@ BUILTIN(render_mesh, "m", "R:mesh", "",
     GetMesh(i).Render(gs->currentshader.get());
 }
 
-BUILTIN(render_meshes, "ms", "R:mesh]", "",
+BUILTIN(render_meshes, "ms", "R:mesh]c", "",
     "renders the specified meshes, like render_mesh does each, but sets up the current shader only"
     " once for all of them, which makes it faster for many meshes with the same shader, uniforms"
     " and transform")
@@ -1142,7 +1142,7 @@ BUILTIN_OVERLOAD(set_uniform_int, "set_uniform", "name,value", "SI", "B",
     return SetUniform(vm, name, &i, 1);
 }
 
-BUILTIN(set_uniform_array, "name,value", "SF}:4]", "B",
+BUILTIN(set_uniform_array, "name,value", "SF}:4]c", "B",
     "set a uniform on the current shader. uniform in the shader must be an array of vec4."
     " returns false on error.")
 (VM &vm, LString *name, LVector *vec) {
@@ -1157,7 +1157,7 @@ BUILTIN(set_uniform_array, "name,value", "SF}:4]", "B",
     return ok;
 }
 
-BUILTIN(set_uniform_matrix, "name,value,morerows", "SF]B?", "B",
+BUILTIN(set_uniform_matrix, "name,value,morerows", "SF]cB?", "B",
     "set a uniform on the current shader. pass a vector of 4/6/9/12/16 floats to set a"
     " mat2/mat3x2/mat3/mat4x3/mat4 respectively. pass true for morerows to get"
     " mat2x3/mat3x4. returns false on error.")
@@ -1311,7 +1311,7 @@ BUILTIN(unbind_all_textures, "", "", "",
     UnbindAllTextures();
 }
 
-BUILTIN(create_texture, "matrix,textureformat", "F}:4]]I?", "R:texture",
+BUILTIN(create_texture, "matrix,textureformat", "F}:4]]cI?", "R:texture",
     "creates a texture from a 2d array of color vectors."
     " see texture.lobster for texture format."
     " for a cubemap, pass an array that is 6x as big on x than y")
@@ -1320,7 +1320,7 @@ BUILTIN(create_texture, "matrix,textureformat", "F}:4]]I?", "R:texture",
     return vm.NewResource(&texture_type, CreateTextureFromValues(matv, (int)tf));
 }
 
-BUILTIN(create_texture_single_channel, "matrix,textureformat", "F]]I?", "R:texture",
+BUILTIN(create_texture_single_channel, "matrix,textureformat", "F]]cI?", "R:texture",
     "creates a texture from a 2d array of float vectors."
     " see texture.lobster for texture format."
     " for a cubemap, pass an array that is 6x as big on x than y")
@@ -1416,7 +1416,7 @@ BUILTIN(light, "pos,params", "F}:3F}:2", "",
     lights.push_back(Light{ pos, params });
 }
 
-BUILTIN(render_tiles, "positions,tilecoords,mapsize,sizes,rotations", "F}:2]I}:2]I}:2F]F]", "",
+BUILTIN(render_tiles, "positions,tilecoords,mapsize,sizes,rotations", "F}:2]cI}:2]cI}:2F]cF]c", "",
     "Renders a list of tiles from a tilemap. Each tile rendered is 0.5 in radius (1x1 square around pos) unless the optional sizes vector is specified (may be empty)."
     " Positions may be anywhere. tilecoords are indices into the map (0..mapsize-1), mapsize is"
     " the amount of tiles in the texture. rotations are optional (may be empty, faster if not specified). Tiles may overlap, they are drawn in order."

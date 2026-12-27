@@ -78,6 +78,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         }
         for (auto [i, p] : enumerate(node.tsids)) {
             auto var = TypeLT(*node.child, i);
+            if (p.sid->id->const_contents) var.type = st.AddConst(var.type);
             if (!p.giventype.Null()) {
                 var.type = st.ResolveTypeVars(p.giventype, node.line);
                 if (Is<DefaultVal>(node.child)) {  // A pre-decl.
@@ -95,7 +96,9 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                     }
                     // In addition, the initializer may already cause the type to be promoted.
                     // a:string? = ""
-                    FlowItem fi(p.sid, var.type, node.child->exptype->Get(i));
+                    FlowItem fi(p.sid, var.type,
+                                st.WithConst(TypeRef(node.child->exptype->Get(i)),
+                                             var.type->ReadOnly()));
                     AssignFlowPromoteFI(fi);
                 }
             }
@@ -131,7 +134,13 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         auto &f = *node.field();
         f.in_scope = true;
         scopes.back().scoped_fields.push_back(&node);
-        if (node.this_sid) UpdateCurrentSid(node.this_sid);
+        if (node.this_sid) {
+            UpdateCurrentSid(node.this_sid);
+            // A `member_frame` assigns the field every frame.
+            if (node.this_sid->type->ReadOnly())
+                Error(node, "cannot modify contents of ", Q(node.this_sid->id->name),
+                            ": its type is ", Q(TypeName(node.this_sid->type)));
+        }
         return VoidNode(node);
     }
 
@@ -218,6 +227,8 @@ struct TypeCheckLval : virtual TypeCheckLocations {
             nn = new Dot(node.fvd->spec.field, node.line, nn);
         }
         nn->TypeCheck(ASTChecker(), reqret, parent_bound);
+        auto &bound = node.fvd->spec.bound;
+        if (!bound.Null() && bound->ReadOnly()) nn->exptype = st.AddConst(nn->exptype);
         delete &node;
         return nn;
     }
@@ -358,6 +369,7 @@ TypeRef IdentRef::SimpleType(SymbolTable &st) {
         // before it, so this recursion terminates).
         type = id->toplevel_initializer->SimpleType(st);
         if (type.Null()) return nullptr;
+        if (id->const_contents) type = st.AddConst(type);
     } else {
         return nullptr;
     }

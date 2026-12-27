@@ -184,7 +184,7 @@ BUILTIN(create_circle, "position,radius,offset,attachto", "F}:2FF}:2?R:fixture?"
     return CreateFixture(vm, body, shape);
 }
 
-BUILTIN(create_polygon, "position,vertices,attachto", "F}:2F}:2]R:fixture?", "R:fixture",
+BUILTIN(create_polygon, "position,vertices,attachto", "F}:2F}:2]cR:fixture?", "R:fixture",
     "creates a polygon circle shape in the world at position, with the given list of vertices."
     " attachto is a previous physical object to attach this one to, to become a combined"
     " physical body.")

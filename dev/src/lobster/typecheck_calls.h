@@ -225,7 +225,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         if (otype->t == V_TYPEVAR) {
             for (auto &gtv : generics) {
                 if (gtv.tv == otype->tv && gtv.type.Null()) {
-                    gtv.type = atype;
+                    // The T of `const T` is the same for a read-only and a writable argument.
+                    gtv.type = otype->is_const ? st.StripConst(atype) : atype;
                     break;
                 }
             }
@@ -337,9 +338,13 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     // TODO: we need this check here because arg type may rely on parent
                     // struct (or function) generic, and thus isn't covered by the checking
                     // of sf->generics below. Can this be done more elegantly?
+                    auto given = sf->overload->givenargs[i];
                     auto parent_generic =
-                        st.IsGeneric(sf->overload->givenargs[i]) && !c->exptype->Equal(*arg.spec_type);
-                    auto incompatible = unequal_lifetimes || parent_generic;
+                        st.IsGeneric(given) &&
+                        !(given->ReadOnly() ? st.AddConst(c->exptype) : c->exptype)
+                             ->Equal(*arg.spec_type);
+                    auto incompatible = unequal_lifetimes || parent_generic ||
+                                        !ReadOnlyMatches(*sf, i, c->exptype);
                     if (incompatible)
                         goto fail;
                 }
@@ -388,7 +393,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             auto &arg = sf->args[i];
             arg.sid->lt = ArgLifetime(c, arg, i);
             arg.sid->copy_on_entry = f.anonymous && arg.sid->lt == LT_KEEP;
-            arg.spec_type = st.ResolveTypeVars(sf->overload->givenargs[i], call_args.line);
+            arg.spec_type = ParamType(sf->overload->givenargs[i], c->exptype, call_args.line);
             LOG_DEBUG("arg: ", arg.sid->id->name, ":", TypeName(arg.spec_type));
         }
         // This must be the correct freevar specialization.
@@ -407,6 +412,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         // this dispatch.. would be better to solve ordering problems differently.
         dispatch_udt.subudts_dispatched_where = csf->parent->name;
         Function &f = *csf->parent;
+        auto receiver_const = call_args.children[0]->exptype->is_const;
         // We must assume the instance may dynamically be different, so go thru vtable.
         // See if we already have a vtable entry for this type of call.
         for (auto [i, disp] : enumerate(dispatch_udt.dispatch_table)) {
@@ -431,6 +437,9 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     auto sf = udt->dispatch_table[i]->sf;
                     if (!SpecializationIsCompatible(*sf, reqret))
                         goto fail;
+                    for (auto [j, c] : enumerate(call_args.children)) {
+                        if (!ReadOnlyMatches(*sf, j, c->exptype)) goto fail;
+                    }
                 }
                 // We can reuse! As with a new call, owning arguments must be protected
                 // before any implementation replays its writes.
@@ -558,7 +567,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     if (found_sup_impl)
                         continue;
                 }
-                call_args.children[0]->exptype = &udt->thistype;
+                call_args.children[0]->exptype =
+                    st.WithConst(TypeRef(&udt->thistype), receiver_const);
                 // FIXME: this has the side effect of giving call_args types relative to the last
                 // overload type-checked, which is strictly speaking not correct, but may not
                 // matter. Could call TypeCheckCallStatic once more at the end of this loop
@@ -616,7 +626,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     // FIXME: good to have this check here so it only occurs for functions
                     // participating in the dispatch, but error now appears at the call site!
                     for (auto [j, arg] : enumerate(sf->args)) {
-                        if (j && !arg.spec_type->Equal(*last_sf->args[j].spec_type) &&
+                        if (j && !st.StripConst(arg.spec_type)
+                                      ->Equal(*st.StripConst(last_sf->args[j].spec_type)) &&
                             !st.IsGeneric(sf->overload->givenargs[j]))
                             Error(call_args, "argument ", j + 1, " of declaration of ", Q(f.name),
                                           ", type ", Q(TypeName(arg.spec_type)),
@@ -626,7 +637,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 }
                 last_sf = sf;
             }
-            call_args.children[0]->exptype = &dispatch_udt.thistype;
+            call_args.children[0]->exptype =
+                st.WithConst(TypeRef(&dispatch_udt.thistype), receiver_const);
             // A write found only in a later implementation can still need KeepArgAlive.
             // Release the shared call arguments once, after all implementations checked
             // them, using the lifetime convention agreed on by the entire dispatch.
@@ -733,10 +745,11 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             }
             // Now filter existing matches into a new set of matches based on current arg.
             matches.clear();
-            auto type = argidx ? call_args.children[argidx]->exptype : type0;
+            // Being const doesn't select an overload, since any of them takes either.
+            auto type = st.StripConst(argidx ? call_args.children[argidx]->exptype : type0);
             // First see if there is an exact match.
             for (auto ov : pickfrom) {
-                if (type->Equal(*ov->givenargs[argidx])) matches.push_back(ov);
+                if (type->Equal(*st.StripConst(ov->givenargs[argidx]))) matches.push_back(ov);
             }
             // Then see if there's a match if we'd instantiate a generic UDT arg.
             if (matches.empty() && IsUDT(type->t)) {
@@ -804,7 +817,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                         arg = st.ResolveTypeVars(ov->givenargs[argidx], call_args.line);
                     }
                     // TODO: Should we instead do ConvertsTo here?
-                    if (type->Equal(*arg)) {
+                    if (type->Equal(*st.StripConst(arg))) {
                         matches.push_back(ov);
                     }
                 }

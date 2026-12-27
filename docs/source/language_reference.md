@@ -79,7 +79,7 @@ specializers = `<` list( type ) `>`
 
 generics = `<` list( ident ) `>`
 
-vardef = ( `var` \| `let` ) list( ident [ `:` type ] ) `=` opexp
+vardef = ( `var` \| `let` \| `const` ) list( ident [ `:` type ] ) `=` opexp
 
 enumdef = ( `enum` | `enum_flags` ) ident `:` indlist( ident [ `=` integer\_constant ] )
 
@@ -93,8 +93,8 @@ args = [ list( ident [ ( `:` \| `::` ) type ] [ `=` exp ] ) ]
 
 body = ( expstat \| indent stats dedent )
 
-type = `int` \| `float` \| `string` \| `[` type `]` \| `resource` `<` ident `>` \| `void`
-\| ident [ specializers ]
+type = [ `const` ] ( `int` \| `float` \| `string` \| `[` type `]` \| `resource` `<` ident `>` \| `void`
+\| ident [ specializers ] )
 
 call = [ specializers ] `(` [ list( exp ) ] `)` [ block [ `fn` block … ] ]
 
@@ -197,7 +197,9 @@ and all other values are true.
 
 The vector and `class` types are the only mutable objects (can
 change after creation), and have reference semantics (multiple values can refer
-to the same object in memory, and thus changes can be observed from each).
+to the same object in memory, and thus changes can be observed from each). A
+type may be prefixed with `const` to say they won't be changed thru this value,
+see [below](#const).
 
 User Defined Types
 ------------------
@@ -399,6 +401,38 @@ var d, e = 1, 2
 As you can see in the last 2 lines, all of these operators also
 allow multiple values to be assigned at once (see also multiple return values
 below).
+
+### const
+
+`let` says a variable will always refer to the same vector or object, but the
+contents of that can still be changed. `const` says those will not be changed
+either, or at least not thru this variable:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+let a = [ 1, 2 ]
+a.push(3)      // ok
+const b = a
+b.push(4)      // error
+print b[2]     // 3
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+It is also part of types, which is most useful for the arguments of a function,
+to say (and have checked) that it only reads them:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def total_hp(monsters:const [Monster]):
+    return sum(map(monsters): _.hp)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A function that doesn't say so can be called with a `const` value just the same,
+as long as it doesn't change it: like for generic types, the compiler checks this
+for each kind of argument the function is actually called with. So there is no
+need to sprinkle `const` thru all your code before you can use it anywhere. What
+you do need it for is wherever you want to store such a value, like in a field
+(`names:const [string]`).
+
+A bonus of not being able to add elements is that a `const [Super]` can also be a
+`[Sub]`.
 
 ### Indexing
 

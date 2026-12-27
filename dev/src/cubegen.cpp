@@ -421,7 +421,7 @@ BUILTIN(load_palette, "act_palette_file", "S", "I", "")
     return NewPalette(pal.data());
 }
 
-BUILTIN(new_palette, "palette", "F}:4]", "I",
+BUILTIN(new_palette, "palette", "F}:4]c", "I",
     "Create a new palette from 256 float4 color values.")
 (VM &vm, LVector *palette) {
     vector<byte4> pal;
@@ -1269,7 +1269,7 @@ BUILTIN(load_vox_names, "name", "S", "S]S?",
     return nullptr;
 }
 
-BUILTIN(save_vox, "blocks,names,flags", "R:voxels]S]I?", "S?",
+BUILTIN(save_vox, "blocks,names,flags", "R:voxels]cS]cI?", "S?",
     "creates a file in the .vox format (MagicaVoxel) and returns its contents as a string,"
     " or nil if any of the blocks is bigger than 256^3."
     " names must contain a sub model name for each block, or be empty (only allowed for a"
@@ -1715,7 +1715,7 @@ BUILTIN(erode, "world,minsolid,maxsolid", "R:voxelsII", "R:voxels", "")
     return NewVoxelResource(vm, d);
 }
 
-BUILTIN(normal_indices, "block,radius,adjacents", "R:voxelsIF]", "R:voxels",
+BUILTIN(normal_indices, "block,radius,adjacents", "R:voxelsIF]c", "R:voxels",
     "creates a new block with normal indices based on voxel surface shape."
     "the indices refer to the associated pallette."
     "empty voxels will have a 0 length normal."

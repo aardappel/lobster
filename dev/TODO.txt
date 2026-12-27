@@ -713,8 +713,9 @@
   only get around this by copying the vector: map(subv) () -> super: _
   There is one case where passing to a [super] is safe, if that destination is const.
   It would be nice to have a way to annotate that for functions, or infer it.
-  We currently have this hard-coded for builtins like append() using NF_CONST, and allow a src
-  that is a constructor (refc of 1, so the dest will be the only alias ever).
+  We currently allow this if the dest is declared `const [super]`, for arguments builtins say
+  they only read (Narg::reads_only), and for a src that is a constructor (refc of 1, so the
+  dest will be the only alias ever).
   - making this worse is that "this" doesn't specialize.
   To be more precise, it is safe if the dest can't ever mutate (is const, and doesn't create
   aliases that could mutate in the future).

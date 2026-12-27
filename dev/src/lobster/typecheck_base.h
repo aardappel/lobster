@@ -500,6 +500,11 @@ struct TypeCheckBase {
             if (bound->t == V_VAR && (cf & CF_UNIFICATION)) UnifyVar(type, bound, bound_parent);
             return true;
         }
+        // What is const stays const: only the other way around is safe, though not for the
+        // elements of a vector that may be written, which then would no longer be const for
+        // whoever else has that vector.
+        if (type->is_const != bound->is_const && type->t == bound->t &&
+            (type->is_const || (cf & CF_EXACTTYPE))) return false;
         switch (bound->t) {
             case V_VOID:
                 return cf & CF_COERCIONS;
@@ -536,7 +541,8 @@ struct TypeCheckBase {
             case V_VECTOR: {
                 // We don't generally allow covariance here unless const (to avoid supertype
                 // elements added to subtype vectors) and no contravariance.
-                auto cov = cf & CF_COVARIANT ? CF_NONE : CF_EXACTTYPE;
+                auto cov = (cf & CF_COVARIANT) || (bound->is_const && !(cf & CF_EXACTTYPE))
+                    ? CF_NONE : CF_EXACTTYPE;
                 return type->t == V_VECTOR &&
                        UnConvertsTo(type->Element(), bound->Element(),
                                     ConvertFlags((cf & (CF_UNIFICATION | CF_NUMERIC_NIL)) | cov), V_VECTOR, V_VECTOR);
@@ -617,7 +623,8 @@ struct TypeCheckBase {
         if (at->t == V_VECTOR && bt->t == V_VECTOR) {
             auto et = Union(at->Element(), bt->Element(), aname, bname, CF_NONE, nullptr, V_VECTOR, V_VECTOR);
             if (et->t == V_UNDEFINED) goto error;
-            return st.Wrap(et, V_VECTOR, err ? &err->line : nullptr);
+            return st.WithConst(st.Wrap(et, V_VECTOR, err ? &err->line : nullptr),
+                                at->is_const || bt->is_const);
         }
         if (at->t == V_NIL || bt->t == V_NIL) {
             auto ate = at->ElementIfNil();
@@ -631,7 +638,8 @@ struct TypeCheckBase {
         }
         if (at->t == V_CLASS && bt->t == V_CLASS) {
             auto sstruc = CommonSuperType(at->udt, bt->udt);
-            if (sstruc) return &sstruc->thistype;
+            if (sstruc)
+                return st.WithConst(TypeRef(&sstruc->thistype), at->is_const || bt->is_const);
         }
         if (IsStruct(at->t) && at->t == bt->t && at->udt->family_root &&
             at->udt->family_root == bt->udt->family_root) {
@@ -741,10 +749,12 @@ struct TypeCheckBase {
             for (auto [i, arg] : enumerate(sf->args)) {
                 // Specialize to the function type, if requested.
                 if (!sf->parent->istype) {
-                    if (!sf->typechecked && st.IsGeneric(sf->overload->givenargs[i])) {
+                    auto given = sf->overload->givenargs[i];
+                    if (!sf->typechecked && st.IsGeneric(given)) {
                         arg.spec_type = (*args)[i].spec_type;
+                        if (given->ReadOnly()) arg.spec_type = st.AddConst(arg.spec_type);
                     } else {
-                        arg.spec_type = st.ResolveTypeVars(sf->overload->givenargs[i], a->line);
+                        arg.spec_type = ParamType(given, (*args)[i].spec_type, a->line);
                     }
                 }
                 // Note this has the args in reverse: function args are contravariant.
@@ -827,6 +837,21 @@ struct TypeCheckBase {
         RequiresError(TypeName(bound), a->exptype, *a, argname, context);
     }
 
+    // The type of a parameter declared as `given` in a specialization for an argument of type
+    // `argtype`. A parameter not declared const takes a read-only argument too, and then is
+    // read-only itself: whether the function writes to it is for its body to show.
+    TypeRef ParamType(UnTypeRef given, TypeRef argtype, const Line &line) {
+        auto type = st.ResolveTypeVars(given, line);
+        return argtype->ReadOnly() ? st.AddConst(type) : type;
+    }
+
+    // Whether parameter `i` of a specialization is as read-only as ParamType would make it for
+    // an argument of type `argtype`.
+    bool ReadOnlyMatches(const SubFunction &sf, size_t i, TypeRef argtype) {
+        return sf.overload->givenargs[i]->ReadOnly() ||
+               argtype->ReadOnly() == sf.args[i].spec_type->ReadOnly();
+    }
+
     void SubTypeT(TypeRef type, TypeRef bound, const Node &n, string_view argname,
                   string_view context = {}) {
         if (!ConvertsTo(type, bound, CF_UNIFICATION))
@@ -850,7 +875,7 @@ struct TypeCheckBase {
             return nullptr;
         };
         auto child1 = n.Children()[0];
-        auto ctype = child1->exptype;
+        auto ctype = st.StripConst(child1->exptype);
         if (!IsUDT(ctype->t)) return no_overload();
         auto opname = TName(T_OPERATOR) + (n.Name() == "indexing operation" ? "[]" : n.Name());
         auto it = st.operators.find(opname);
@@ -864,7 +889,7 @@ struct TypeCheckBase {
         // overload specified for it, so that TypeCheckCall can do the actual work of finding
         // the correct overload (and we don't have to duplicate that here).
         for (auto ov : f->overloads) {
-            auto atype = ov->givenargs[0];
+            auto atype = st.StripConst(ov->givenargs[0]);
             if ((atype->t == V_UUDT &&
                  (DistanceToSpecializedSuper(atype->spec_udt->gudt, ctype->udt) >= 0 ||
                   (ctype->udt->g.is_abstract && DistanceFromSpecializedSub(ctype->udt, atype->spec_udt->gudt) >= 0))) ||
@@ -1120,7 +1145,8 @@ struct TypeCheckBase {
         }
         // Special purpose treatment of V_ANY to allow generic vectors in overloaded
         // length() etc.
-        auto etype = node.children[i]->exptype;
+        // Being const doesn't select an overload.
+        auto etype = st.StripConst(node.children[i]->exptype);
         auto cf = CF_NUMERIC_NIL;
         if (arg.vttype->t != V_STRING) cf = ConvertFlags(cf | CF_COERCIONS);
         if (arg.vttype->t != V_ANY &&
@@ -1146,6 +1172,10 @@ struct TypeCheckBase {
 // the specialization's bindings). Null for anything else, notably V_UUDT,
 // whose resolution can create new specializations.
 static TypeRef SimpleResolve(UnTypeRef t, SymbolTable &st) {
+    if (t->is_const) {
+        auto type = SimpleResolve(st.StripConst(t), st);
+        return type.Null() ? type : st.AddConst(type);
+    }
     switch (t->t) {
         case V_NIL:
         case V_VECTOR:

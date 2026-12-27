@@ -190,10 +190,10 @@ BUILTIN_CODEGEN_OVERLOAD(BCG_LENGTH, length_int, "length", "x", "I", "I",
 BUILTIN_CODEGEN_OVERLOAD(BCG_LENGTH, length_string, "length", "s", "S", "I",
     "length of string");
 
-BUILTIN_CODEGEN_OVERLOAD(BCG_LENGTH, length_vector, "length", "xs", "A]*", "I",
+BUILTIN_CODEGEN_OVERLOAD(BCG_LENGTH, length_vector, "length", "xs", "A]*c", "I",
     "length of vector");
 
-BUILTIN(equal, "a,b", "AA", "B",
+BUILTIN(equal, "a,b", "AcAc", "B",
     "structural equality between any two values (recurses into vectors/objects,"
     " unlike == which is only true for vectors/objects if they are the same object)")
 (VM &vm, RefObj *a, RefObj *b) {
@@ -209,7 +209,7 @@ BUILTIN_CODEGEN(BCG_PUSH, push, "xs,x", "A]*Akw1", "Ab]1",
 BUILTIN_CODEGEN(BCG_POP, pop, "xs", "A]*m", "A1",
     "removes last element from vector and returns it");
 
-BUILTIN_CODEGEN(BCG_TOP, top, "xs", "A]*", "Ab1",
+BUILTIN_CODEGEN(BCG_TOP, top, "xs", "A]*c", "Ab1",
     "returns last element from vector");
 
 BUILTIN_CODEGEN(BCG_INSERT, insert, "xs,i,x", "A]*IAkw1", "Ab]1",
@@ -228,7 +228,7 @@ BUILTIN(remove_range, "xs,i,n", "A]*mII", "",
     l->Remove(vm, i, amount);
 }
 
-BUILTIN(remove_obj, "xs,obj", "A]*mA1", "Ab2",
+BUILTIN(remove_obj, "xs,obj", "A]*mA1c", "Ab2",
     "remove all elements equal to obj (==), returns obj.")
 (VM &vm, LVector *l, Value o) {
     auto vt = vm.GetTypeInfo(l->ti(vm).subt).t;
@@ -248,7 +248,7 @@ BUILTIN(truncate, "xs,i", "A]*mI", "",
     l->Truncate(vm, i);
 }
 
-BUILTIN_OVERLOAD(binary_search_int, "binary_search", "xs,key", "I]I", "II",
+BUILTIN_OVERLOAD(binary_search_int, "binary_search", "xs,key", "I]cI", "II",
     "does a binary search for key in a sorted vector, returns as first return value how many"
     " matches were found, and as second the index in the array where the matches start (so you"
     " can read them, overwrite them, or remove them), or if none found, where the key could be"
@@ -258,21 +258,21 @@ BUILTIN_OVERLOAD(binary_search_int, "binary_search", "xs,key", "I]I", "II",
     return r;
 }
 
-BUILTIN_OVERLOAD(binary_search_float, "binary_search", "xs,key", "F]F", "II",
+BUILTIN_OVERLOAD(binary_search_float, "binary_search", "xs,key", "F]cF", "II",
     "float version.")
 (VM &, iint *nmatches, LVector *l, double key) {
     auto r = BinarySearch(nmatches, l, key, FloatCompare);
     return r;
 }
 
-BUILTIN_OVERLOAD(binary_search_string, "binary_search", "xs,key", "S]S", "II",
+BUILTIN_OVERLOAD(binary_search_string, "binary_search", "xs,key", "S]cS", "II",
     "string version.")
 (VM &, iint *nmatches, LVector *l, LString *key) {
     auto r = BinarySearch(nmatches, l, key, StringCompare);
     return r;
 }
 
-BUILTIN(binary_search_object, "xs,key", "A]*A1", "II",
+BUILTIN(binary_search_object, "xs,key", "A]*cA1c", "II",
     "object version. compares by reference rather than contents.")
 (VM &, iint *nmatches, LVector *l, Value key) {
     auto r = BinarySearch(nmatches, l, key, ObjectCompare);
@@ -280,7 +280,7 @@ BUILTIN(binary_search_object, "xs,key", "A]*A1", "II",
 }
 
 // TODO: add int/float versions of this?
-BUILTIN(binary_search_first_field_string, "xs,key", "A]*S", "II",
+BUILTIN(binary_search_first_field_string, "xs,key", "A]*cS", "II",
     "object version where key is the first field (must be string, runtime error if it is not)")
 (VM &vm, iint *nmatches, LVector *l, LString *key) {
     auto &et = vm.GetTypeInfo(l->ti(vm).subt);
@@ -291,7 +291,7 @@ BUILTIN(binary_search_first_field_string, "xs,key", "A]*S", "II",
     return r;
 }
 
-BUILTIN(binary_search_first_field_object, "xs,key", "A]*A", "II",
+BUILTIN(binary_search_first_field_object, "xs,key", "A]*cAc", "II",
     "object version where key is the first field (must be object, runtime error if it is not)")
 (VM &vm, iint *nmatches, LVector *l, RefObj *key) {
     auto &et = vm.GetTypeInfo(l->ti(vm).subt);
@@ -302,20 +302,20 @@ BUILTIN(binary_search_first_field_object, "xs,key", "A]*A", "II",
     return r;
 }
 
-BUILTIN(copy, "x", "A", "A1",
+BUILTIN(copy, "x", "Ac", "A1",
     "makes a shallow copy of any object/vector/string.")
 (VM &vm, RefObj *v) {
     return Value(v).CopyRef(vm, 1).refnil();
 }
 
-BUILTIN(deepcopy, "x,depth", "AI", "A1",
+BUILTIN(deepcopy, "x,depth", "AcI", "A1",
     "makes a deep copy of any object/vector/string. DAGs become trees, and cycles will"
     " clone until it reach the given depth. depth == 1 would do the same as copy.")
 (VM &vm, RefObj *v, iint depth) {
     return Value(v).CopyRef(vm, max((iint)1, depth)).refnil();
 }
 
-BUILTIN(slice, "xs,start,size", "A]*II", "A]1",
+BUILTIN(slice, "xs,start,size", "A]*cII", "A]1",
     "returns a sub-vector of size elements from index start."
     " size can be negative to indicate the rest of the vector.")
 (VM &vm, LVector *l, iint start, iint e) {
@@ -330,7 +330,7 @@ BUILTIN(slice, "xs,start,size", "A]*II", "A]1",
     return nv;
 }
 
-BUILTIN_OVERLOAD(any_vector, "any", "xs", "A]*", "B",
+BUILTIN_OVERLOAD(any_vector, "any", "xs", "A]*c", "B",
     "returns whether any elements of the vector are true values")
 (VM &, LVector *v) {
     iint l = v->len;
@@ -361,7 +361,7 @@ VECBOOL1234(any_ivec, "any",
     "returns whether any elements of the numeric struct are true values",
     false, v[i] != 0)
 
-BUILTIN_OVERLOAD(all_vector, "all", "xs", "A]*", "B",
+BUILTIN_OVERLOAD(all_vector, "all", "xs", "A]*c", "B",
     "returns whether all elements of the vector are true values")
 (VM &, LVector *v) {
     for (iint i = 0; i < v->len; i++) {
@@ -519,7 +519,7 @@ BUILTIN(tokenize, "s,delimiters,whitespace,dividing", "SSSI?", "S]",
     return v;
 }
 
-BUILTIN(unicode_to_string, "us", "I]", "S",
+BUILTIN(unicode_to_string, "us", "I]c", "S",
     "converts a vector of ints representing unicode values to a UTF-8 string.")
 (VM &vm, LVector *v) {
     char buf[7];
@@ -603,7 +603,7 @@ BUILTIN(escape_string, "s,set,prefix,postfix", "SSSS", "S",
     return vm.NewString(out);
 }
 
-BUILTIN(concat_string, "v,sep", "S]S", "S",
+BUILTIN(concat_string, "v,sep", "S]cS", "S",
     "concatenates all elements of the string vector, separated with sep.")
 (VM &vm, LVector *v, LString *sep) {
     string s;
@@ -1034,12 +1034,12 @@ CGVECMATH1234(BCG_MIN_OF, min_of_ivec, "min", "v", "I", "I",
     "smallest component of a int vector.")
 CGVECMATH1234(BCG_MIN_OF, min_of_fvec, "min", "v", "F", "F",
     "smallest component of a float vector.")
-BUILTIN_OVERLOAD(min_of_int_vector, "min", "v", "I]", "I",
+BUILTIN_OVERLOAD(min_of_int_vector, "min", "v", "I]c", "I",
     "smallest component of a int vector, or INT64_MAX if length 0.")
 (VM &, LVector *x) {
     VECSCALAROP(iint, INT64_MAX, v = std::min(v, f.ival()), len, AtS(i))
 }
-BUILTIN_OVERLOAD(min_of_float_vector, "min", "v", "F]", "F",
+BUILTIN_OVERLOAD(min_of_float_vector, "min", "v", "F]c", "F",
     "smallest component of a float vector, or DBL_MAX if length 0.")
 (VM &, LVector *x) {
     VECSCALAROP(double, DBL_MAX, v = std::min(v, f.fval()), len, AtS(i))
@@ -1057,12 +1057,12 @@ CGVECMATH1234(BCG_MAX_OF, max_of_ivec, "max", "v", "I", "I",
     "largest component of a int vector.")
 CGVECMATH1234(BCG_MAX_OF, max_of_fvec, "max", "v", "F", "F",
     "largest component of a float vector.")
-BUILTIN_OVERLOAD(max_of_int_vector, "max", "v", "I]", "I",
+BUILTIN_OVERLOAD(max_of_int_vector, "max", "v", "I]c", "I",
     "largest component of a int vector, or INT64_MIN if length 0.")
 (VM &, LVector *x) {
     VECSCALAROP(iint, INT64_MIN, v = std::max(v, f.ival()), len, AtS(i))
 }
-BUILTIN_OVERLOAD(max_of_float_vector, "max", "v", "F]", "F",
+BUILTIN_OVERLOAD(max_of_float_vector, "max", "v", "F]c", "F",
     "largest component of a float vector, or -DBL_MAX if length 0.")
 (VM &, LVector *x) {
     VECSCALAROP(double, -DBL_MAX, v = std::max(v, f.fval()), len, AtS(i))
@@ -1151,7 +1151,7 @@ BUILTIN_OUTS(line_intersect, "line1a,line1b,line2a,line2b", "F}:2F}:2F}:2F}:2", 
     *point = ipoint;
 }
 
-BUILTIN(circles_within_range, "dist,positions,radiuses,positions2,radiuses2,gridsize", "FF}:2]F]F}:2]F]I}:2", "I]]",
+BUILTIN(circles_within_range, "dist,positions,radiuses,positions2,radiuses2,gridsize", "FF}:2]cF]cF}:2]cF]cI}:2", "I]]",
     "Given a vector of 2D positions (and same size vectors of radiuses), returns a vector of"
     " vectors of indices (to the second set of positions and radiuses) of the circles that are"
     " within dist of eachothers radius. If the second set are [], the first set is used for"
@@ -1238,7 +1238,7 @@ BUILTIN(circles_within_range, "dist,positions,radiuses,positions2,radiuses2,grid
     return rvec;
 }
 
-BUILTIN_OUTS(wave_function_collapse, "tilemap,size", "S]I}:2", "S]I",
+BUILTIN_OUTS(wave_function_collapse, "tilemap,size", "S]cI}:2", "S]I",
     "returns a tilemap of given size modelled after the possible shapes in the input"
     " tilemap. Tilemap should consist of chars in the 0..127 range. Second return value"
     " the number of failed neighbor matches, this should"
@@ -1276,7 +1276,7 @@ BUILTIN_OVERLOAD(hash_int, "hash", "x", "I", "I",
     auto h = positive_bits(Value(a).Hash(vm, RTT_INT));
     return h;
 }
-BUILTIN_OVERLOAD(hash_any, "hash", "x", "A", "I",
+BUILTIN_OVERLOAD(hash_any, "hash", "x", "Ac", "I",
     "hashes any ref value into a positive int")
 (VM &vm, RefObj *a) {
     auto h = a ? positive_bits(a->Hash(vm)) : (iint)0;
@@ -1320,19 +1320,19 @@ BUILTIN(call_function_value, "x", "L", "",
     vm.CallFunctionValue(f);
 }
 
-BUILTIN_CODEGEN(BCG_TYPE_ID, type_id, "ref", "A!", "I",
+BUILTIN_CODEGEN(BCG_TYPE_ID, type_id, "ref", "A!c", "I",
     "int uniquely representing the type of the given reference (object/vector/string/resource)."
     " this is the same as typeof, except dynamic (accounts for subtypes of the static type)."
     " useful to compare the types of objects quickly."
     " specializations of a generic type will result in different ids.");
 
-BUILTIN(type_string, "ref", "A!", "S",
+BUILTIN(type_string, "ref", "A!c", "S",
     "string representing the type of the given reference (object/vector/string/resource)")
 (VM &vm, RefObj *a) {
     return vm.NewString(a->TypeName(vm));
 }
 
-BUILTIN(type_element_string, "v", "A]*", "S",
+BUILTIN(type_element_string, "v", "A]*c", "S",
     "string representing the type of the elements of a vector")
 (VM &vm, LVector *a) {
     auto &ti = a->ti(vm);
@@ -1341,14 +1341,14 @@ BUILTIN(type_element_string, "v", "A]*", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_count, "obj", "A!", "I",
+BUILTIN(type_field_count, "obj", "A!c", "I",
     "number of fields in an object, or 0 for other reference types")
 (VM &vm, RefObj *a) {
     auto &ti = a->ti(vm);
     return RTIsUDT(ti.t) ? ti.len : 0;
 }
 
-BUILTIN(type_field_string, "obj,idx", "A!I", "S",
+BUILTIN(type_field_string, "obj,idx", "A!cI", "S",
     "string representing the type of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint i) {
     auto &ti = a->ti(vm);
@@ -1359,7 +1359,7 @@ BUILTIN(type_field_string, "obj,idx", "A!I", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_name, "obj,idx", "A!I", "S",
+BUILTIN(type_field_name, "obj,idx", "A!cI", "S",
     "name of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint idx) {
     auto i = (int)idx;
@@ -1371,7 +1371,7 @@ BUILTIN(type_field_name, "obj,idx", "A!I", "S",
     return vm.NewString(sd);
 }
 
-BUILTIN(type_field_value, "obj,idx", "A!I", "S",
+BUILTIN(type_field_value, "obj,idx", "A!cI", "S",
     "string representing the value of a field in an object, or empty for other reference types")
 (VM &vm, RefObj *a, iint i) {
     auto &ti = a->ti(vm);
@@ -1528,7 +1528,7 @@ BUILTIN(get_memory_usage, "n", "I", "S",
 BUILTIN_CODEGEN(BCG_PASS, pass, "", "", "",
     "does nothing. useful for empty bodies of control structures.");
 
-BUILTIN(reference_count, "val", "A", "I",
+BUILTIN(reference_count, "val", "Ac", "I",
     "get the reference count of any value. for compiler debugging, mostly")
 (VM &, RefObj *x) {
     auto refc = x ? x->refc - 1 : -1;
@@ -1594,7 +1594,7 @@ BUILTIN(workers_alive, "", "", "B",
     return vm.tuple_space && vm.tuple_space->alive;
 }
 
-BUILTIN(thread_write, "object", "A", "",
+BUILTIN(thread_write, "object", "Ac", "",
     "put this object in the thread queue")
 (VM &vm, RefObj *s) {
     vm.WorkerWrite(s);
@@ -1692,7 +1692,7 @@ BuiltinGroup matrix_builtins;
 #define BUILTIN_GROUP matrix_builtins
 #define BUILTIN_SYM(name) builtin_matrix_##name
 
-BUILTIN(multiply, "a,b", "F]F]", "F]",
+BUILTIN(multiply, "a,b", "F]cF]c", "F]",
     "input matrices must be 4x4 elements")
 (VM &vm, LVector *av, LVector *bv) {
     if (av->len != 16 || bv->len != 16)

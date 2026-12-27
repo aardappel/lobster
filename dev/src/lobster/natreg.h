@@ -45,10 +45,9 @@ enum NArgFlags {
     NF_ANYWIDTH           = 1 << 5,
     NF_BOOL               = 1 << 6,
     NF_UNION              = 1 << 7,
-    NF_CONST              = 1 << 8,
     // The builtin can drop elements of this vector argument, so it counts as a write to its
     // elements for the borrow check, see TypeChecker::CheckElementWrite.
-    NF_MUTATES            = 1 << 9,
+    NF_MUTATES            = 1 << 8,
 };
 DEFINE_BITWISE_OPERATORS_FOR_ENUM(NArgFlags)
 
@@ -64,6 +63,9 @@ struct Narg {
     Lifetime lt = LT_UNDEF;
     bool optional = false;
     bool non_nil = false;  // A! requires a reference with a runtime type to inspect.
+    // The builtin does not write to what this (vector or any reference) argument refers to, so
+    // it takes a const one. What a builtin does not say this about is an error to pass one to.
+    bool reads_only = false;
 
     void Set(const char *&tid, Lifetime def, Named *nf) {
         char t = *tid++;
@@ -87,7 +89,7 @@ struct Narg {
                 case '3': flags = flags | NF_SUBARG3; break;
                 case 'u': flags = flags | NF_UNION; break;
                 case '*': flags = flags | NF_ANYVAR; break;
-                case 'c': flags = flags | NF_CONST; break;
+                case 'c': reads_only = true; break;
                 case 's': flags = flags | NF_CONVERTANYTOSTRING; break;
                 case 'w': flags = flags | NF_ANYWIDTH; break;
                 case 'k': lt = LT_KEEP; break;
@@ -253,16 +255,16 @@ constexpr string_view BuiltinArgMods(const char *typeids, int arg) {
 }
 
 // What an 'A' really is, which is what lets it be something better than a Value. The
-// typechecker requires a reference of an argument that carries no modifiers at all, which is
-// the only place in the language where any reference type goes, and of a nilable return value,
-// whose type it requires to be nillable. A return value that is the same type as an argument is
-// whatever that argument is, as long as it is not one of the ones the typechecker works out a
-// type of its own for: the element type of a vector, the type a typeid names, or what a
-// function returns.
+// typechecker requires a reference of an argument that carries no modifiers saying more about
+// its type, which is the only place in the language where any reference type goes, and of a
+// nilable return value, whose type it requires to be nillable. A return value that is the same
+// type as an argument is whatever that argument is, as long as it is not one of the ones the
+// typechecker works out a type of its own for: the element type of a vector, the type a typeid
+// names, or what a function returns.
 constexpr bool BuiltinModsPlain(string_view mods) {
     for (auto c : mods) {
-        if (c == '1' || c == '2' || c == '3' || c == 'u' || c == '*' || c == 'c' || c == 's' ||
-            c == 'w') return false;
+        if (c == '1' || c == '2' || c == '3' || c == 'u' || c == '*' || c == 's' || c == 'w')
+            return false;
     }
     return true;
 }

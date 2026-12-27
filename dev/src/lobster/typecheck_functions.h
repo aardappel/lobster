@@ -167,6 +167,31 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
                 // The caller doesn't want return values.
                 sf->returntype = type_void;
             }
+        } else {
+            ReturnReadOnly(type, *sf);
+        }
+    }
+
+    // Like for a parameter, a declared return type that isn't const allows for a read-only value
+    // to be returned, and what the function returns then is read-only for all of its callers.
+    // Not once a caller may have gone by the declared type: a recursive call, or any call that
+    // also gets what the other functions of a dynamic dispatch return. There the value fails to
+    // convert to the declared type instead.
+    void ReturnReadOnly(TypeRef type, SubFunction &sf) {
+        if (sf.isrecursivelycalled) return;
+        for (auto &caller : sf.callers) if (caller.de) return;
+        auto &rtype = sf.returntype;
+        for (size_t i = 0; i < std::min(type->NumValues(), rtype->NumValues()); i++) {
+            if (!type->Get(i)->ReadOnly() || rtype->Get(i)->ReadOnly()) continue;
+            auto elem = st.AddConst(TypeRef(rtype->Get(i)));
+            if (rtype->t != V_TUPLE) {
+                rtype = elem;
+            } else {
+                auto nt = st.NewTuple(rtype->NumValues());
+                *nt->tup = *rtype->tup;
+                nt->Set(i, &*elem, rtype->GetLifetime(i, LT_MULTIPLE));
+                rtype = nt;
+            }
         }
     }
 
@@ -184,7 +209,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         if (sid->id->name == fvd->name) {
             fvd->spec.sid = sid;
             if (!fvd->spec.bound.Null()) {
-                if (!ConvertsTo(fvd->spec.sid->type, fvd->spec.bound, CF_NONE))
+                if (!ConvertsTo(st.StripConst(fvd->spec.sid->type), fvd->spec.bound, CF_NONE))
                     Error(context, "explicit free variable ", Q(fvd->name),
                         " has type ", TypeName(fvd->spec.sid->type));
             }
@@ -195,7 +220,8 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
                     fvd->spec.sid = sid;
                     fvd->spec.field = field.id;
                     if (!fvd->spec.bound.Null()) {
-                        if (!ConvertsTo(udt->sfields[i].type, fvd->spec.bound, CF_NONE))
+                        if (!ConvertsTo(st.StripConst(udt->sfields[i].type), fvd->spec.bound,
+                                        CF_NONE))
                             Error(context, "explicit free variable ", Q(fvd->name),
                                 " has type ", TypeName(udt->sfields[i].type));
                     }

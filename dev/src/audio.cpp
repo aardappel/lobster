@@ -94,7 +94,7 @@ BUILTIN(play_audio_stream, "freq,channels,prio", "III?", "I",
     return ch;
 }
 
-BUILTIN(put_audio_stream, "channel,data", "IF]", "B",
+BUILTIN(put_audio_stream, "channel,data", "IF]c", "B",
     "puts audio samples in range [-1.0,1.0] into an audio stream created with play_audio_stream().")
 (VM &, iint channel, LVector *vdata) {
     vector<float> data;

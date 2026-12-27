@@ -1699,7 +1699,7 @@ BUILTIN(input_float, "label,val", "SF", "F",
     return InputFloat(Label(vm, text), val);
 }
 
-BUILTIN(radio, "labels,active,horiz", "S]II", "I",
+BUILTIN(radio, "labels,active,horiz", "S]cII", "I",
     "active to select which one is activated, -2 for last frame\'s "
     "selection or 0")
 (VM &vm, LVector *v, iint active, iint horiz) {
@@ -1724,7 +1724,7 @@ BUILTIN(progress_bar, "fraction,size,overlay", "FF}:2S", "",
     ImGui::ProgressBar(fraction, ImVec2(size.x, size.y), overlay.strvnt().c_str());
 }
 
-BUILTIN(combo, "label,labels,active", "SS]I", "I",
+BUILTIN(combo, "label,labels,active", "SS]cI", "I",
     "active to select which one is activated, -2 for last frame\'s "
     "selection or 0")
 (VM &vm, LString *text, LVector *v, iint active) {
@@ -1739,7 +1739,7 @@ BUILTIN(combo, "label,labels,active", "SS]I", "I",
     return sel;
 }
 
-BUILTIN(listbox, "label,labels,active,height", "SS]II", "I",
+BUILTIN(listbox, "label,labels,active,height", "SS]cII", "I",
     "active to select which one is activated, -1 for no initial selection, -2 for last frame\'s "
     "selection or none")
 (VM &vm, LString *text, LVector *v, iint active, iint height) {
@@ -2053,7 +2053,7 @@ BUILTIN_OVERLOAD(id_start_int, "id_start", "label", "I", "",
     NPush(N_ID);
 }
 
-BUILTIN_OVERLOAD(id_start_ref, "id_start", "label", "A", "",
+BUILTIN_OVERLOAD(id_start_ref, "id_start", "label", "Ac", "",
     "(reference version)")
 (VM &vm, RefObj *r) {
     IsInit(vm);
@@ -2265,7 +2265,7 @@ BUILTIN(width_end, "", "", "", "")
     NPop(vm, N_WIDTH);
 }
 
-BUILTIN(text_table, "id,num_colums,labels", "SIS]", "", "")
+BUILTIN(text_table, "id,num_colums,labels", "SIS]c", "", "")
 (VM &vm, LString *id, iint num_colums, LVector *labels) {
     IsInit(vm);
     auto nc = (int)num_colums;
@@ -2352,7 +2352,7 @@ BUILTIN(edit_anything, "value,label", "AkS?", "A1",
     return v.refnil();
 }
 
-BUILTIN(graph, "label,values,ishistogram", "SF]I", "",
+BUILTIN(graph, "label,values,ishistogram", "SF]cI", "",
     "")
 (VM &vm, LString *label, LVector *vals, iint histogram) {
     IsInit(vm);
@@ -2509,7 +2509,7 @@ BUILTIN(show_profiling_stats, "num,histogram", "IB", "",
     FV(CurveTessellationTol       ) /* Tessellation tolerance when using PathBezierCurveTo() without a specific number of segments. Decrease for highly tessellated curves (higher quality, more polygons), increase to reduce quality. */ \
     FV(CircleTessellationMaxError ) /* Maximum error (in pixels) allowed when using AddCircle()/AddCircleFilled() or drawing rounded corner rectangles with no explicit segment count specified. Decrease for higher quality but more geometry. */
 
-BUILTIN(set_style_param_slow, "name,vals", "SF]", "",
+BUILTIN(set_style_param_slow, "name,vals", "SF]c", "",
     "")
 (VM &vm, LString *name, LVector *vs) {
     IsInit(vm, { N_NONE, N_NONE });

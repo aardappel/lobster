@@ -161,6 +161,12 @@ struct Type {
     // Types are read through const Type pointers, but their owners can replace them during
     // declaration resolution, unification and struct reference-kind propagation.
     ValueType t = V_UNDEFINED;
+    // Written `const`: the fields or elements of what a value of this type refers to cannot be
+    // written thru it. Only on types that refer to contents of their own, V_VECTOR and V_CLASS
+    // (and V_UUDT and V_TYPEVAR standing in for those), so for a nilable one it is on the
+    // element, and it says nothing about what those contents refer to in turn. Made with
+    // SymbolTable::AddConst. Of no interest to anything after the typechecker.
+    bool is_const = false;
 
     struct TupleElem { const Type *type; Lifetime lt; };
 
@@ -209,6 +215,9 @@ struct Type {
         *dest = Type(with, this);
         return dest;
     }
+
+    // Whether is_const is set on this type, or on what it is the nilable version of.
+    bool ReadOnly() const { return ElementIfNil()->is_const; }
 
     bool Wrapped() const { return t == V_VECTOR || t == V_NIL; }
 

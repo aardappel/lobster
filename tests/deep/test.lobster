@@ -30,6 +30,7 @@ import .functions
 import .inlining
 import .classes
 import .overloads
+import .constness
 import .generics
 import .enums
 import .nilable

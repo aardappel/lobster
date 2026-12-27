@@ -56,6 +56,8 @@ struct Ident : Named {
     bool single_assignment = true;
     // Declared const.
     bool constant = false;
+    // Declared with `const` rather than `let`, so its type is made const too.
+    bool const_contents = false;
     // Not necessarily declared const but def only, exp is const.
     // NOTE: not exact, since only takes parsed constructor arguments into account, could have non-const
     // fields, but only used so far for reporting unused variables, so ok for now.
@@ -475,6 +477,7 @@ bool Type::Equal(const Type &o, bool allow_unresolved) const {
                 return false;
         }
     }
+    if (is_const != o.is_const) return false;
     if (sub == o.sub) return true;  // Also compares sf/udt
     switch (t) {
         case V_VECTOR:
@@ -1069,6 +1072,7 @@ struct SymbolTable {
 
     vector<Type *> typelist;  // Used for constructing new vector types, variables, etc.
     vector<UnType *> untypelist;
+    unordered_map<const Type *, const Type *> const_variants;  // See WithConst.
     vector<vector<Type::TupleElem> *> tuplelist;
     vector<SpecUDT *> specudts;
 
@@ -1761,10 +1765,47 @@ struct SymbolTable {
                 return T(&*type_error);
             }
         }
+        // A typeid is that of what gets constructed, which is the same with or without `const`.
+        if (with == V_TYPEID) elem = StripConst(elem);
         auto wt = WrapKnown(elem, with);
         if (!wt.Null()) return wt;
         return elem->Wrap(NewType(), with);
     }
+
+    // `type` with or without Type::is_const, for those types that can have it (for a nilable
+    // type its element), which others are returned as is.
+    template<typename T> T WithConst(T type, bool is_const) {
+        switch (type->t) {
+            case V_NIL: {
+                auto elem = WithConst(T(type->sub), is_const);
+                return elem.get() == type->sub ? type : Wrap(elem, V_NIL);
+            }
+            case V_CLASS:
+            case V_VECTOR: {
+                if (type->is_const == is_const) return type;
+                auto &variant = const_variants[type.get()];
+                if (!variant) {
+                    auto nt = NewType();
+                    *nt = *type;
+                    nt->is_const = is_const;
+                    variant = nt;
+                }
+                return T(variant);
+            }
+            case V_UUDT:
+            case V_TYPEVAR: {
+                if (type->is_const == is_const) return type;
+                auto nt = NewUnType();
+                *(Type *)nt = *(const Type *)type.get();
+                nt->is_const = is_const;
+                return T((const Type *)nt);
+            }
+            default:
+                return type;
+        }
+    }
+    template<typename T> T AddConst(T type) { return WithConst(type, true); }
+    template<typename T> T StripConst(T type) { return WithConst(type, false); }
 
     bool RegisterTypeVector(vector<TypeRef> *sv, const char **names) {
         if (sv[0].size()) return true;  // Already initialized.
@@ -1864,6 +1905,12 @@ struct SymbolTable {
     }
 
     TypeRef ResolveTypeVars(UnTypeRef type, const Line &errl) {
+        auto resolved = ResolveUnqualified(type, errl);
+        return type->is_const ? AddConst(resolved) : resolved;
+    }
+
+    // ResolveTypeVars except for whether `type` itself is const.
+    TypeRef ResolveUnqualified(UnTypeRef type, const Line &errl) {
         switch (type->t) {
             case V_NIL:
             case V_VECTOR:
@@ -2427,6 +2474,11 @@ inline string DeclSignature(const Overload &ov) {
 
 // Declared in compiler.h, so that the files outside the compiler can name a type too.
 string TypeName(UnTypeRef type, bool tuple_brackets, int depth) {
+    if (type->is_const) {
+        auto unqualified = *(const Type *)type.get();
+        unqualified.is_const = false;
+        return "const " + TypeName(&unqualified, tuple_brackets, depth);
+    }
     // A type name followed by its type arguments, when it has any.
     auto specialized = [depth](string_view name, const auto &types) {
         string s(name);

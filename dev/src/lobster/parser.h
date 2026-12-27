@@ -504,7 +504,8 @@ struct Parser {
                 break;
             }
             case T_VAR:
-            case T_CONST: {
+            case T_CONST:
+            case T_CONSTTYPE: {
                 auto def = ParseDefine(isprivate, false, false);
                 if (st.scopelevels.size() == 1 && def->tsids.size() == 1 &&
                     !Is<DefaultVal>(def->child)) {
@@ -522,8 +523,8 @@ struct Parser {
                         st.declared_explicit_free_variables.insert(id);
                         if (!IsNext(T_COMMA)) break;
                     }
-                } else if (lex.token != T_VAR && lex.token != T_CONST) {
-                    Error("nonlocal must be followed by var, let or from");
+                } else if (!IsDefineToken()) {
+                    Error("nonlocal must be followed by var, let, const or from");
                 } else {
                     list->Add(ParseDefine(isprivate, false, true));
                 }
@@ -679,8 +680,13 @@ struct Parser {
         }
     }
 
+    bool IsDefineToken() {
+        return lex.token == T_VAR || lex.token == T_CONST || lex.token == T_CONSTTYPE;
+    }
+
     Define *ParseDefine(bool isprivate, bool iscond, bool ispreferfree) {
-        auto isconst = lex.token == T_CONST;
+        auto isconst = lex.token != T_VAR;
+        auto const_contents = lex.token == T_CONSTTYPE;
         lex.Next();
         auto def = new Define(lex, nullptr);
         bool has_predeclaration_init = false;
@@ -693,21 +699,23 @@ struct Parser {
             if (lex.token == T_COLON || withtype) {
                 lex.Next();
                 type = ParseType(withtype);
+                if (const_contents) type = st.AddConst(type);
             }
             auto id = st.LookupDef(idname, true, withtype);
             if (id->predeclaration) {
                 if (iscond)
                     Error("can\'t define pre-declaration in condition");
-                if (!id->giventype.Null() && (type.Null() || !type->Equal(*id->giventype)))
+                if (isconst != id->constant || const_contents != id->const_contents)
+                    Error("let/var/const doesn\'t match pre-declaration");
+                else if (!id->giventype.Null() && (type.Null() || !type->Equal(*id->giventype)))
                     Error("must specify same type as pre-declaration");
-                if (isconst != id->constant)
-                    Error("let/var doesn\'t match pre-declaration");
                 if (isprivate != id->isprivate)
                     Error("private doesn\'t match pre-declaration");
                 has_predeclaration_init = true;
                 id->predeclaration = false;
             }
             if (isconst)  id->constant = true;
+            if (const_contents) id->const_contents = true;
             if (isprivate) id->isprivate = true;
             if (ispreferfree) id->preferfree = true;
             def->tsids.push_back({ id->cursid, type });
@@ -1434,6 +1442,7 @@ struct Parser {
                                                  bool allow_unresolved = true,
                                                  bool *nil_any = nullptr) {
         T dest;
+        auto is_const = IsNext(T_CONSTTYPE);
         switch(lex.token) {
             case T_INTTYPE:
                 dest = type_int;
@@ -1555,6 +1564,14 @@ struct Parser {
                 dest = ErrorType<T>();
         }
         assert(!dest.Null() && dest->t != V_UNDEFINED);
+        if (is_const) {
+            auto gudt = GetGUDTAny(dest);
+            if (dest->t == V_VECTOR || dest->t == V_TYPEVAR || (gudt && !gudt->is_struct))
+                dest = st.AddConst(dest);
+            else if (dest->t != V_ERROR)
+                Error(Q("const"), " only applies to class and vector types, not ",
+                      Q(TypeName(dest)));
+        }
         if (IsNext(T_QUESTIONMARK)) {
             if (st.IsNillable(dest) || dest->t == V_TYPEVAR)
                 dest = st.Wrap(dest, V_NIL);
@@ -1676,7 +1693,7 @@ struct Parser {
     }
 
     Node *ParseExpCond(Block *list) {
-        if (lex.token == T_CONST || lex.token == T_VAR) {
+        if (IsDefineToken()) {
             if (!list)
                 return ErrorExp("declaration inside condition only allowed as statement");
             DS<bool> ds(call_noparens, true);
@@ -1690,7 +1707,7 @@ struct Parser {
                 andexp = andexp ? (Node *)new And(lex, andexp, idexp) : (Node *)idexp;
                 if (lex.token != T_AND) break;
                 lex.Next();
-                if (lex.token != T_CONST && lex.token != T_VAR) {
+                if (!IsDefineToken()) {
                     Error("expected ", Q("let"), " or ", Q("var"), " after ", Q("and"));
                     andexp = new And(lex, andexp, ParseExp(true));
                     break;

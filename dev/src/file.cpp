@@ -257,7 +257,7 @@ BUILTIN(exists_file, "file", "S", "B", "checks whether a file exists.")
     return ok;
 }
 
-BUILTIN_OUTS(launch_subprocess, "commandline,stdin", "S]S?", "IS",
+BUILTIN_OUTS(launch_subprocess, "commandline,stdin", "S]cS?", "IS",
     "launches a sub process, with optionally a stdin for the process, and returns its"
     " return code (or -1 if it couldn't launch at all), and any output")
 (VM &vm, iint *retcode, LString **output, LVector *commandline, LString *stdins) {
@@ -271,7 +271,7 @@ BUILTIN_OUTS(launch_subprocess, "commandline,stdin", "S]S?", "IS",
     *output = vm.NewString(out);
 }
 
-BUILTIN(vector_to_buffer, "vec,width,offset,len", "A]*I?:4I?I?", "S",
+BUILTIN(vector_to_buffer, "vec,width,offset,len", "A]*cI?:4I?I?", "S",
     "converts a vector of ints/floats (or structs of them) to a buffer, where"
     " each scalar is written with \"width\" bytes (1/2/4/8, default 4). Returns nil if the"
     " type couldn't be converted. Uses native endianness."
@@ -522,7 +522,7 @@ BUILTIN(string, "string,index", "SI", "S",
     return ret;
 }
 
-BUILTIN(binary_to_json, "schemas,binary,includedirs", "SSS]", "SS?",
+BUILTIN(binary_to_json, "schemas,binary,includedirs", "SSS]c", "SS?",
     "returns a JSON string generated from the given binary and corresponding schema."
     "if there was an error parsing the schema, the error will be in the second return"
     "value, or nil for no error")
@@ -540,7 +540,7 @@ BUILTIN(binary_to_json, "schemas,binary,includedirs", "SSS]", "SS?",
     return err.svalnil();
 }
 
-BUILTIN(json_to_binary, "schema,json,includedirs", "SSS]", "SS?",
+BUILTIN(json_to_binary, "schema,json,includedirs", "SSS]c", "SS?",
     "returns a binary flatbuffer generated from the given json and corresponding schema."
     "if there was an error parsing the schema, the error will be in the second return"
     "value, or nil for no error")

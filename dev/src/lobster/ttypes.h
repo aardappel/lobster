@@ -101,6 +101,7 @@ namespace lobster {
     TOK(T_ENUM_FLAGS, "enum_flags") \
     TOK(T_VAR, "var") \
     TOK(T_CONST, "let") \
+    TOK(T_CONSTTYPE, "const") \
     TOK(T_PAKFILE, "pakfile") \
     TOK(T_IF, "if") \
     TOK(T_ELSE, "else") \

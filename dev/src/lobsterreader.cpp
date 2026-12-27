@@ -399,7 +399,7 @@ BUILTIN_OUTS(parse_data, "typeid,stringdata", "TS", "A1?S?",
     ParseData(val, err, vm, (type_elem_t)type, ins->strv());
 }
 
-BUILTIN(flexbuffers_value_to_binary, "val,max_nesting,cycle_detection,include_defaults", "AI?B?B?", "S",
+BUILTIN(flexbuffers_value_to_binary, "val,max_nesting,cycle_detection,include_defaults", "AcI?B?B?", "S",
     "turns any reference value into a flexbuffer. max_nesting defaults to 100. "
     "cycle_detection is by default off (expensive). include_defaults preserves fields equal to their "
     "default values (off by default, useful for complete JSON protocol responses).")
@@ -475,7 +475,7 @@ BUILTIN(flexbuffers_json_to_binary, "json,filename_for_errors", "SS?", "SS?",
     return err;
 }
 
-BUILTIN(lobster_value_to_binary, "val", "A", "S",
+BUILTIN(lobster_value_to_binary, "val", "Ac", "S",
     "turns any reference value into a binary using a fast & compact Lobster native serialization format. "
     "this is intended for threads/networking, not for storage (since it is not readable by other languages). "
     "data structures participating must have been marked by attribute serializable. "

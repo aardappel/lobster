@@ -372,7 +372,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
     Node *Check(VectorConstructor &node, size_t /*reqret*/, TypeRef parent_bound) {
         if (node.giventype.Null()) {
             if (parent_bound->t == V_VECTOR && parent_bound->sub->IsConcrete()) {
-                node.exptype = parent_bound;
+                node.exptype = st.StripConst(parent_bound);
                 TypeCheckList(&node, LT_KEEP, node.exptype->sub);
             } else {
                 if (node.Arity()) {
@@ -392,7 +392,8 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
                 }
             }
         } else {
-            node.exptype = st.ResolveTypeVars(node.giventype, node.line);
+            // Const only for the default value `T {}` of a const vector type T.
+            node.exptype = st.StripConst(st.ResolveTypeVars(node.giventype, node.line));
             if (node.exptype->t != V_VECTOR) {
                 if (!node.exptype->IsError())
                     Error(node, "type does not resolve to vector: ", Q(TypeName(node.exptype)));
@@ -660,7 +661,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
         TT(node.child, 1, LT_BORROW);
         DecBorrowers(node.child->lt, node);
         auto ti = st.NewType();
-        node.exptype = node.child->exptype->Wrap(ti, V_TYPEID);
+        node.exptype = st.StripConst(node.child->exptype)->Wrap(ti, V_TYPEID);
         node.lt = LT_ANY;
         return &node;
     }

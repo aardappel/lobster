@@ -132,8 +132,9 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
     auto ctype = child->exptype;
     // Nothing is known about a value an error was reported for.
     if (ctype->IsError() || resolvedtype->IsError()) return V_VOID;
-    auto ce = ctype->ElementIfNil();
-    auto te = resolvedtype->ElementIfNil();
+    // Whether a reference is const is not part of the type of the object the test is about.
+    TypeRef ce = tc->st.StripConst(TypeRef(ctype->ElementIfNil()));
+    TypeRef te = tc->st.StripConst(TypeRef(resolvedtype->ElementIfNil()));
     // A value's runtime type is always its static type or a subtype thereof,
     // so if the tested type is a superclass of (or equal to) the static type,
     // this is compile-time true regardless of what subclasses exist, provided

@@ -101,6 +101,16 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                       nf->name, nullptr, why);
     }
 
+    // Whether argument `i` is one the builtin gets to store in a vector that is another argument,
+    // whose element type then decides what it can be.
+    static bool IsElementArg(const NativeFun *nf, size_t i) {
+        auto &arg = nf->args[i];
+        auto subarg = arg.flags & NF_SUBARG1 ? 0 : arg.flags & NF_SUBARG2 ? 1
+                    : arg.flags & NF_SUBARG3 ? 2 : -1;
+        return subarg >= 0 && arg.vttype->t != V_VECTOR &&
+               nf->args[subarg].vttype->t == V_VECTOR;
+    }
+
     Node *Check(NativeCall &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
         // The arguments were typechecked by the GenericCall this came from.
         assert(node.children.empty() || node.children[0]->exptype->t != V_UNDEFINED);
@@ -215,7 +225,16 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                 argtype = type_string;
                 typed = true;
             }
-            auto variance = [](const Narg &a) { return a.flags & NF_CONST ? CF_COVARIANT : CF_NONE; };
+            auto variance = [](const Narg &a) { return a.reads_only ? CF_COVARIANT : CF_NONE; };
+            // An argument the builtin only reads may be const whatever its type.
+            auto bound_of = [&](TypeRef type) {
+                return arg.reads_only && c->exptype->ReadOnly() ? st.AddConst(type) : type;
+            };
+            if (c->exptype->ReadOnly() && !arg.reads_only && !IsElementArg(node.nf, i)) {
+                Error(*c, Q(node.nf->name), " may modify its ", ArgName(i), " argument, but got ",
+                          Q(TypeName(c->exptype)));
+                typed = true;
+            }
             int flag = NF_SUBARG1;
             for (int sa = 0; sa < 3; sa++) {
                 if (arg.flags & flag) {
@@ -228,9 +247,10 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                                 variance(node.nf->args[sa]));
                     }
                     SubType(c,
+                            bound_of(
                                node.nf->args[sa].vttype->t == V_VECTOR && argtypes[sa]->t == V_VECTOR && argtype->t != V_VECTOR
                                 ? argtypes[sa]->sub
-                                : argtypes[sa],
+                                : argtypes[sa]),
                             ArgName(i),
                             node.nf->name,
                             variance(arg));
@@ -266,7 +286,7 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
             if (arg.vttype->t != V_STRUCT_NUM && !(arg.flags & NF_ANYWIDTH))
                 NoStruct(*c, node.nf->name);
             if (!typed) {
-                SubType(c, argtype, ArgName(i), node.nf->name, variance(arg));
+                SubType(c, bound_of(argtype), ArgName(i), node.nf->name, variance(arg));
             }
             argtypes[i] = c->exptype;
             StorageType(c->exptype, node);
@@ -320,6 +340,11 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                         auto alt = node.nf->args[sa].lt;
                         assert(alt >= LT_BORROW);
                         rlt = alt;
+                    } else if (node.nf->args[sa].reads_only &&
+                               (nftype->t != V_VECTOR || ret.vttype->t == V_VECTOR)) {
+                        // Not the argument itself but something new made from it (a copy, a
+                        // slice), which nobody else has yet.
+                        type = st.StripConst(type);
                     }
                     break;
                 }
@@ -334,7 +359,8 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
             // This allows the 0th retval to inherit the type of the 0th arg, and is
             // a bit special purpose..
             type = ActualBuiltinType(type, ret.flags,
-                                        !i && node.Arity() ? node.children[0]->exptype : nullptr, node.nf, false,
+                                        !i && node.Arity() ? st.StripConst(node.children[0]->exptype)
+                                                           : TypeRef(nullptr), node.nf, false,
                                         0, node);
             if (!IsRefNilVar(type->t)) rlt = LT_ANY;
             if (node.nf->retvals.size() > 1) {

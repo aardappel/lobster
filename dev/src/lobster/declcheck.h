@@ -59,7 +59,11 @@ struct DeclChecker {
         // UnifyVar does for type variables). This makes V_UUDT mean "involves
         // unbound type variables" everywhere after this pass.
         auto collapse = [](UnType &ut) {
-            if (auto udt = CollapsesTo(ut)) *(Type *)&ut = udt->thistype;
+            if (auto udt = CollapsesTo(ut)) {
+                auto is_const = ut.is_const;
+                *(Type *)&ut = udt->thistype;
+                ut.is_const = is_const;
+            }
         };
         for (auto ut : st.untypelist) collapse(*ut);
         for (auto gudt : st.gudttable) collapse(gudt->unspecialized_type);

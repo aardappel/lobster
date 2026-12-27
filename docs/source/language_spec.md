@@ -84,10 +84,10 @@ and an initializer immediately after a type, as in `x:int<8>=1`.
 
 The following words are keywords and cannot be identifiers:
 
-    abstract and any assert attribute break case class constructor continue
-    def default defer elif else enum enum_flags float fn for from guard if import
-    int is let member member_frame namespace nil nonlocal not operator or
-    out_of_range pakfile private program resource return static static_frame
+    abstract and any assert attribute break case class const constructor
+    continue def default defer elif else enum enum_flags float fn for from guard
+    if import int is let member member_frame namespace nil nonlocal not operator
+    or out_of_range pakfile private program resource return static static_frame
     string struct super switch typeid typeof union var void while
 
 `inf`, `infinity` and `nan` are float literals (see below) and therefore also
@@ -273,7 +273,7 @@ namespace from the statement declaring it onward.
 
 ### private
 
-`private` may prefix a file-scope `let`/`var`, `def`, `constructor`, `class`,
+`private` may prefix a file-scope `let`/`var`/`const`, `def`, `constructor`, `class`,
 `struct`, `union`, `abstract` and `enum` declaration, and a field or method
 inside a class body. Everything private is fully usable within its file. After
 the file has been parsed to its end, private variables, types, enums (with
@@ -324,7 +324,7 @@ value wins (see Names in expressions).
 
 ### Variable declarations
 
-    vardecl = (`let` | `var`) binding (`,` binding)* (`=` exprlist)?
+    vardecl = (`let` | `var` | `const`) binding (`,` binding)* (`=` exprlist)?
     binding = ident (`:` type)?
     exprlist = opexpr (`,` opexpr)*
 
@@ -333,6 +333,9 @@ A `let` variable is single-assignment: any assignment, compound assignment or
 struct, assigning any of its fields (at any nesting, including indexed
 elements of nested numeric structs) is an error; the contents of a class
 instance or vector it refers to may be modified. A `var` may be reassigned.
+A `const` variable is a `let` variable whose type, given or not, is made
+`const` (see const types), so what it refers to cannot be modified thru it
+either; for a type that cannot be `const` it is the same as `let`.
 
 With several bindings the initializer must produce at least that many values
 (a multiple-value call, or an expression list); extra values are discarded,
@@ -352,7 +355,8 @@ that is used as a value it is fine, since the other branches provide the value.
 Pre-declaration: at file scope only, `let x:T` or `var x:T` without an
 initializer declares `x` for later definition. The definition is a later
 `let`/`var x:T = e` in the same scope with an identical type annotation,
-the same keyword and the same privacy; one that never comes is an error, and
+the same keyword (`const x:T` is pre-declared as such too) and the same
+privacy; one that never comes is an error, and
 one in a nested scope or a condition is an error. Reading the variable in code
 that the compiler type checks before it reaches the definition is an error
 ("access of x before being initialized"); the check follows the type checker's
@@ -400,7 +404,7 @@ has passed since it last executed for that object.
 
 ### nonlocal
 
-`nonlocal var/let x = e` declares `x` normally and marks it as preferred when
+`nonlocal var/let/const x = e` declares `x` normally and marks it as preferred when
 binding explicit free variables (see Function values). `nonlocal from a, b,
 ...` restricts, for the whole program, the names allowed in explicit free
 variable lists to those listed.
@@ -619,10 +623,10 @@ Types
 
 ### Type syntax
 
-    type   = `int` | `float` | `string` | `typeid` | `typeid` `<` type `>`
+    type   = `const`? utype `?`?
+    utype  = `int` | `float` | `string` | `typeid` | `typeid` `<` type `>`
            | tname | tname `<` types `>`
            | `[` type `]` | `resource` `<` ident `>` | typevar | ftname
-           | type `?`
     types  = type (`,` type)*
 
 `tname` names a class, struct or enum (with namespace lookup); a generic type
@@ -631,7 +635,9 @@ allowed (a generic `::` parameter, the constructor forms below); `typevar` is
 a type variable in scope; `ftname` is the name of a function type declared by
 a bodiless `def`. `[T]` is a vector of `T`. `T?` is the nilable version of `T`,
 allowed only for reference types (string, vector, class, resource, function
-types are not, structs are not) and type variables. `void` is allowed only as
+types are not, structs are not) and type variables. `const T` is only allowed
+for vector and class types and type variables (see const types), and `const
+T?` is the nilable version of `const T`. `void` is allowed only as
 a function's return type. `any` is not a type in source (only the builtin
 function `any`).
 
@@ -677,6 +683,55 @@ indexing, and use as vector arguments of builtins (see the respective
 sections). The prelude's `int2`, `int3`, `int4`, `float2`, `float3`, `float4`
 are the canonical numeric structs of arities 2 to 4.
 
+### const types
+
+A value of type `const T` refers to a vector or class instance whose contents
+cannot be written thru that value. These are errors:
+
+- assigning an element or field of it, including by compound assignment,
+  `++`/`--`, multiple assignment and `member_frame`. The fields of a struct
+  are part of what the struct is stored in, so for `v:const [S]` that includes
+  `v[i].x = e`, whereas a struct copied out of it (`var s = v[i]`) is a value
+  of its own;
+- passing it to a builtin that may modify that argument (`push`, for example;
+  each builtin declares which arguments it only reads);
+- converting it to the type without `const` (see Conversions).
+
+`const` is a property of the reference, not of the object: the same object may
+be modified thru another reference that is not `const`. It is shallow: what is
+read out of a field or element of a `const` value has the type that field or
+element has, so given `c:const C` with a field `xs:[int]`, `c.xs = e` is an
+error and `c.xs.push(e)` is not. Strings are not vectors here, and there is no
+`const string`: a string cannot be written by the language (see Operators on
+strings for the builtins that do). A struct cannot be `const` since it is
+copied rather than referred to. `const T` for a type variable `T` bound to a
+type that cannot be `const` is that type.
+
+A type without `const` is not a promise that something can be written, except
+where something is stored:
+
+- A variable, field, element or type argument is what its type says. A
+  variable without a type annotation has the type of its initializer, so is
+  `const` where that is.
+- A parameter whose type is not `const`, or that has none, also accepts a
+  `const` value, and is then itself `const` in that specialization of the
+  function (see Specialization), so a function that writes to such a parameter
+  is an error when called with a `const` argument, reported where it writes
+  along with the calls that lead there. The same goes for the `this` of a
+  method. A parameter that is declared `const` is so whatever it is passed.
+- A function with a declared return type that is not `const` may return a
+  `const` value, and the call then has the `const` version of that type. Not
+  so if the function is recursive or called by dynamic dispatch (the value
+  must then convert to the declared type).
+- The parameters and return type of a declared function type are exactly what
+  they are declared as.
+
+A builtin that makes a new vector or object out of a `const` argument (`copy`,
+`slice`, `append`) returns it as not `const`. Two values can be compared, and
+`is` and `switch` test the type of an object, regardless of `const`; `typeof`
+gives the same typeid for either. A flow-sensitive promotion of a `const`
+variable or field (see Flow-sensitive typing) stays `const`.
+
 ### Generics
 
 A generic function (explicit `<T>` list or untyped parameters) and a generic
@@ -715,9 +770,13 @@ representation and are only applied where stated:
 5. T is `[E]`: S is `[F]` with F the same type as E (vectors are invariant),
    except that a vector literal or object constructor expression (a fresh,
    unaliased value) converts covariantly (F a subtype of E under these rules
-   without coercion).
+   without coercion). T is `const [E]`: S is `[F]` or `const [F]`, converting
+   covariantly, since no element can be written thru T.
 6. T is a class: S is the same class or a subclass; as a vector element
-   type or where an exact type is required, only the same class.
+   type or where an exact type is required, only the same class. T is `const
+   C`: S is a class or `const` class of which the same holds; `const` never
+   converts to a type without it, and as an element type `const C` and `C` are
+   different types.
 7. T is a struct: S is the same struct or a subclass of the same kind (both
    structs of scalars or both of references); in an abstract struct family
    any subtype converts; outside a family only a subclass that adds no fields
@@ -734,7 +793,7 @@ representation and are only applied where stated:
     type such as `int?` never exists.
 
 A vector or vector literal argument to a builtin parameter declared read-only
-also converts covariantly. `nil` converts to every nilable type.
+also converts covariantly, and may be `const`. `nil` converts to every nilable type.
 
 The *union* (common supertype) of two types A and B, used by `if`/`else`
 branches, `switch` cases, vector literal elements, `and`/`or`, and untyped
@@ -745,7 +804,8 @@ the union of the elements (both must be reference types), for two classes
 their nearest common superclass, for two structs of the same family their
 nearest common superclass, for two typeids `typeid<C>` for the nearest common
 superclass C of two classes they are of, else `typeid`. Otherwise there is no union (an error, or a
-fallback, as each construct states).
+fallback, as each construct states). For vectors and classes it is `const` if
+either of the two is.
 
 
 Expressions
@@ -1239,8 +1299,8 @@ statement discards its value.
 ### if, elif, else
 
     ifstmt = `if` cond `:` body (NL `elif` cond `:` body)* (NL `else` `:` body)?
-    cond   = expr | (`let` | `var`) ident (`:` type)? `=` opexpr(level 7)
-             (`and` (`let` | `var`) ident ... `=` opexpr(level 7))*
+    cond   = expr | (`let` | `var` | `const`) ident (`:` type)? `=` opexpr(level 7)
+             (`and` (`let` | `var` | `const`) ident ... `=` opexpr(level 7))*
 
 The condition is any expression except a struct value; it is tested for truth.
 `elif`/`else` must start a line at the same indentation as the `if` (or follow
@@ -1458,8 +1518,8 @@ Functions: resolution, dispatch and specialization
 
 A function's body is type checked once per *specialization*: a combination of
 the types bound to its generic parameters and type variables, the number of
-return values the caller requires, the types (as promoted) of free variables it
-uses, and the ownership convention chosen for its parameters. Each call site
+return values the caller requires, whether each argument is `const` (see const
+types), the types (as promoted) of free variables it uses, and the ownership convention chosen for its parameters. Each call site
 either reuses a compatible specialization or creates a new one; a function
 that returns a type still containing an inference variable is re-specialized
 per call. Specialization is not observable except through the diagnostics it
@@ -1552,6 +1612,9 @@ The choice between the candidates:
 5. Before step 4, if the first argument's static type is a class or family
    struct and any overload's first parameter type is a strict subtype of it,
    the call is a dynamic dispatch (below) instead.
+
+Whether an argument or a parameter is `const` plays no part in any of this:
+overloads that differ only in that are ambiguous.
 
 Builtin calls: a builtin may have several overloads, tried with the one
 declared first and then the rest in reverse declaration order; the first whose

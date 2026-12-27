@@ -50,7 +50,10 @@ struct TypeCheckLocations : virtual TypeCheckBase {
     // Flow typing: what variables and fields are known to be at this point, how conditions,
     // branches and loops change that, and the writes that undo it.
 
+    // Flow typing says what `n` holds, not what can be done with it, so a promotion is const
+    // exactly when the type of `n` is.
     void CheckFlowTypeIdOrDot(const Node &n, TypeRef type) {
+        type = st.WithConst(type, n.exptype->ReadOnly());
         FlowItem fi(n, type);
         if (fi.IsValid()) flowstack.push_back(fi);
     }
@@ -420,8 +423,39 @@ struct TypeCheckLocations : virtual TypeCheckBase {
                  " initialized with ", Q(sid.id->name), " to modify a copy");
     }
 
+    // A write to a field or element is one to the contents of what holds it: the object or
+    // vector nearest up the path, since a struct is part of what it is stored in.
+    void CheckNotReadOnly(const Node &lval) {
+        for (auto n = SkipCoercions(&lval);;) {
+            const Node *holder = nullptr;
+            TypeRef type;
+            if (auto dot = Is<Dot>(n)) {
+                holder = dot->child;
+                type = holder->exptype;
+            } else if (auto idx = Is<Indexing>(n)) {
+                holder = idx->object;
+                type = holder->exptype;
+                // Of a multi-dimensional index, the innermost vector.
+                auto itype = idx->index->exptype;
+                for (int i = 1; IsStruct(itype->t) && i < itype->udt->numslots &&
+                                type->t == V_VECTOR; i++) type = type->Element();
+            } else {
+                return;
+            }
+            if (type->ReadOnly()) {
+                LValContext lv(*holder);
+                Error(lval, "cannot modify contents of ", lv.IsValid() ? Q(lv.Name()) : "a value",
+                            ": its type is ", Q(TypeName(type)));
+                return;
+            }
+            if (!IsStruct(type->t)) return;
+            n = SkipCoercions(holder);
+        }
+    }
+
     // `overwritetype` is what an assignment stores, see AssignEvent.
     void CheckLval(Node *n, TypeRef overwritetype = {}) {
+        CheckNotReadOnly(*n);
         // This can happen due to late specialization of GenericCall.
         if (Is<Call>(n) || Is<NativeCall>(n))
             ErrorAlways(*n, "function-call cannot be an l-value");

@@ -309,6 +309,9 @@ guaranteed to be that type, such that you can directly access the component
 (e.g. `.ival()`) without checking the type (you'll get an assert if you get this
 wrong).
 
+If a function does not modify a vector or object it is passed, add a `c` to that
+argument's type (`A]*c`), which allows it to be called with a `const` one.
+
 As you can see, even the help text is included in the declaration, so everything
 related to the function is in one location.
 

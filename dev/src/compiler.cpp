@@ -118,6 +118,9 @@ const Type g_type_vector_vector_ns_float[] = {
 ResourceType *g_resource_type_list = nullptr;
 
 TypeRef WrapKnown(UnTypeRef elem, ValueType with) {
+    for (auto e = elem.get(); e->Wrapped(); e = (const UnType *)e->sub) {
+        if (e->is_const) return nullptr;
+    }
     if (with == V_VECTOR) {
         switch (elem->t) {
             case V_ANY:      return &g_type_vector_any;
@@ -564,7 +567,7 @@ BuiltinGroup compiler_builtins;
 #define BUILTIN_GROUP compiler_builtins
 #define BUILTIN_SYM(name) builtin_##name
 
-BUILTIN(compile_run_code, "code,args,max_errors", "SS]I?:1", "SS?",
+BUILTIN(compile_run_code, "code,args,max_errors", "SS]cI?:1", "SS?",
     "compiles and runs lobster source, sandboxed from the current program (in its own VM)."
     " the argument is a string of code. returns the return value of the program as a string,"
     " with an error string as second return value, or nil if none. using parse_data(),"
@@ -576,7 +579,7 @@ BUILTIN(compile_run_code, "code,args,max_errors", "SS]I?:1", "SS?",
                       (int)max_errors);
 }
 
-BUILTIN(compile_run_file, "filename,args", "SS]", "SS?",
+BUILTIN(compile_run_file, "filename,args", "SS]c", "SS?",
     "same as compile_run_code(), only now you pass a filename.")
 (VM &vm, LString **result, LString *filename, LVector *args) {
     return CompileRun(vm, result, filename, false, ValueToVectorOfStrings(args), 1);
