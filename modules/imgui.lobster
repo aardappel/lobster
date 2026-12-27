@@ -241,171 +241,167 @@ enum color_idx:
 
 def frame(body):
     frame_start()
+    defer: frame_end()
     body()
-    frame_end()
 
 def window(title, flags, body):
     let open = window_start(title, flags, false)
+    defer: window_end()  // Must always be called
     if open:
         body()
-    window_end()  // Must always be called
     return open
 
 def window_dock(title, flags, body):
     let open = window_start(title, flags, true)
+    defer: window_end()  // Must always be called
     if open:
         body()
-    window_end()  // Must always be called
     return open
 
 def treenode(label, body):
     let open = treenode_start(label, 0)
     if open:
+        defer: treenode_end(0)
         body()
-        treenode_end(0)
     return open
 
 def treenode(label, flags, body):
     let open = treenode_start(label, flags)
     if open:
+        defer: treenode_end(flags)
         body()
-        treenode_end(flags)
     return open
 
 def treenode_open(label, body):
     let open = treenode_start(label, treenode_default_open)
     if open:
+        defer: treenode_end(0)
         body()
-        treenode_end(0)
     return open
 
 def treenode_open_if(label, cond, body):
     let open = treenode_start(label, if cond: treenode_default_open else: 0)
     if open:
+        defer: treenode_end(0)
         body()
-        treenode_end(0)
     return open
 
 def tooltip_multi(body):
     let open = tooltip_multi_start()
     if open:
+        defer: tooltip_multi_end()
         body()
-        tooltip_multi_end()
     return open
 
 def tab_bar(label, body):
     let open = tab_bar_start(label)
     if open:
+        defer: tab_bar_end()
         body()
-        tab_bar_end()
     return open
 
 def tab(label, body):
     let open = tab_start(label, tabitem_none)
     if open:
+        defer: tab_end()
         body()
-        tab_end()
     return open
 
 def tab(label, flags, body):
     let open = tab_start(label, flags)
     if open:
+        defer: tab_end()
         body()
-        tab_end()
     return open
 
 def tab(label, font_idx, flags, body):
     font_start(font_idx)
+    defer: font_end()
     let open = tab_start(label, flags)
     if open:
+        defer: tab_end()
         font_start(0)
+        defer: font_end()
         body()
-        font_end()
-        tab_end()
-    font_end()
     return open
 
 def tab_tooltip(label, tt, body):
     let open = tab_start(label, tabitem_none)
     im.tooltip(tt)
     if open:
+        defer: tab_end()
         body()
-        tab_end()
     return open
 
 def menu_bar(main, body):
     let open = menu_bar_start(main)
     if open:
+        defer: menu_bar_end(main)
         body()
-        menu_bar_end(main)
     return open
 
 def menu(label, disabled, body):
     let open = menu_start(label, disabled)
     if open:
+        defer: menu_end()
         body()
-        menu_end()
     return open
 
 def menu(label, body):
     let open = menu_start(label, false)
     if open:
+        defer: menu_end()
         body()
-        menu_end()
     return open
 
 def id(label, body):
     id_start(label)
+    defer: id_end()
     body()
-    id_end()
 
 def table(id, num_columsn, flags, body):
     let visible = table_start(id, num_columsn, flags)
     if visible:
+        defer: table_end()
         body()
-        table_end()
     return visible
 
 // Call im.popup_open (from e.g. im.button) with same label as this, followed by im.popup() with body.
 def popup(label, body):
     let open = popup_start(label, 0, false)
     if open:
+        defer: popup_end()
         body()
-        popup_end()
     return open
 
 // Call this right after any item for which you want RMB to generate a popup.
 def popup_rmb_prev_item(label, body):
     let open = popup_start(label, 0, true)
     if open:
+        defer: popup_end()
         body()
-        popup_end()
     return open
 
 // Call im.popup_modal_open (from e.g. im.button) with same label as this, followed by im.popup_modal() with body.
 def popup_modal(label, flags, body):
     let open = popup_modal_start(label, flags)
     if open:
+        defer: popup_end()
         body()
-        popup_end()
     return open
 
 def disabled(disabled, body):
     disabled_start(disabled)
+    defer: disabled_end()
     body()
-    disabled_end()
 
 def disabled_because(disabled, reason, body):
-    disabled_start(disabled)
-    body()
-    disabled_end()
+    im.disabled(disabled, body)
     if disabled:
         tooltip(reason)
 
 def disabled_because2(disabled1, reason1, disabled2, reason2, body):
-    disabled_start(disabled1 or disabled2)
-    body()
-    disabled_end()
+    disabled(disabled1 or disabled2, body)
     if disabled1:
         tooltip(reason1)
     if disabled2:
@@ -413,73 +409,73 @@ def disabled_because2(disabled1, reason1, disabled2, reason2, body):
 
 def button_repeat(repeat, body):
     button_repeat_start(repeat)
+    defer: button_repeat_end()
     body()
-    button_repeat_end()
 
 def drag_drop_source(flags, body):
     let open = drag_drop_source_start(flags)
     if open:
+        defer: drag_drop_source_end()
         body()
-        drag_drop_source_end()
     return open
 
 def drag_drop_target(body):
     let open = drag_drop_target_start()
     if open:
+        defer: drag_drop_target_end()
         body()
-        drag_drop_target_end()
     return open
 
 def drag_drop_main_viewport_target(body):
     let open = drag_drop_main_viewport_target_start()
     if open:
+        defer: drag_drop_target_end()
         body()
-        drag_drop_target_end()
     return open
 
 def width(width, body):
     width_start(width)
+    defer: width_end()
     body()
-    width_end()
 
 def font(font_idx, body):
     font_start(font_idx)
+    defer: font_end()
     body()
-    font_end()
 
 def font_size(size, body):
     font_size_start(size)
+    defer: font_size_end()
     body()
-    font_size_end()
 
 def color(col, body):
     color_start(col)
+    defer: color_end()
     body()
-    color_end()
 
 def child(title, size, body):
     let open = child_start(title, size, 0)
+    defer: child_end()  // Must always be called
     if open:
         body()
-    child_end()  // Must always be called
     return open
 
 def child(title, size, flags, body):
     let open = child_start(title, size, flags)
+    defer: child_end()  // Must always be called
     if open:
         body()
-    child_end()  // Must always be called
     return open
 
 def group(body):
     group_start()
+    defer: group_end()
     body()
-    group_end()
 
 def indent(amount, body):
     indent_start(amount)
+    defer: indent_end()
     body()
-    indent_end()
 
 private let stack_traces = []
 // Collect stack traces for the location this function is called from,

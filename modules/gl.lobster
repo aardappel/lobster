@@ -23,53 +23,53 @@ enum model_format:
 
 def color(col, body):
     let old = color(col)
+    defer: color(old)
     body()
-    color(old)
 
 def blend(mode, body):
     let old = blend(mode)
+    defer: blend(old)
     body()
-    blend(old)
 
 def line_mode(on, body):
     let old = line_mode(on)
+    defer: line_mode(old)
     body()
-    line_mode(old)
 
 def translate(vec, body):
     push_model_view()
+    defer: pop_model_view()
     translate(vec)
     body()
-    pop_model_view()
 
 def rotate_x(vec, body):
     push_model_view()
+    defer: pop_model_view()
     rotate_x(vec)
     body()
-    pop_model_view()
 
 def rotate_y(vec, body):
     push_model_view()
+    defer: pop_model_view()
     rotate_y(vec)
     body()
-    pop_model_view()
 
 def rotate_z(vec, body):
     push_model_view()
+    defer: pop_model_view()
     rotate_z(vec)
     body()
-    pop_model_view()
 
 def scale(factor, body):
     push_model_view()
+    defer: pop_model_view()
     scale(factor)
     body()
-    pop_model_view()
 
 def scissor(topleft, size, body):
     let oldtl, oldsz = scissor(topleft, size)
+    defer: scissor(oldtl, oldsz)
     body()
-    scissor(oldtl, oldsz)
 
 // For backwards compatibility, don't use.
 def update_bind_buffer_object(name, buf, ssbo, res = nil):

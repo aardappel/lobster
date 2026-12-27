@@ -100,9 +100,9 @@ def ui_rendertextatlocalsize(localsize:float, f):
     let localfontsizef = sc * localsize
     let localfontsize = round(localfontsizef)    // font size to nearest pixel
     gl.set_font_size(localfontsize, oldoutlinesize * (localfontsizef / oldfontsize))
+    defer: gl.set_font_size(oldfontsize, oldoutlinesize)
     gl.scale float2_1 / gl.scaling():   // get back to pixel scale
         ui_rendertextatpixelsize(f)
-    gl.set_font_size(oldfontsize, oldoutlinesize)
 
 def ui_text_pixel(t):
     ui_rendertextatpixelsize():

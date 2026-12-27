@@ -114,20 +114,39 @@ def exceptions_tests():
         t1 += 10
     test_eq(t1, 11)
 
-    // protect: the finally block runs on both paths. (Needs an enclosing try
-    // since it may rethrow.)
+    // protect: the finally block runs whichever way the body is left.
     var cleanups = 0
     try():
         protect():
             throw "p"
         fn:
             cleanups++
+    protect():
+        test_eq(cleanups, 1)
+    fn:
+        cleanups++
+    test_eq(cleanups, 2)
+    def protect_return(n):
+        for(3) i:
+            protect():
+                if i == n: return "returned{i}"
+            fn:
+                cleanups += 10
+        return "end"
+    test_eq(protect_return(1), "returned1")
+    test_eq(cleanups, 22)
+    test_eq(protect_return(3), "end")
+    test_eq(cleanups, 52)
+    // An exception that passes thru keeps the stack trace it was thrown with.
+    var protect_trace = ""
     try():
         protect():
-            if cleanups == 99: throw "never"
+            rethrow("p", "trace")
         fn:
             cleanups++
-    test_eq(cleanups, 2)
+    fn v, trace:
+        protect_trace = v + trace
+    test_eq(protect_trace, "ptrace")
 
     // Exceptions from recursive calls unwind multiple frames.
     def recurse(n) -> void:

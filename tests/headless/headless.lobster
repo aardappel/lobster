@@ -38,6 +38,22 @@ assert box_pos == int2 { 2, 8 } and box_size == int2 { 10, 5 }
 assert gl.switch_to_framebuffer(nil)
 assert gl.framebuffer_size() == gl.window_size()
 
+// The functions that take a body undo what they set up for it, also when it is returned out of.
+def return_thru_gl(n):
+    gl.translate float2 { 10.0, 20.0 }:
+        gl.scale 2.0:
+            gl.color color_red:
+                render_to_texture(tex, int2 { 32, 16 }, false, nil, texture_format_nomipmap):
+                    assert gl.origin() == float2 { 10.0, 20.0 } and gl.framebuffer_size() == int2 { 32, 16 }
+                    if n: return n
+    return 0
+for(2) n:
+    gl.color(color_green)
+    assert return_thru_gl(n) == n
+    assert gl.origin() == float2_0 and gl.scaling() == float2_1
+    assert gl.color(color_white) == color_green
+    assert gl.framebuffer_size() == gl.window_size()
+
 fatal(gl.load_materials("""
 COMPUTEFUNCTIONS
     layout(std430) buffer smoke_buffer { uint values[]; };
@@ -54,6 +70,17 @@ gl.dispatch_compute(int3_1)
 let copy = assert gl.update_buffer_object("\x00\x00\x00\x00", true, -1, nil, false)
 gl.copy_buffer_object(buf, copy, 4, 0, 4)
 let tq = gl.create_time_query()
+
+def return_thru_im(n):
+    im.window("Returned out of", im.window_none):
+        im.tab_bar("tabs"):
+            im.tab("tab"):
+                im.child("child", float2_0):
+                    im.disabled true:
+                        if n & 1: return n
+                im.text("Not disabled")
+            if n & 2: return n
+    return n
 
 // Font replacement and complete ImGui recreation exercise its CPU texture lifecycle.
 for(2):
@@ -73,6 +100,7 @@ for(2):
             im.window("CPU UI", im.window_none):
                 im.text("Fonts, widgets, and frame state still run.")
                 im.button("No input required")
+            assert return_thru_im(frame) == frame
         if frame == 1:
             im.clear_fonts()
             assert im.add_font("data/fonts/Droid_Sans_Mono/DroidSansMono.ttf", 24.0)

@@ -7,36 +7,36 @@ namespace mg
 
 def translate(vec, body):
     push_transform()
+    defer: pop_transform()
     translate(vec)
     body()
-    pop_transform()
 
 def scale(f, body):
     push_transform()
+    defer: pop_transform()
     scale(f)
     body()
-    pop_transform()
 
 def scale_vec(vec, body):
     push_transform()
+    defer: pop_transform()
     scale_vec(vec)
     body()
-    pop_transform()
 
 def rotate(axis, angle, body):
     push_transform()
+    defer: pop_transform()
     rotate(axis, angle)
     body()
-    pop_transform()
 
 def color(col, body):
     push_transform()
+    defer: pop_transform()
     color(col)
     body()
-    pop_transform()
 
 def smooth(sm, body):
     push_transform()
+    defer: pop_transform()
     smooth(sm)
     body()
-    pop_transform()

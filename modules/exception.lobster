@@ -32,10 +32,9 @@ def throw_if(v):
 def try(body):
     try body: _
 
-// convenience function: ensure cleanup function "finally" always gets called regardless of whether
-// an exception passes thru body
+// convenience function: ensure cleanup function "finally" always gets called however body is left:
+// normally, by an exception that passes thru it, or by a return.
+// As the body of a defer, "finally" can't itself throw an exception out of protect, or return.
 def protect(body, finally):
-    try(body) v:
-        finally()
-        throw v
-    finally()
+    defer: finally()
+    body()

@@ -11,9 +11,8 @@ def match_with(it, f):
     assert not iterv
     iterv = it
     i = 0
-    let result = f()
-    iterv = nil
-    return result
+    defer: iterv = nil
+    return f()
 
 def match_elem(f):     // match single element
     return i < iterv.length and f(iterv[i]) and ++i

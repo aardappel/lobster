@@ -191,8 +191,8 @@ def fontscale(factor, f:fun):
     let os = gl.get_font_size()
     let ool = gl.get_outline_size()
     gl.set_font_size(round(os * factor), ool * factor)
+    defer: gl.set_font_size(os, ool)
     f()
-    gl.set_font_size(os, ool)
 
 def color(col, f:fun): nest_if(render_pass, fn: gl.color(col, _), f)
 def blend(bli, f:fun): nest_if(render_pass, fn: gl.blend(bli, _), f)
@@ -240,8 +240,8 @@ def background(col, stretch, f:fun):
 
 def key(key_name, f):  // Surround a button with this to also allow keyboard activation.
     button_key.push(key_name)
+    defer: button_key.pop()
     f()
-    button_key.pop()
 
 private def btn(id, render, do, dofocus:bool, focusf):
     overlay(false, id, render) size:

@@ -46,9 +46,9 @@ def set_z_up_worldspace():
 
 def set_z_up_worldspace(f):
     gl.push_model_view()
+    defer: gl.pop_model_view()
     set_z_up_worldspace()
     f()
-    gl.pop_model_view()
 
 // Convert points that are in Y up space to Z up.
 def to_z_up(v:float3):

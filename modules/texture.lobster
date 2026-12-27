@@ -58,8 +58,8 @@ def render_to_texture(tex, size, depth, depthtex, texture_format, f):
     if not tex or gl.texture_size(tex) != size:
         tex = gl.create_colored_texture(int3(size, 0), color_clear, texture_format)
     assert gl.switch_to_framebuffer(tex, depth, texture_format, nil, depthtex)
+    defer: assert gl.switch_to_framebuffer(nil)
     f()
-    assert gl.switch_to_framebuffer(nil)
     return tex
 
 def create_depth_texture(tex, size):
