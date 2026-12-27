@@ -122,7 +122,7 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                 RecordOwningAlias(sid, node.child, fle);
             }
         }
-        definestack.push_back(&node);
+        if (!node.tsids[0].sid->id->temp) definestack.push_back(&node);
         return VoidNode(node);
     }
 

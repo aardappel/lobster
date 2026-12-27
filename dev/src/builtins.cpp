@@ -1380,6 +1380,17 @@ BUILTIN(type_field_value, "obj,idx", "A!I", "S",
     return vm.ToString(((LObject *)a)->At(i), sti);
 }
 
+BUILTIN_CODEGEN(BCG_FOR_FIELDS, for_fields, "obj,fun", "AL", "",
+    "calls fun(value, name, index) for each field of a class or struct, in declaration order. The"
+    " call is made per field at compile time, so value has the type of the field, and fun is"
+    " specialized for it (use e.g. if value is int:). The fields are those of the static type"
+    " of obj. fun can leave out the parameters it doesn't need");
+
+BUILTIN_CODEGEN(BCG_COMPILE_ERROR, compile_error, "message", "S", "",
+    "fails compilation with the given message (a string constant) if this call is part of what"
+    " gets compiled, i.e. not in a function specialization nothing calls, or a branch of an if"
+    " whose condition is false at compile time");
+
 BUILTIN(type_enum_value_name, "enum_type_id,idx", "TI", "S",
     "string representing the name of an enum value, belonging to the enum (use typeof)")
 (VM &vm, iint id, iint i) {

@@ -72,6 +72,8 @@ struct Ident : Named {
     // A for loop variable, which is not declared with let or var, so gets no suggestion to. If
     // a struct, its fields cannot be assigned, see TypeChecker::LoopCopyError.
     bool loop_var = false;
+    // Not declared by the program, see SymbolTable::NewTemp.
+    bool temp = false;
 
     SpecIdent *cursid = nullptr;
 
@@ -1682,6 +1684,21 @@ struct SymbolTable {
         return sid;
     }
 
+    // A variable the typechecker gives the specialization `sf` for something it expands. `name`
+    // is only for errors and the generated code: it should not be an identifier, such that
+    // nothing can refer to it. Counts as assigned, such that it owns what it holds: a borrowing
+    // variable needs its Define to stay around (see SpecIdent::speculative), while that of a
+    // temporary may be in a tree that gets discarded, like that of a field default.
+    SpecIdent *NewTemp(string_view name, SubFunction *sf, Line &line) {
+        auto id = new Ident(name, (int)identtable.size(), scopelevels.size(), line);
+        id->single_assignment = false;
+        id->temp = true;
+        id->cursid = NewSid(id, sf, false, type_undefined);
+        identtable.push_back(id);
+        sf->locals.push_back(Arg(id->cursid, type_undefined));
+        return id->cursid;
+    }
+
     void CloneSids(vector<Arg> &av, SubFunction *sf) {
         for (auto &a : av) {
             a.sid = NewSid(a.sid->id, sf, a.sid->withtype);
@@ -1690,7 +1707,9 @@ struct SymbolTable {
 
     void CloneIds(SubFunction &sf, const SubFunction &o) {
         sf.args = o.args;     CloneSids(sf.args, &sf);
-        sf.locals = o.locals; CloneSids(sf.locals, &sf);
+        // The temporaries belong to the typechecked body of `o`, the copy makes its own.
+        for (auto &local : o.locals) if (!local.sid->id->temp) sf.locals.push_back(local);
+        CloneSids(sf.locals, &sf);
         // Don't clone freevars, these will be accumulated in the new copy anew.
     }
 

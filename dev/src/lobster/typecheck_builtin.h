@@ -197,6 +197,12 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
             delete &node;
             return c->TypeCheck(ASTChecker(), 1, {});
         }
+        if (node.nf->def.codegen == BCG_COMPILE_ERROR) {
+            auto msg = Is<StringConstant>(node.children[0]);
+            ErrorAlways(node, msg ? string_view(msg->str)
+                                  : "the message of `compile_error` must be a string constant");
+            return GiveUp(node);
+        }
         vector<TypeRef> argtypes(node.children.size());
         for (auto [i, c] : enumerate(node.children)) {
             auto &arg = node.nf->args[i];

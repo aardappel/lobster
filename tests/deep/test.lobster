@@ -39,6 +39,7 @@ import .binary
 import .flatbuffers
 import .serialization
 import .reflection
+import .fields
 import .exceptions
 import .geometry
 import .misc

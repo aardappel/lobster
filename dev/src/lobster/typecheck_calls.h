@@ -1043,12 +1043,91 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         }
     }
 
+    // Defines a variable in the current function that holds `init`, see SymbolTable::NewTemp.
+    SpecIdent *DefineTemp(Block &block, string_view name, Node *init) {
+        auto sid = st.NewTemp(name, scopes.back().sf, init->line);
+        auto def = new Define(init->line, init);
+        def->tsids.push_back({ sid, (UnType *)nullptr });
+        block.Add(def);
+        TT(block.children.back(), 0, LT_ANY);
+        return sid;
+    }
+
+    // Replaces `for_fields(obj) value, name, index: ..` with a call of its function value per
+    // field of the static type of `obj`:
+    //
+    //     let tmp = obj
+    //     let fun = ..
+    //     fun(tmp.a, "a", 0)
+    //     fun(tmp.b, "b", 1)
+    //
+    // From there on these are calls like any other, so a function value whose parameters have no
+    // type gets a specialization per type of field.
+    Node *ExpandForFields(GenericCall &node, size_t reqret) {
+        auto block = new Block(node.line);
+        auto objn = node.children[0];
+        auto funn = node.children[1];
+        // `node` stays in the tree until this is done, see the DynCall case in Check below.
+        node.children.clear();
+        auto obj = DefineTemp(*block, "for_fields(..)", objn);
+        auto fun = DefineTemp(*block, "for_fields(..) fun", funn);
+        auto ok = ExpandFieldCalls(node, *block, obj, fun);
+        if (ok && reqret) {
+            ErrorAlways(node, Q(node.name), " returns 0 values, ", reqret, " needed");
+            ok = false;
+        }
+        delete &node;
+        return ok ? VoidNode(*block) : ErrorNode(*block);
+    }
+
+    // Returns whether there was something to iterate over and to call.
+    bool ExpandFieldCalls(GenericCall &node, Block &block, SpecIdent *obj, SpecIdent *fun) {
+        auto &type = obj->type;
+        if (!IsUDT(type->t)) {
+            if (!type->IsError())
+                RequiresError("class/struct", type, node, "obj", node.name,
+                              AssertIs<Define>(block.children[0])->child);
+            return false;
+        }
+        if (!fun->type->IsFunction()) {
+            if (!fun->type->IsError())
+                RequiresError("function", fun->type, node, "fun", node.name);
+            return false;
+        }
+        auto nargs = fun->type->sf->parent->nargs();
+        if (nargs > 3) {
+            ErrorAlways(node, Q(node.name), " calls its function value with a value, a name and an"
+                              " index, but this one has ", nargs, " parameters");
+            return false;
+        }
+        auto &udt = *type->udt;
+        EnsureUDTChecked(udt, node);
+        int64_t index = 0;
+        for (auto &field : udt.g.fields) {
+            // What a `member` declares belongs to a method, and has no name outside of it.
+            if (field.member_of || !field.in_scope) continue;
+            SymbolTable::ResolveScope rs(st, { .what = "field", .udt = &udt,
+                                               .name = field.id->name });
+            auto call = new DynCall(node.line, nullptr, fun);
+            // A private field is as private here as where the program names it, see Dot below.
+            call->Add(new Dot(field.id, node.line, new IdentRef(node.line, obj)));
+            call->Add(new StringConstant(node.line, string(field.id->name)));
+            call->Add(new IntConstant(node.line, index++));
+            block.Add(call);
+            TT(block.children.back(), 0, LT_ANY);
+        }
+        return true;
+    }
+
     Node *Check(GenericCall &node, size_t reqret, TypeRef /*parent_bound*/) {
         STACK_PROFILE;
         // Here we decide which of Dot / Call / NativeCall this call should be transformed into,
         // from the candidates the declchecker resolved at our lexical position.
         st.current_namespace = node.ns;
         auto nf = node.cand_native;
+        // Before its arguments are typechecked, since these become part of what replaces it.
+        if (nf && nf->def.codegen == BCG_FOR_FIELDS && node.Arity() == nf->args.size())
+            return ExpandForFields(node, reqret);
         auto fld = node.cand_field;
         auto ff = node.cand_function;
         if (node.CallsVariable()) {

@@ -578,6 +578,9 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 // The typechecker converted the argument, which sits in the slot the result
                 // goes in.
                 return true;
+            case BCG_FOR_FIELDS:
+            case BCG_COMPILE_ERROR:
+                break;
         }
         assert(false);
         return false;

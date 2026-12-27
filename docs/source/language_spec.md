@@ -1624,6 +1624,41 @@ They are consumed by `let a, b = f()`, `a, b = f()`, another `return f()`
 branch several values need parentheses `(a, b)`. Any context consuming fewer
 values drops the rest; one consuming more is an error.
 
+### for_fields
+
+`for_fields(x) value, name, index: body` (or in any other call form) is a call of
+a builtin that is expanded where it is type checked, to the equivalent of
+
+    let o = x
+    let f = fn value, name, index: body
+    f(o.a, "a", 0)
+    f(o.b, "b", 1)
+
+with one call for each field of the static type of `x`, in declaration order
+(inherited fields first). These are ordinary calls of a function value. Hence a
+parameter without a type is specialized to the type of each field (its declared
+type, without promotions), a compile-time `if` on that type selects code per
+field, the function value may leave out trailing parameters (it is an error if
+it has more than three), `return` returns from the enclosing named function,
+and a field is read right before the call it is for, so it has the value earlier
+calls gave it if `x` is a class (a struct is copied). `x` is evaluated once.
+
+The static type of `x` must be a class or struct (error otherwise, including
+for a nilable type). Fields only a subclass of it has are not visited, whatever
+the dynamic type of the value. Nested structs are a single field. A field that is
+private is an error if the call is in another file than the field, as if it were
+named there. What a `member` or `member_frame` statement declares is not visited.
+`for_fields` returns no value.
+
+### compile_error
+
+`compile_error("message")` is a call of a builtin that is an error, with that
+message, whenever it is type checked. It thus rejects the use of a function with
+particular types when it is in a specialization of it, or in a branch of a
+compile-time `if` (see Conditional and switch expressions), that is only type
+checked for those: `if not (x is float): compile_error("needs a float")`. The
+argument must be a string literal without interpolations.
+
 
 Flow-sensitive typing
 ---------------------

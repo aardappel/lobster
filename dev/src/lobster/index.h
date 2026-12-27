@@ -161,6 +161,7 @@ struct Indexer {
         for (auto sf : st.subfunctiontable) {
             for (auto args : { &sf->args, &sf->locals }) {
                 for (auto &a : *args) {
+                    if (a.sid->id->temp) continue;
                     auto &v = vars[a.sid->id];
                     if (!v.first) order.push_back(a.sid->id);
                     if (!v.first || (!Typed(v.first) && Typed(a.sid))) v = { a.sid, sf->overload };

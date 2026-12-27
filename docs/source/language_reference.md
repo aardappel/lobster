@@ -1404,6 +1404,47 @@ above) for more complex cases.
 Both `for` and `while` can have a continue statement inside of them, that
 interrupts the current loop iteration.
 
+### for_fields and compile_error
+
+`for_fields` calls its block for each field of a class or struct, with the value of
+the field, its name, and its index (leave out those you don't need):
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def save(x) -> string:
+    var s = ""
+    for_fields(x) value, name:
+        if value is int or value is float: s += "{name}={value}\n"
+        elif value is string: s += "{name}=\"{value}\"\n"
+        else: compile_error("save only supports numbers and strings")
+    return s
+
+print save(Monster { hp: 10, name: "orc" })
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+There is no loop at run time: the compiler writes out a call to the block for every
+field, and since the block's parameters have no type, it gets specialized for the
+type of each field, much like calling a generic function. An `if` on the type of the
+value is then decided at compile time, and only the branch that applies is
+compiled, so each branch can use the value as the type it tested for. The same
+`save` works on any class or struct, and never falls behind when you add a field to
+one.
+
+The fields are those of the type the compiler knows the value as, so given a
+variable of type `Monster` that holds a subclass of it, you get just the fields of
+`Monster`.
+
+`compile_error` is for use in such code: it makes compilation fail with your message
+(and the calls and field that led to it) if the compiler ever gets to it, i.e. when
+it is not in a branch that is discarded. Here that is when `save` is called on
+something with, say, a vector in it. You can use it in any generic function that wants
+to be clear about what types it accepts:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def halfway(a, b):
+    if not (a is float): compile_error("halfway needs floats")
+    return (a + b) / 2.0
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 ### User defined control structures
 
 Many other functions that look like regular functions are actually also control

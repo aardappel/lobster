@@ -424,6 +424,9 @@ enum BuiltinCodegen {
     BCG_SRC_LINE,
     BCG_PASS,
     BCG_STRING,
+    // These the typechecker replaces, so codegen never sees them.
+    BCG_FOR_FIELDS,
+    BCG_COMPILE_ERROR,
 };
 
 struct BuiltinDef;
