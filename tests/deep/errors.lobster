@@ -519,6 +519,9 @@ def errors_tests():
     expect_error("let a = nil::string\nlet b = nil::string\nlet c:string = a or b and \"c\"\n" +
                  "return c", "requires type")
 
+    // There are no octal escapes, of which "\0" would be the start.
+    for([ "\"\\033[0m\"", "\"a\\00\"", "\'\\01\'" ]) constant:
+        expect_error("return " + constant, "illegal octal escape code in string constant, use \\x")
     // Malformed float exponents and out-of-range unicode_to_string codepoints.
     expect_error("return 1.5e+", "float exponent has no digits")
     expect_error("return 1.5e", "float exponent has no digits")

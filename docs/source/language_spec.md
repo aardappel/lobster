@@ -147,9 +147,11 @@ unsigned: `-inf` is the unary minus operator applied to `inf`, so `a -inf` is
 A raw newline ends the literal with an error. Raw bytes below 0x20 and 0x7F
 are errors; other bytes, including those above 0x7F, are content. A raw `'`
 is an error (it must be written `\'`). The escapes are `\n`, `\t`, `\r`, `\\`,
-`\"`, `\'`, `\{`, `\}`, `\x` followed by exactly two hex digits (one byte), and
-`\u` followed by exactly four hex digits (the code point, encoded as UTF-8).
-Any other `\` sequence is an error.
+`\"`, `\'`, `\{`, `\}`, `\0` (one zero byte), `\x` followed by exactly two hex
+digits (one byte), and `\u` followed by exactly four hex digits (the code point,
+encoded as UTF-8). Any other `\` sequence is an error, and so is `\0` followed by
+a digit, which would be an octal code in other languages (a zero byte before a
+digit is written `\x00`).
 
 `{` starts an interpolation (below) unless it is doubled or written `\{`; `}`
 outside an interpolation is an error unless it is doubled or written `\}`. A

@@ -21,10 +21,10 @@ Lexical definition
     != < > <= >= <- = ? . -> ^ << >>`
 
 -   Strings delimited by `"` and character constants with `'` using escape codes
-    `\n \t \r \" \' \ \x` (followed by 2 hex digits, e.g. `\xFF` is the
-    character with value 255). Alternatively, strings can be enclosed in
-    triple-quotes (`"""`) and may then contain any characters verbatim,
-    including new-lines, quotes, and escape codes (which are all left
+    `\n \t \r \" \' \ \0 \x` (`\0` is a zero byte, `\x` is followed by 2 hex
+    digits, e.g. `\xFF` is the character with value 255). Alternatively, strings
+    can be enclosed in triple-quotes (`"""`) and may then contain any characters
+    verbatim, including new-lines, quotes, and escape codes (which are all left
     untouched).
 
 -   Numbers consisting of a series of digits to indicate an integer constant

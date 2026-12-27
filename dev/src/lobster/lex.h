@@ -730,6 +730,13 @@ struct Lex : LoadedFile {
                     case 'n': c = '\n'; break;
                     case 't': c = '\t'; break;
                     case 'r': c = '\r'; break;
+                    case '0':
+                        // `\033` is an octal code in other languages, so is not taken to be a
+                        // zero byte and the characters `33`.
+                        if (IsDigit(*p))
+                            Report("illegal octal escape code in string constant, use \\x");
+                        c = '\0';
+                        break;
                     case '\\':
                     case '\"':
                     case '\'':
