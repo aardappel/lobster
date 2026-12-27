@@ -89,3 +89,17 @@ def expect_error_context(code:string, expect:[string], line = src_line()):
     for(expect) e:
         if text.find_string(e) < 0:
             fail("error did not contain \"{e}\":\n{text}\n  for:\n{code}", line)
+
+// Checks that the warnings `code` gets are exactly `expect`, in order, each as a substring of
+// its warning. They start with where they are, `string(<line>): warning: `.
+def expect_warnings(code:string, expect:[string], line = src_line()):
+    let text, err = compile_warnings(code)
+    let warnings = if text: tokenize(text, "\n", "") else: []
+    num_checks++
+    if err or warnings.length != expect.length:
+        fail("expected {expect.length} warnings, got {warnings.length}:\n{text}\n" +
+             "  error: {err}\n  for:\n{code}", line)
+        return
+    for(expect) e, i:
+        if warnings[i].find_string(e) < 0:
+            fail("warning {i + 1} did not contain \"{e}\": {warnings[i]}\n  for:\n{code}", line)

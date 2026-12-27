@@ -1201,6 +1201,29 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         return r;
     }
 
+    // Warns if `ov`, which `call` may call, is deprecated. Returns if it did.
+    bool WarnDeprecated(const Call &call, const Overload &ov) {
+        auto msg = Deprecated(ov.sf->attributes);
+        if (!msg || InDeprecatedFunction()) return false;
+        // The name by itself doesn't say which of several overloads this is about.
+        auto &f = *ov.sf->parent;
+        auto overloaded = f.overloads.size() > 1 || f.first->sibf;
+        Warn(call, DeprecatedWarning(overloaded ? DeclSignature(ov) : f.name, *msg));
+        return true;
+    }
+
+    void WarnDeprecatedCall(const Call &call) {
+        if (call.vtable_idx < 0) {
+            WarnDeprecated(call, *call.sf->overload);
+            return;
+        }
+        // One warning is enough for a dynamic dispatch, whichever implementations it is for.
+        for (auto udt : call.children[0]->exptype->udt->subudts) {
+            auto sf = udt->dispatch_table[call.vtable_idx]->sf;
+            if (sf && WarnDeprecated(call, *sf->overload)) break;
+        }
+    }
+
     Node *Check(Call &node, size_t reqret, TypeRef /*parent_bound*/) {
         STACK_PROFILE;
         // The arguments were typechecked by the GenericCall this came from, and the root call has
@@ -1209,6 +1232,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         node.sf = PreSpecializeFunction(node.sf);
         node.exptype = TypeCheckCall(node.sf, node, reqret, node.vtable_idx, &node.specializers, node.super);
         node.failed = node.exptype->IsError();
+        if (!node.failed) WarnDeprecatedCall(node);
         node.lt = LT_KEEP;
         return &node;
     }

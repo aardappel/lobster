@@ -879,12 +879,16 @@ struct Lex : LoadedFile {
     void SuppressErrorsHere() { last_error_token = token_count; }
 
     std::set<string> all_warnings;
+    // If set, warnings are appended to this, one per line, instead of logged.
+    string *collected_warnings = nullptr;
     void Warn(string_view msg, const Line *ln = nullptr) {
         // Once there are errors, warnings are likely about what those left behind.
         if (num_errors) return;
         auto warning = Location(ln ? *ln : *this) + ": warning: " + msg;
         auto [_it, was_inserted] = all_warnings.insert(warning);
-        if (was_inserted) LOG_WARN(warning);
+        if (!was_inserted) return;
+        if (collected_warnings) append(*collected_warnings, warning, "\n");
+        else LOG_WARN(warning);
     }
 };
 

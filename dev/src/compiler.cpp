@@ -319,6 +319,7 @@ string Compile(NativeRegistry &nfr, string_view fn, string_view stringsource,
     }
     vector<pair<string, string>> filenames;
     Lex lex(fn, filenames, nfr.namespaces, stringsource, opts.max_errors);
+    lex.collected_warnings = opts.warnings;
     SymbolTable st(lex);
     Parser parser(nfr, lex, st);
     parser.Parse();
@@ -579,6 +580,21 @@ BUILTIN(compile_run_file, "filename,args", "SS]", "SS?",
     "same as compile_run_code(), only now you pass a filename.")
 (VM &vm, LString **result, LString *filename, LVector *args) {
     return CompileRun(vm, result, filename, false, ValueToVectorOfStrings(args), 1);
+}
+
+BUILTIN(compile_warnings, "code", "S", "S?S?",
+    "compiles lobster source like compile_run_code(), but without running it. returns the"
+    " warnings it gives (which are not output), one per line, or nil if none, with an error"
+    " string as second return value, or nil if none.")
+(VM &vm, LString **result, LString *code) {
+    string warnings;
+    CompileOptions opts;
+    opts.return_value = true;
+    opts.warnings = &warnings;
+    string c_codegen;
+    auto err = Compile(vm.vma.nfr, "string", code->strv(), opts, c_codegen);
+    *result = warnings.empty() ? nullptr : vm.NewString(warnings);
+    return err.empty() ? nullptr : vm.NewString(err);
 }
 
 BUILTIN(compile_run_c_code, "code,input", "SS", "S?S?",

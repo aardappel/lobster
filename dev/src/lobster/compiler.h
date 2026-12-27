@@ -55,6 +55,8 @@ struct CompileOptions {
     bool warn_unused = false;
     // Where to write the program's definitions and their uses, see --index.
     string index_file;
+    // Collects the warnings, one per line, which are logged when this is null.
+    string *warnings = nullptr;
 };
 
 // Compiles the source in `stringsource`, or the file `fn` when none is given (a view of

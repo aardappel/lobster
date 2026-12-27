@@ -527,7 +527,20 @@ otherwise the previous id plus one) assigns the serialization id used by the
 binary serialization builtins; it is only allowed on non-generic,
 non-abstract classes and on structs that belong to an abstract struct family,
 and ids must be unique. Inside a function body, `attribute name [= value]`
-records an attribute of that function (`profile` is used by the profiler).
+records an attribute of that function (`profile` is used by the profiler,
+`deprecated` is below).
+
+`attribute deprecated` in a function (optionally `= "message"`, a string
+literal without interpolation) gives each call that selects that function a
+warning, `` `name` is deprecated: message ``, and has no other effect. It
+belongs to the overload it is written in, which the warning names by its
+signature when the function has several. A dynamic dispatch gets a single
+warning if any implementation it may reach has the attribute, for the first of
+those (superclasses first). Calls inside a deprecated function, or a function
+declared in it, don't warn. As with any warning, equal ones on the same line
+are given once, so a call in a generic function warns once rather than for each
+specialization. In an anonymous function or at the top level the attribute is
+an error.
 
 Methods: a `def` inside a class body declares a function whose first
 parameter is `this::Type` (implicit; it is named `this`, is a `::` parameter,

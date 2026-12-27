@@ -397,6 +397,14 @@ struct TypeCheckBase {
         parser.lex.Warn(err, &n.line);
     }
 
+    // Whether the code being typechecked is in a deprecated function, or in one declared
+    // inside of it.
+    bool InDeprecatedFunction() {
+        for (auto ov = scopes.back().sf->overload; ov; ov = ov->sf->lexical_parent)
+            if (Deprecated(ov->sf->attributes)) return true;
+        return false;
+    }
+
     // `value` is what has type `got`, when that is not `n` itself. `note` says why the type
     // given doesn't qualify, where the requirement alone doesn't make that apparent.
     void RequiresError(string_view required, TypeRef got, const Node &n, string_view argname = "",

@@ -46,6 +46,7 @@ import .modules
 import .src_location
 import .noeffect
 import .errors
+import .deprecated
 import .errorfiles
 import .recovery
 import .typecheck_recovery

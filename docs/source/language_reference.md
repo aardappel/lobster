@@ -551,6 +551,18 @@ def f(a:int, b:int) -> float: return a + b
 This is typically not necessary, but may be helpful when coercing to a more
 general type.
 
+A function that is only still there for existing code to call can be marked as
+such, with an optional message:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def old_name(x):
+    attribute deprecated = "use new_name"
+    return new_name(x)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+It works like before, but each place that calls it now gets a warning:
+`` `old_name` is deprecated: use new_name ``.
+
 ### Function calls
 
 Functions can be called as part of an expression with a similar syntax to its

@@ -269,6 +269,17 @@ struct DispatchEntry {
     int vtable_idx = -1;
 };
 
+// The message of an `attribute deprecated`, empty if it has none. Returns null without such an
+// attribute.
+inline const string_view *Deprecated(const map<string_view, string_view> &attributes) {
+    auto it = attributes.find("deprecated");
+    return it != attributes.end() ? &it->second : nullptr;
+}
+
+inline string DeprecatedWarning(string_view name, string_view msg) {
+    return cat(Q(name), " is deprecated", msg.empty() ? "" : ": ", msg);
+}
+
 // This contains the declaration-side stuff for any UDT, and may contain
 // generics and generic types.
 struct GUDT : Named {

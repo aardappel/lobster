@@ -621,7 +621,10 @@ struct Parser {
             }
             case T_ATTRIBUTE: {
                 lex.Next();
-                ParseAttribute(st.defsubfunctionstack.back()->attributes);
+                auto sf = st.defsubfunctionstack.back();
+                auto key = ParseAttribute(sf->attributes).first;
+                if (key == "deprecated" && sf->parent->anonymous)
+                    Error("deprecated attribute only for named functions");
                 break;
             }
             case T_GUARD: {
@@ -720,6 +723,10 @@ struct Parser {
         auto key = ExpectId();
         string_view value;
         if (IsNext(T_ASSIGN)) {
+            // Has a message to print as its value, while any other is kept as written.
+            auto deprecated = key == "deprecated";
+            if (deprecated && lex.token != T_STR)
+                Error("deprecated attribute value must be a string constant");
             switch (lex.token) {
                 case T_INT:
                     value = st.StoreName(Lex::StripSeparators(lex.sattr));
@@ -728,7 +735,7 @@ struct Parser {
                 case T_IDENT:
                 case T_STR:
                 case T_FLOAT:
-                    value = lex.sattr;
+                    value = deprecated ? st.StoreName(lex.sval) : lex.sattr;
                     lex.Next();
                     break;
                 default:
