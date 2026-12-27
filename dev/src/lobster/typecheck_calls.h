@@ -245,6 +245,28 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         }
     }
 
+    // An integer literal, possibly negated. The constant of an enum value is not one.
+    static bool IsIntLiteral(const Node *n) {
+        if (auto um = Is<UnaryMinus>(n)) n = um->child;
+        auto ic = Is<IntConstant>(n);
+        return ic && !ic->from;
+    }
+
+    // Type variables take their type from the first argument that has one, except that an
+    // integer literal leaves this to an argument that makes it a float, which the literal then
+    // converts to. Binds just the type variables this applies to.
+    void BindFloatOverLiterals(const vector<UnTypeRef> &givenargs, const List &call_args,
+                               vector<GenericTypeVariable> &generics) {
+        if (generics.empty()) return;
+        auto &args = call_args.children;
+        if (std::none_of(args.begin(), args.end(), IsIntLiteral)) return;
+        auto others = generics;
+        for (auto [i, c] : enumerate(args))
+            if (!IsIntLiteral(c)) BindTypeVar(givenargs[i], c->exptype, others);
+        for (auto [i, gtv] : enumerate(others))
+            if (!gtv.type.Null() && gtv.type->t == V_FLOAT) generics[i].type = gtv.type;
+    }
+
     // `dispatch_lts` are the argument lifetimes every function of a dynamic dispatch must
     // agree on, see TypeCheckCallDispatch; null for a static call.
     TypeRef TypeCheckCallStatic(SubFunction *&sf, List &call_args, size_t reqret,
@@ -274,6 +296,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 generics[i].type = st.ResolveTypeVars(type, call_args.line);
             }
         }
+        BindFloatOverLiterals(sf->overload->givenargs, call_args, generics);
         bool has_lambda_args = false;
         for (auto [i, c] : enumerate(call_args.children)) {
             BindTypeVar(sf->overload->givenargs[i], c->exptype, generics);
@@ -338,9 +361,15 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     // TODO: we need this check here because arg type may rely on parent
                     // struct (or function) generic, and thus isn't covered by the checking
                     // of sf->generics below. Can this be done more elegantly?
+                    // An int passed for a type variable of the function itself that is bound to
+                    // float is not of the type the specialization has, but does convert to it.
                     auto given = sf->overload->givenargs[i];
+                    auto to_float = given->t == V_TYPEVAR && arg.spec_type->t == V_FLOAT &&
+                                    ConvertsTo(c->exptype, arg.spec_type, CF_COERCIONS) &&
+                                    std::any_of(sf->generics.begin(), sf->generics.end(),
+                                                [&](auto &gtv) { return gtv.tv == given->tv; });
                     auto parent_generic =
-                        st.IsGeneric(given) &&
+                        st.IsGeneric(given) && !to_float &&
                         !(given->ReadOnly() ? st.AddConst(c->exptype) : c->exptype)
                              ->Equal(*arg.spec_type);
                     auto incompatible = unequal_lifetimes || parent_generic ||

@@ -861,8 +861,12 @@ fewer than declared may be given), else from the argument types by matching
 the parameter's given type structurally against the argument's type: through
 `[..]`, `..?` and `..[N]` wrappers (the latter for the same `N` only), and
 through the type arguments of a generic type (where the argument may be a subtype whose superclass is the generic type
-instantiated). A type variable that no argument determines is an error
-("cannot implicitly bind type variable"). Inside the specialization the
+instantiated). The first argument to give a type variable a type binds it,
+except that an integer literal (such as `0` or `-1`) does not bind one that a
+later argument binds to `float`, but converts to it: for `f<T>(a:T, b:T)`,
+`f(0, 1.5)` makes `T` a `float` just like `f(1.5, 0)` does. A type variable
+that no argument determines is an error ("cannot implicitly bind type
+variable"). Inside the specialization the
 variable is the bound type: usable in `nil::T`, `[]::T`, `T {}`, `x is T`,
 annotations and type arguments. A generic type's variables are in scope in
 its field types and defaults, its superclass arguments and its methods.

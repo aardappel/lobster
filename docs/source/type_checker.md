@@ -95,6 +95,9 @@ argument to `float` before the function call. In the untyped case above, it woul
 specialize `add` for `(float, int)` arguments, and the coercion to `float`
 (required by `+`) would now happen inside the function.
 
+An integer literal does not insist on being an `int`: `add(1, 1.5)` makes `T` a
+`float` as well, even though the literal comes first.
+
 You can even specify the generic type explicitly, for example `add<float>(1, 1)`
 would actually coerce both arguments ahead of time. If the function has
 multiple generic arguments, you don't need to specify all of them, if the

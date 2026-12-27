@@ -13,6 +13,7 @@ class DGen<T>:
         ts.push(t)
     def push_u<U>(u:U):       // Method with its own generic.
         ts.push(u)
+    def pick_own<U>(t:T, a:U, b:U): return b
     def first(): return ts[0]
     def as_t(v):              // T as an internal type (per specialization).
         let x:T = v
@@ -76,6 +77,51 @@ def generics_tests():
         return one, one
     let q2a, q2b = q2<float>()
     test_true(q2a is float and q2b is float)
+    // An integer literal leaves T to an argument that makes it a float, whatever the order.
+    test_true(pick(1, 0.5) is float)
+    test_eq(pick(0.5, 1), 1.0)
+    test_true(pick(0.5, 1) is float)
+    test_true(pick(-1, 0.5) is float)
+    test_eq(pick(0.5, -1), -1.0)
+    test_true(pick(1, 2) is int)
+    test_true(pick<float>(1, 2) is float)
+    def pick3<T>(x:T, y:T, z:T): return [ x, y, z ]
+    test_seq(pick3(1, 2, 0.5), [ 1.0, 2.0, 0.5 ])
+    test_seq(pick3(1, 0.5, one), [ 1.0, 0.5, 1.0 ])
+    def lerp_to<T>(a:T, b:T, f:float): return a + (b - a) * f
+    let lx = 2.5
+    test_eq(lerp_to(0, lx, 0.5), 1.25)
+    test_eq(lerp_to(lx, 0, 0.5), 1.25)
+    // The float may come from inside the type of the argument.
+    def insert_front<T>(x:T, ys:[T]): ys.insert(0, x)
+    let fronts = [ 1.5 ]
+    insert_front(2, fronts)
+    test_seq(fronts, [ 2.0, 1.5 ])
+    // Each type variable goes by its own arguments, and a method by its own type variables.
+    def pick2<T, U>(a:T, b:U, c:U): return a, c
+    let p2a, p2c = pick2(1, 2, 0.5)
+    test_true(p2a is int and p2c is float)
+    test_eq(DGen<int> { [ 1 ] }.pick_own(2, 3, 0.5), 0.5)
+    // An enum value is not an integer literal.
+    test_true(pick(1, true) is int)
+    expect_error("def pick<T>(x:T, y:T): return y\npick(false, 0.5)",
+                 "`pick` (2nd argument) requires type `bool`, got `float`")
+    // Neither is a variable, and there is no way back from an explicit type argument.
+    expect_error("def pick<T>(x:T, y:T): return y\nlet i = 1\npick(i, 0.5)",
+                 "`pick` (2nd argument) requires type `int`, got `float`")
+    expect_error("def pick<T>(x:T, y:T): return y\npick<int>(1, 0.5)",
+                 "`pick` (2nd argument) requires type `int`, got `float`")
+    // Passing an int for a T that is a float is a call of the same specialization, which is
+    // what makes this recursion end.
+    def int_pow<T>(x:T, r:T, n:int) -> T:
+        if n == 0: return r
+        return int_pow(x, 1, n - 1) * x
+    test_eq(int_pow(1.5, 1, 2), 2.25)
+    test_eq(int_pow(2, 1, 3), 8)
+    def count_down<T>(x:T, y:T, n:int) -> T:
+        if n == 0: return y
+        return count_down(x, n, n - 1)
+    test_eq(count_down(0.5, 0.5, 2), 1.0)
     // Type vars with is / nil / vector types / typeof.
     def is_t<T>(): return 1.0 is T
     test_true(is_t<float>())
