@@ -58,6 +58,7 @@ struct TypeCheckBase {
         vector<TypeRef> entry;
         vector<FlowDemotion> demoted;
         bool has_break = false;
+        size_t defers_start = 0;  // The ones after this are those a jump out of the loop runs.
     };
     struct Scope {
         SubFunction *sf = nullptr;
@@ -71,6 +72,13 @@ struct TypeCheckBase {
         vector<LoopFlow> loop_flow;
         vector<Member *> scoped_fields;
         size_t flowstack_size = 0;
+        // The `defer` statements passed in the blocks being typechecked, innermost last, each
+        // as the range of the writes recorded for the function that its body does.
+        vector<pair<size_t, size_t>> defers;
+        // Whether the code being typechecked is the body of one, and then how many of the
+        // loops are around it.
+        bool in_defer = false;
+        size_t defer_loops = 0;
     };
     vector<Scope> scopes;
     vector<Borrow> borrowstack;

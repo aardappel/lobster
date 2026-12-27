@@ -24,6 +24,7 @@ import .unions
 import .packed_fields
 import .vecutils
 import .control
+import .defers
 import .codegen_names
 import .functions
 import .inlining

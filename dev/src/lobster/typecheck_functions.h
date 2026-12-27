@@ -314,6 +314,9 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         auto start_promoted_vars = flowstack.size();
         sf.sbody->TypeCheck(ASTChecker(), 0, {});
         CleanUpFlow(start_promoted_vars);
+        // What the body of a `defer` writes at a `return` is lost where the branch the return is
+        // in gets discarded, but does happen before the caller continues.
+        if (sf.has_defers) for (auto &ev : sf.reuse_assign_events) ReplayDemotion(ev);
         // Every body ends in a return (the parser adds one), so this is a function whose
         // returns are all non-local, i.e. that never returns normally.
         if (!sf.num_returns) {
@@ -398,6 +401,15 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         }
     }
 
+    // The body of a `defer` runs while its block is being left, possibly by a non-local return,
+    // so it can't start leaving some other way. Returns that stay inside of what it calls are
+    // fine, see CodeGenFunctions::GenUnwindDefers.
+    void DeferLeftError(const Node &context, const SubFunction &target) {
+        ErrorAlways(context, "return from ",
+                    Q(&target == st.toplevel ? "program" : target.parent->name),
+                    " cannot leave the body of a ", Q("defer"));
+    }
+
     void ReplayReturns(const SubFunction *sf, const Node &call_context) override {
         // Apply effects of return statements for functions being reused, see
         // RetVal above.
@@ -432,6 +444,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         }
         for (auto &event : sf->reuse_return_events) {
             auto isf = event.target;
+            if (scopes.back().in_defer) DeferLeftError(call_context, *isf);
             auto start_sf = scopes.back().sf;
             auto nretslots = ValWidthMulti(isf->returntype, isf->returntype->NumValues());
             if (!RecursiveCheckReturns(start_sf, nretslots, isf, call_context))
@@ -476,6 +489,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
             if (!caller.caller) {
                 return false;  // Arrived at root call.
             }
+            if (caller.in_defer) DeferLeftError(context, *dest_sf);
             if (caller.de) {
                 caller.de->returned_thru_to_max =
                     std::max(caller.de->returned_thru_to_max, nretslots);
@@ -495,6 +509,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
 
     Node *Check(Return &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
         VoidNode(node);
+        if (scopes.back().in_defer) DeferLeftError(node, *node.sf);
         // Ensure what we're returning from is going to be on the stack at runtime.
         // First find correct specialization for sf.
         auto active = false;

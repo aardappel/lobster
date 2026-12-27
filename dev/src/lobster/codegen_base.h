@@ -87,8 +87,14 @@ struct CodeGenBase {
         const Node *node;
         size_t temp_level;
         int continue_label;
+        size_t defer_level;
     };
     vector<LoopState> loops;
+    // The `defer` statements the code being emitted comes after in the blocks it is inside of,
+    // innermost last: whatever leaves one of those blocks runs their bodies, see GenDefers.
+    // The node, which Defer alone would not name here, that being a function below.
+    vector<const struct Defer *> defers;
+    bool in_defer = false;
     vector<int> breaks;
     vector<const Node *> node_context;
     int runtime_checks;
@@ -260,6 +266,23 @@ struct CodeGenBase {
             rettypes.clear();
         }
         assert(rettypes.empty());
+    }
+
+    // Leaves the blocks entered since there were `level` defers, by running the bodies of those
+    // that came after, latest first. Every way out of a block gets a copy of them.
+    void GenDefers(size_t level) {
+        if (defers.size() == level) return;
+        // The code after this exit is reached some other way, so still has all of them.
+        auto backup = defers;
+        auto outer = in_defer;
+        in_defer = true;
+        while (defers.size() > level) {
+            auto d = defers.back();
+            defers.pop_back();
+            Gen(d->child, 0);
+        }
+        in_defer = outer;
+        defers = std::move(backup);
     }
 
     // The runtime type of a value of this type, for a nilable one that of what it holds. The

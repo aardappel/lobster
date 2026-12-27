@@ -302,6 +302,7 @@ Node *Call::Optimize(Optimizer &opt) {
     };
     AddToLocals(sf->args);
     AddToLocals(sf->locals);
+    parent->has_defers |= sf->has_defers;
     int ai = 0;
     auto list = new InlineBlock(line, sf);
     auto nargs = children.size();

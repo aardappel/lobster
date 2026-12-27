@@ -359,6 +359,9 @@ BINARY_NODE_T(Case, "case", false, List, pattern, Node, cbody, \
 BINARY_NODE(Range, "range", false, start, end, )
 ZERO_NODE(Break, "break", true, RETURNSMETHOD STATEMENTMETHOD)
 ZERO_NODE(Continue, "continue", true, RETURNSMETHOD STATEMENTMETHOD)
+// The child is a Block, which runs whenever the block this is a statement of is left after
+// having got here, see CodeGenBase::GenDefers.
+UNARY_NODE(Defer, TName(T_DEFER), true, STATEMENTMETHOD)
 // A failed assertion terminates execution, even when its value is unused.
 struct Assert : Unary {
     // The condition as written, which is what a failed assert reports (see Assert::Generate):

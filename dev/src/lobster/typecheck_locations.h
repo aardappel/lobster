@@ -174,10 +174,15 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             auto promoted = d->promoted;
             if (field ? !IsUDT(promoted->t) || promoted->udt->g.Has(field) < 0
                       : n.exptype->t != V_NIL || promoted->t == V_NIL) return {};
-            auto note = cat("\n  ", Q(flow.Name()), " is no longer known to be ",
-                            flow.old->t == V_NIL && promoted->Equal(*flow.old->Element())
-                                ? "non-nil"
-                                : Q(TypeName(promoted)),
+            auto what = flow.old->t == V_NIL && promoted->Equal(*flow.old->Element())
+                            ? "non-nil"
+                            : Q(TypeName(promoted));
+            if (d->deferred) {
+                return cat("\n  ", Q(flow.Name()), " is not known to still be ", what,
+                           " when the ", Q("defer"), " at ", parser.lex.Location(d->line),
+                           " runs, since it can be assigned before then");
+            }
+            auto note = cat("\n  ", Q(flow.Name()), " is no longer known to be ", what,
                             " after the assignment to ", Q(d->written.Name()), " at ",
                             parser.lex.Location(d->line));
             if (d->call_sf) {
@@ -324,6 +329,7 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         if (sc.loop_flow.empty()) sc.loop_events_start = sc.sf->reuse_assign_events.size();
         sc.loop_flow.emplace_back();
         BackupFlow(flowstack.size(), sc.loop_flow.back().entry);
+        sc.loop_flow.back().defers_start = sc.defers.size();
     }
 
     // A break or continue doesn't fall through its enclosing branches, but its
@@ -475,19 +481,44 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         }
     }
 
+    // A recorded write stands for the promotions it undoes in any context it happens in.
+    void ReplayDemotion(const AssignEvent &ev, const Node *call = nullptr) {
+        if (ev.overwritetype.Null() || ev.lv.HasElem()) return;
+        FlowItem fi(ev.lv, ev.n->exptype);
+        AssignFlowDemote(fi, ev.overwritetype, CF_COERCIONS, *ev.n, call);
+    }
+
+    // Leaving the blocks that hold the `defer` statements from `start` on runs their bodies,
+    // whose writes come after everything typechecked so far, wherever the bodies are written.
+    void ReplayDefers(size_t start) {
+        auto &sc = scopes.back();
+        for (auto i = sc.defers.size(); i-- > start; ) {
+            auto [first, last] = sc.defers[i];
+            for (auto w = first; w < last; w++) ReplayDemotion(sc.sf->reuse_assign_events[w]);
+        }
+    }
+
+    // Whether the code being typechecked is, or is called by, the body of a `defer`.
+    bool UnderDefer() {
+        for (auto &sc : scopes) if (sc.in_defer) return true;
+        return false;
+    }
+
     void ReplayAssigns(SubFunction *sf, const Node &call) {
         auto outer = replaying;
         replaying = sf;
         for (auto &ev : sf->reuse_assign_events) {
             Borrow lv(ev.lv);
             CheckLvalBorrowed(ev.n, lv);
-            // The write also stands for any promotion this context has of what it overwrites.
-            if (!ev.overwritetype.Null() && !ev.lv.HasElem()) {
-                FlowItem fi(ev.lv, ev.n->exptype);
-                AssignFlowDemote(fi, ev.overwritetype, CF_COERCIONS, *ev.n, &call);
-            }
+            ReplayDemotion(ev, &call);
         }
         replaying = outer;
+        if (UnderDefer()) {
+            // ReplayDefers has to know all writes of the body. This can add to the events of `sf`
+            // itself, when it is active.
+            auto events = sf->reuse_assign_events;
+            for (auto &ev : events) RecordWrite(ev.n, ev.lv, ev.overwritetype);
+        }
     }
 
     // `sid`, which owns what it holds, was assigned from `src` (a for loop element for

@@ -41,7 +41,7 @@
         },
         {
           "name": "keyword.control.source.lobster",
-          "match": "\\b(break|return|from)\\b"
+          "match": "\\b(break|return|from|defer)\\b"
         },
         {
           "name": "keyword.control.source.lobster",

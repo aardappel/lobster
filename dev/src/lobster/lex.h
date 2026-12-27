@@ -481,6 +481,7 @@ struct Lex : LoadedFile {
                         case 'd':
                             if (sattr == TName(T_FUN)) return T_FUN;
                             if (sattr == TName(T_DEFAULT)) return T_DEFAULT;
+                            if (sattr == TName(T_DEFER)) return T_DEFER;
                             break;
                         case 'e':
                             if (sattr == TName(T_ELSE)) return T_ELSE;

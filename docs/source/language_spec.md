@@ -85,7 +85,7 @@ and an initializer immediately after a type, as in `x:int<8>=1`.
 The following words are keywords and cannot be identifiers:
 
     abstract and any assert attribute break case class constructor continue
-    def default elif else enum enum_flags float fn for from guard if import
+    def default defer elif else enum enum_flags float fn for from guard if import
     int is let member member_frame namespace nil nonlocal not operator or
     out_of_range pakfile private program resource return static static_frame
     string struct super switch typeid typeof union var void while
@@ -291,8 +291,8 @@ Declarations and scope
 
 There are file scope, function scopes (each `def`, `fn`, and trailing block
 body), and block scopes (the bodies of `if`/`elif`/`else`/`guard`, `while`,
-`for`, and each `switch` case; the condition of an `if` is in a scope of its
-own). A block is either an indented sequence of statements or a single
+`for`, `defer`, and each `switch` case; the condition of an `if` is in a scope
+of its own). A block is either an indented sequence of statements or a single
 statement after `:`.
 
 Variables (from `let`, `var`, parameters, loop variables, pattern variables,
@@ -1193,7 +1193,7 @@ Statements
               | `attribute` ...
               | `if` ... | `guard` ... | `while` ... | `for` ... | `switch` ...
               | `return` ... | `break` | `continue` | `assert` expr
-              | multiassign | expr
+              | `defer` ... | multiassign | expr
 
 The value of a block is the value of its last statement (only a value where
 the block is used as one). Statements produce `void` except expressions. A
@@ -1360,6 +1360,42 @@ The number of values a call yields is the number the context consumes, up to
 the number the function returns: in a single-value context the first value, in
 a statement context none (the values are discarded), in `let a, b = f()`
 two.
+
+### defer
+
+    deferstmt = `defer` `:` body
+
+The body runs when the block the statement is written in is left, in any of
+these ways: by reaching its end, by `break` or `continue`, or by a `return`,
+including one in a function value called from the block and a `return ... from`
+or `return ... from program` of a function called from it, which pass through.
+The block is a function body (which includes that of an anonymous function,
+left at the end of each call of it), a branch of an `if`, the exit body of a
+`guard` or the rest of the block after it, the body of a loop (left at the end
+of every iteration), the body of a `switch` case, the body of another `defer`,
+or the main program (all files share the one block at file scope, left when
+the program ends). `defer` is only allowed as a statement of a block, not as a
+one-line body. At the end of its block it gets a warning, since its body then
+runs right away.
+
+Leaving a block runs the bodies of the `defer` statements that execution has
+passed in it, latest first; leaving several blocks at once does this for the
+innermost first. The body is evaluated at that time, and reads and writes
+variables as they are then. The value of a `return`, or of the block, is
+computed before the bodies run, and is not affected by what they assign. The
+variables of a function are released after them. A runtime error ends the
+program without running any, and so does a builtin that ends the program.
+
+The body cannot leave itself: a `return` in it, or a `break` or `continue`
+that is not inside a loop in it, is an error, and so is calling a function if
+that (or anything it calls, directly or not) contains a `return` that would
+pass through the body, such as a `throw` that is not caught inside it (error
+"cannot leave the body of a `defer`"). Functions called by the body may use
+such returns among themselves.
+
+The names in the body are those visible at the statement. It is type checked
+once per specialization of the function, for all of the ways it can be reached
+(see Flow typing).
 
 ### assert (statement)
 
@@ -1543,6 +1579,15 @@ not survive the loop; its demotions apply around it. Promotions of free
 variables are visible inside nested functions called while they hold, and
 functions are specialized on them.
 
+The body of a `defer` runs at every exit of its block. Of the promotions that
+hold at the statement, only those of variables that are never assigned hold in
+the body; anything else has to be tested in it. Conversely, assignments in the
+body do not drop promotions for the code that follows the statement in the
+block, but do so where the block is left: for the code after the block, after
+the loop a `break` leaves, and after the call of the function. In a loop, they
+do drop promotions from outside the loop for the code that follows, which also
+runs after the body, on the next iteration.
+
 Dereferencing a nilable value (`x.f` where `x:T?`, passing it where `T` is
 required) is an error unless promoted.
 
@@ -1599,7 +1644,8 @@ Execution proceeds statement by statement from the start of the expanded
 main file. `return e` at file scope (or `return e from program` anywhere)
 ends the program with `e` as its result value (converted to a string for
 `compile_run_code`; ignored by the main program, whose exit code is that set by
-the exit code builtin, `0` by default). A runtime error prints its message
+the exit code builtin, `0` by default), after running the pending `defer` bodies
+of every function call it leaves and of file scope. A runtime error prints its message
 (with a source location and stack trace when compiled with those enabled) and
 terminates the program with a non-zero exit code. Exceeding the host stack in
 deep recursion is unspecified (a crash).

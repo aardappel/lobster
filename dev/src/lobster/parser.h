@@ -293,6 +293,9 @@ struct Parser {
             } else if (auto r = Is<Return>(def)) {
                 if (r != list->children.back())
                     Error("return must be last in block");
+            } else if (Is<Defer>(def)) {
+                if (def == list->children.back())
+                    WarnAt(def, Q("defer"), " at the end of a block runs right away");
             } else if (def != list->children.back() && !def->ValidStatement() &&
                        !def->SideEffectRec()) {
                 // Catches errors like == where = was intended, or a multi-line expression
@@ -624,6 +627,12 @@ struct Parser {
             case T_GUARD: {
                 lex.Next();
                 list->Add(ParseGuard(lex, list));
+                break;
+            }
+            case T_DEFER: {
+                lex.Next();
+                Line line = lex;
+                list->Add(new Defer(line, ParseBlock(-1, false, true)));
                 break;
             }
             // These two also exist at factor level (where a declaration inside them is not allowed)

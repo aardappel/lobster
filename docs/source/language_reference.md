@@ -39,7 +39,7 @@ Lexical definition
 -   Keywords: `nil return class struct import int float string any void
     def fn is from program private resource enum enum_flags typeof typeid
     var let pakfile switch case default out_of_range namespace not and or attribute
-    if for while super constructor guard abstract union member member_frame
+    if for while super constructor guard defer abstract union member member_frame
     static static_frame attribute operator`
 
 -   Linefeed is whitespace if it follows a token that indicates an incomplete
@@ -67,6 +67,7 @@ topexp = `namespace` ident
       \|`import` [ `from` ] ( string\_constant \| ( [ `.` ] ident ... `.` ) )
       \| [ `private` ] ( functiondef \| class \| vardef \| enumdef )
       \| `guard` condexp [ `:` body ]
+      \| `defer` `:` body
       \| expstat \| attrdef
 
 class = ( `class` \| `struct` ) ident
@@ -712,7 +713,8 @@ of helper functions without having to pass it back through all intermediate
 functions, such as when writing a parser. This is a simple form of exception
 handling, that is also powerful enough to allow
 you to implement fully general exception handling in Lobster code, see
-`exception.lobster`.
+`exception.lobster`. A function that needs to clean something up even when it is
+returned past like this can use `defer`, see below.
 
 You can use the keyword `program` instead of a function name to force returning
 from the entire program.
@@ -1455,6 +1457,52 @@ if a >= 0:
 
 That reads like an `assert` except instead of aborting the program, it skips the
 rest of the block.
+
+### defer
+
+`defer` has a body that does not run where it is written, but when the block it is in is
+left, in whatever way that happens. It is made for functions that have something to undo:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def color(col, body):
+    let old = gl.color(col)
+    defer: gl.color(old)
+    body()
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If the last two lines were simply `body()` followed by `gl.color(old)`, a call like this would
+leave the color changed for everything drawn after it:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def draw_until(items, stop):
+    color(color_red):
+        for(items) item:
+            if item == stop: return
+            item.draw()
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+since that `return` leaves `draw_until`, never coming back to `color`. The same goes for a
+`throw` from `exception.lobster`. So any function that takes a body and has to clean up after it
+should do so in a `defer`; those who call it don't have to know.
+
+The block can be any block, e.g. for the body of a loop the `defer` runs at the end of every
+iteration, whether that is at a `continue`, a `break`, or its last line. If there is more than one,
+the last one runs first. A `defer` that was not reached (because of a `return` before it, say)
+does not run, which is why it belongs right after whatever it is supposed to undo.
+
+What a `return` returns is computed before any `defer` runs, so this returns `1`:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def f():
+    var x = 1
+    defer: x = 2
+    return x
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Since the body of a `defer` may be running because of a `return`, it cannot itself leave with a
+`return`, `break` or `continue`, nor call anything that throws an exception it doesn't catch.
+And since it runs later than where it is written, a variable that was tested to be non-nil before
+the `defer` needs to be tested again inside of it, unless it is one that is never assigned.
 
 ### assert
 

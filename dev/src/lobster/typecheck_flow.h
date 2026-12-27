@@ -171,8 +171,16 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
     Node *Check(Block &node, size_t reqret, TypeRef /*parent_bound*/) {
         // Function scoping has been resolved by the declchecker, so no functions
         // need to be brought into scope here.
+        auto defers_start = scopes.back().defers.size();
         for (auto &c : node.children) {
             TT(c, c != node.children.back() ? 0 : reqret, LT_ANY);
+        }
+        if (scopes.back().defers.size() > defers_start) {
+            // The bodies run after the value of the block has been computed, so may write to
+            // what it would borrow.
+            AdjustLifetime(node.children.back(), LT_KEEP);
+            if (!node.Terminal(*this)) ReplayDefers(defers_start);
+            scopes.back().defers.resize(defers_start);
         }
         node.lt = node.children.back()->lt;
         node.exptype = node.children.back()->exptype;
@@ -364,11 +372,73 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
 
     // A break or continue, which leaves the innermost loop of the function it is in.
     Node *TypeCheckLoopExit(Node &node, size_t /*reqret*/) {
-        if (scopes.back().loop_flow.empty())
+        auto &sc = scopes.back();
+        if (sc.in_defer && sc.loop_flow.size() == sc.defer_loops) {
+            Error(node, Q(node.Name()), " cannot leave the body of a ", Q("defer"));
+        } else if (sc.loop_flow.empty()) {
             Error(node, Q(node.Name()), " must occur inside a ", Q("while"), " or ", Q("for"));
-        else
+        } else {
+            ReplayDefers(sc.loop_flow.back().defers_start);
             RecordLoopFlowExit(Is<Break>(node) != nullptr);
+        }
         return VoidNode(node);
+    }
+
+    // The body is typechecked once, here, though it runs at every exit of the block, each of
+    // which has its own flow types: it assumes only what holds at all of them, and what it
+    // writes takes effect at the exits rather than for the code that follows, see
+    // ReplayDefers. Ownership needs nothing special: every variable it can name lives (and
+    // holds on to what it borrows) until the end of the function, so any write between here
+    // and an exit is checked against them, and what an exit passes on (the value of a return
+    // or a block) is owned.
+    Node *Check(Defer &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
+        // By index, since the calls in the body add to scopes.
+        auto si = scopes.size() - 1;
+        auto &sf = *scopes[si].sf;
+        auto flow = flowstack;
+        ForgetPromotions(node);
+        auto in_defer = scopes[si].in_defer;
+        auto defer_loops = scopes[si].defer_loops;
+        scopes[si].in_defer = true;
+        scopes[si].defer_loops = scopes[si].loop_flow.size();
+        auto writes_start = sf.reuse_assign_events.size();
+        TT(node.child, 0, LT_ANY);
+        auto &sc = scopes[si];
+        sc.in_defer = in_defer;
+        sc.defer_loops = defer_loops;
+        sc.defers.push_back({ writes_start, sf.reuse_assign_events.size() });
+        sf.has_defers = true;
+        flowstack = flow;
+        if (!sc.loop_flow.empty()) {
+            // The code that follows also runs after the body, in the next iteration, where it
+            // can rely on promotions made in the loop, but not on those from outside of it.
+            ReplayDefers(sc.defers.size() - 1);
+            auto in_loop = sc.loop_flow.back().entry.size();
+            std::copy(flow.begin() + in_loop, flow.end(), flowstack.begin() + in_loop);
+        }
+        return VoidNode(node);
+    }
+
+    // Hides every promotion that a write between here and an exit of the block could undo from
+    // the body of a `defer`: all but those of variables that are never assigned.
+    void ForgetPromotions(const Defer &node) {
+        auto num = flowstack.size();
+        for (size_t i = 0; i < num; i++) {
+            auto fi = flowstack[i];
+            if (fi.now->Equal(*fi.old)) continue;
+            if (fi.derefs.empty() && fi.sid->id->single_assignment) continue;
+            // One item on top of all others hides them, and has the type from before the first.
+            auto hidden = false;
+            for (auto j = num; j < flowstack.size(); j++) hidden |= flowstack[j].SamePath(fi);
+            if (hidden) continue;
+            size_t first = 0;
+            while (!flowstack[first].SamePath(fi)) first++;
+            demotions.push_back(make_unique<Demotion>(Demotion {
+                node.line, fi, fi, fi, fi.now, nullptr, node.line, true }));
+            FlowItem unpromoted(fi, flowstack[first].old);
+            unpromoted.demoted_by = demotions.back().get();
+            flowstack.push_back(unpromoted);
+        }
     }
 
     Node *Check(Switch &node, size_t reqret, TypeRef /*parent_bound*/) {

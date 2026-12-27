@@ -40,6 +40,7 @@
       <item>catch</item>
       <item>connect</item>
       <item>continue</item>
+      <item>defer</item>
       <item>default</item>
       <item>elif</item>
       <item>else</item>

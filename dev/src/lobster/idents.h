@@ -708,6 +708,8 @@ struct Demotion {
     // When the write happened inside a call made by the code the promotion is in: that call.
     const SubFunction *call_sf;
     Line call_line;
+    // Not a write, but the body of a `defer`, which may run after one.
+    bool deferred = false;
 };
 
 struct FlowItem : LValContext {
@@ -749,6 +751,7 @@ struct SubFunction;
 struct Caller {
     SubFunction *caller = nullptr;  // Null if this is the call to __top_level_expression
     DispatchEntry *de = nullptr;    // Null if static call.
+    bool in_defer = false;          // The call is in the body of a `defer` of the caller.
 };
 
 struct ExplicitFreeVarSpec {
@@ -825,6 +828,7 @@ struct SubFunction {
     Overload *lexical_parent = nullptr;
     Overload *overload = nullptr;
     vector<Caller> callers;
+    bool has_defers = false;  // Including those of functions inlined into it.
 
     SubFunction(int _idx) : idx(_idx) {}
 

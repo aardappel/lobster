@@ -126,12 +126,13 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         // Here we have a SubFunction witch matching specialized types.
         sf->numcallers++;
         auto parent_sf = scopes.empty() ? nullptr : scopes.back().sf;
+        auto in_defer = !scopes.empty() && scopes.back().in_defer;
         for (auto &caller : sf->callers) {
-            if (caller.caller == parent_sf && caller.de == de) {
+            if (caller.caller == parent_sf && caller.de == de && caller.in_defer == in_defer) {
                 goto existing_caller;
             }
         }
-        sf->callers.push_back(Caller{ parent_sf, de });
+        sf->callers.push_back(Caller{ parent_sf, de, in_defer });
         existing_caller:
         Function &f = *sf->parent;
         BindParamAliases(sf, call_args);

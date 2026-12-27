@@ -173,7 +173,7 @@ struct CodeGenFlow : virtual CodeGenBase {
 
     void Generate(const While &node, size_t retval) {
         auto loopback = EmitLabelDefBackwards();
-        LoopState loop { &node, temptypestack.size(), loopback };
+        LoopState loop { &node, temptypestack.size(), loopback, defers.size() };
         // The condition repeats, so EmitKeep needs a loop here. A break or continue
         // in it still targets the enclosing loop, as in TypeCheckFlow::Check.
         loops.push_back(loops.empty() ? loop : loops.back());
@@ -256,7 +256,7 @@ struct CodeGenFlow : virtual CodeGenBase {
         temptypestack.push_back({ type_int, LT_ANY });
         Gen(node.iter, 1);
         auto startloop = EmitLabelDefBackwards();
-        loops.push_back({ &node, temptypestack.size(), startloop });
+        loops.push_back({ &node, temptypestack.size(), startloop, defers.size() });
         auto break_level = breaks.size();
         auto tstack_level = tstack_size;
         int exitloop = -1;
@@ -307,7 +307,8 @@ struct CodeGenFlow : virtual CodeGenBase {
     void GenLoopExit(bool is_break, size_t retval) {
         assert(rettypes.empty());
         assert(!loops.empty());
-        auto &loop = loops.back();
+        auto loop = loops.back();
+        GenDefers(loop.defer_level);
         // A jump inside an expression abandons its earlier operands, including owned
         // arguments. Breaking out of a for also drops its counter and iterable.
         auto level = loop.temp_level;

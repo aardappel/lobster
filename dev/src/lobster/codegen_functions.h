@@ -25,6 +25,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         const SubFunction *sf;
         size_t tstack_start;  // Slots in use when the block began, where its values go.
         size_t temp_level;    // Temp stack depth when it began, below which nothing is its own.
+        size_t defer_level;   // The defers when it began, which are not its own.
         size_t nvals;         // How many values it leaves.
         int label;            // Its end, emitted only when a return jumps there.
         bool jumped;
@@ -375,8 +376,10 @@ struct CodeGenFunctions : virtual CodeGenBase {
     // "return var". The ordinary typed tree retains the inc, so inlining needs no undo: only
     // an actual function exit can omit it together with this variable's scope-exit dec.
     // Decide from the final tree and unwind information, after optimization is complete.
+    // Not when the body of a `defer` runs in between, which can still assign the variable.
     static const IdentRef *ReturnedOwnedVar(const SubFunction &sf) {
         if (sf.num_returns != 1 || sf.returned_thru_to_max >= 0 || !sf.reqret) return nullptr;
+        if (sf.has_defers) return nullptr;
         auto ret = AssertIs<Return>(sf.sbody->children.back());
         if (ret->sf != &sf || ret->make_void) return nullptr;
         auto inc = Is<ToLifetime>(ret->child);
@@ -462,6 +465,8 @@ struct CodeGenFunctions : virtual CodeGenBase {
             Gen(c, 0);
             assert(!tstack_size);
         }
+        // They ran at the return that ends every body.
+        defers.clear();
 
         assert(temptypestack.empty());
         assert(breaks.empty());
@@ -471,9 +476,22 @@ struct CodeGenFunctions : virtual CodeGenBase {
         cursf = nullptr;
     }
 
+    void Generate(const struct Defer &node, size_t retval) {
+        defers.push_back(&node);
+        assert(!retval);
+        (void)retval;
+    }
+
+    // Whether what follows a statement can't be reached, for the statements that say so by
+    // themselves: the end of a block then needs no copy of its defers.
+    static bool IsJump(const Node *n) {
+        return Is<Return>(n) || Is<InlineReturn>(n) || Is<Break>(n) || Is<Continue>(n);
+    }
+
     void Generate(const Block &node, size_t retval) {
         auto tstack_start = tstack_size;
         (void)tstack_start;
+        auto defer_level = defers.size();
         for (auto c : node.children) {
             GenStatDebug(c);
             if (c != node.children.back()) {
@@ -483,8 +501,10 @@ struct CodeGenFunctions : virtual CodeGenBase {
             } else {
                 Gen(c, retval);
                 TakeTemp(retval, true);
+                if (!IsJump(c)) GenDefers(defer_level);
             }
         }
+        defers.resize(defer_level);
     }
 
     void Generate(const Seq &node, size_t retval) {
@@ -611,6 +631,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         } else {
             if (!Is<DefaultVal>(node.child)) Gen(node.child, 0);
         }
+        GenDefers(0);
         // FIXME: we could change the VM to instead work with SubFunction ids.
         // Note: this can only work as long as the type checker forces specialization
         // of the functions in between here and the function returned to.
@@ -636,8 +657,8 @@ struct CodeGenFunctions : virtual CodeGenBase {
     void Generate(const InlineBlock &node, size_t retval) {
         // Like any block, this leaves just the values asked for, and so does every return in it.
         assert(retval <= node.exptype->NumValues());
-        inline_blocks.push_back({ node.sf, tstack_size, temptypestack.size(), retval,
-                                  Label(), false });
+        inline_blocks.push_back({ node.sf, tstack_size, temptypestack.size(), defers.size(),
+                                  retval, Label(), false });
         Generate(static_cast<const Block &>(node), retval);
         auto ib = inline_blocks.back();
         inline_blocks.pop_back();
@@ -689,6 +710,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
             }
             assert(tstack_size ==
                    ib.tstack_start + (size_t)ValWidthMulti(node.sf->returntype, ib.nvals));
+            GenDefers(ib.defer_level);
             inline_blocks[ibi].jumped = true;
             EmitJumpBack(ib.label);
         }
@@ -783,12 +805,49 @@ struct CodeGenFunctions : virtual CodeGenBase {
         EmitCallTo(ptr, args, rets, (int)args.size());
     }
 
+    // The defers of the function, for a non-local return in flight thru it or to it, with up to
+    // `nretslots` values in the VM's buffer. Their bodies can't return out of themselves (see
+    // DeferLeftError in the type checker), but the functions they call can use non-local
+    // returns among themselves, for which they need to start out with none in flight.
+    void GenUnwindDefers(int nretslots) {
+        auto calls = false;
+        for (auto d : defers) {
+            calls |= d->child->Any([](const Node *n) {
+                if (Is<Call>(n) || Is<DynCall>(n)) return true;
+                // A builtin can call a function value it is passed.
+                auto nc = Is<NativeCall>(n);
+                if (!nc) return false;
+                for (auto c : nc->children) if (c->exptype->t == V_FUNCTION) return true;
+                return false;
+            });
+        }
+        if (!calls) {
+            GenDefers(0);
+            return;
+        }
+        nretslots = std::min(nretslots, MAX_RETURN_SLOTS);
+        // Not copied as a whole Value by the C backend, see CopyValueText.
+        auto type = cpp ? "Value" : "long long";
+        auto slot = [&](int i) { return RetBufSlot(i, RTT_INT).s + (cpp ? "" : ".ival"); };
+        append(cb, "    { int _unwind_to = ", vmref(), "ret_unwind_to;\n");
+        for (int i = 0; i < nretslots; i++)
+            append(cb, "    ", type, " _unwind_val", i, " = ", slot(i), ";\n");
+        append(cb, "    ", vmref(), "ret_unwind_to = -1;\n");
+        GenDefers(0);
+        TrackUseDef(0, 0);
+        for (int i = 0; i < nretslots; i++)
+            append(cb, "    ", slot(i), " = _unwind_val", i, ";\n");
+        append(cb, "    ", vmref(), "ret_unwind_to = _unwind_to; }\n");
+    }
+
     // After a call to a function a non-local return can come out of. If one is in flight this
     // function is done too: either it is the one being returned from, in which case what it
     // returns is in the VM's buffer and goes out thru its own return channel, or it passes the
     // return on to its caller, see EmitReturn. A call that never completes comes back this way
     // if it comes back at all, so then there is no path around it, see GenCall.
-    void GenUnwind(const Types &rets, bool completes) {
+    void GenUnwind(const Types &rets, bool completes, int nretslots) {
+        // None leaves the body of a `defer`, see DeferLeftError in the type checker.
+        if (in_defer && completes) return;
         TrackUseDef(0, 0);
         Flush();
         auto lab = -1;
@@ -813,6 +872,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         } else if (f_ret_types.size() == 1) {
             SetNil(cb, RetVar());
         }
+        GenUnwindDefers(nretslots);
         EmitReturn(RET_ANY, rets, -1, 0);
         if (completes) EmitLabelDef(lab);
         tstack_size = tstackbackup;
@@ -847,7 +907,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         if (call.vtable_idx < 0) {
             EmitCall(sf, inw);
             if (sf.returned_thru_to_max >= 0 || !completes) {
-                GenUnwind(rets, completes);
+                GenUnwind(rets, completes, sf.returned_thru_to_max);
             }
         } else {
             EmitDynDispatch(call.vtable_idx, args, rets, call.children[0]->exptype);
@@ -859,7 +919,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
             assert(de->dispatch_root && !de->returntype.Null() && de->subudts_size);
             if (de->returned_thru_to_max >= 0) {
                 // This works because all overloads of a DD sit under a single Function.
-                GenUnwind(rets, completes);
+                GenUnwind(rets, completes, de->returned_thru_to_max);
             }
         }
         GenCallResults(sf, retval);

@@ -25,7 +25,7 @@ contexts:
           scope: keyword.control.conditional.lobster
 
         # ProgramFlow -- Loops:
-        - match: (?i)\b(for|while|do|break)\b
+        - match: (?i)\b(for|while|do|break|defer)\b
           scope: keyword.control.lobster
 
         # ProgramFlow -- UserFunction:
