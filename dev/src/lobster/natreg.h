@@ -426,6 +426,7 @@ enum BuiltinCodegen {
     BCG_STRING,
     // These the typechecker replaces, so codegen never sees them.
     BCG_FOR_FIELDS,
+    BCG_MAP_FIELDS,
     BCG_COMPILE_ERROR,
 };
 

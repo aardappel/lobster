@@ -1624,7 +1624,7 @@ They are consumed by `let a, b = f()`, `a, b = f()`, another `return f()`
 branch several values need parentheses `(a, b)`. Any context consuming fewer
 values drops the rest; one consuming more is an error.
 
-### for_fields
+### for_fields and map_fields
 
 `for_fields(x) value, name, index: body` (or in any other call form) is a call of
 a builtin that is expanded where it is type checked, to the equivalent of
@@ -1649,6 +1649,14 @@ the dynamic type of the value. Nested structs are a single field. A field that i
 private is an error if the call is in another file than the field, as if it were
 named there. What a `member` or `member_frame` statement declares is not visited.
 `for_fields` returns no value.
+
+`map_fields(x) value, name, index: body` makes the same calls, but as the
+initializers of a constructor of the static type `T` of `x`, and its value is what
+that constructs: `T { f(o.a, "a", 0), f(o.b, "b", 1) }`. Each call thus must
+return a value that converts (with coercion) to the type of the field, and what
+applies to `T { ... }` applies here: `T` cannot be abstract, and if it has a
+constructor function this is only allowed inside one. What `member` statements
+declare gets its default. `x` itself is not modified.
 
 ### compile_error
 

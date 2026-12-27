@@ -1404,7 +1404,7 @@ above) for more complex cases.
 Both `for` and `while` can have a continue statement inside of them, that
 interrupts the current loop iteration.
 
-### for_fields and compile_error
+### for_fields, map_fields and compile_error
 
 `for_fields` calls its block for each field of a class or struct, with the value of
 the field, its name, and its index (leave out those you don't need):
@@ -1432,6 +1432,15 @@ one.
 The fields are those of the type the compiler knows the value as, so given a
 variable of type `Monster` that holds a subclass of it, you get just the fields of
 `Monster`.
+
+`map_fields` is to `for_fields` what `map` is to `for`: it makes a new value of the same
+type, with each field set to what the block returns for it:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+def scaled(x, by:float):
+    return map_fields(x) value:
+        if value is float: value * by else: value
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 `compile_error` is for use in such code: it makes compilation fail with your message
 (and the calls and field that led to it) if the compiler ever gets to it, i.e. when

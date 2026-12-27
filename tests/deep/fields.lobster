@@ -3,8 +3,8 @@ import .test_helpers
 import .errors
 import .relimport.fields_private
 
-// for_fields and compile_error: calling a block per field of a class or struct, specialized for
-// the type of the field, and refusing types at compile time.
+// for_fields, map_fields and compile_error: calling a block per field of a class or struct,
+// specialized for the type of the field, and refusing types at compile time.
 
 enum DFKind:
     df_plain
@@ -131,6 +131,25 @@ def df_only_numbers(x) -> float:
 
 def df_int_fun(x:int) -> void
 
+def df_scaled<T>(x:T, by:float) -> T:
+    return map_fields(x) v: if v is float: v * by else: v
+
+def df_bumped(x):
+    return map_fields(x) v, name, i:
+        if v is int: v + i
+        elif v is string: v + name
+        elif v is DFPos: df_scaled(v, 10.0)
+        else: v
+
+class DFMapDefault:
+    pos = map_fields(DFPos {}) v: v + 0.5
+
+def df_checked(x) -> string:
+    let r = map_fields(x) v, name:
+        if v < 0.0: return "negative {name}"
+        v
+    return "{r}"
+
 def fields_tests():
     suite("fields")
 
@@ -235,6 +254,35 @@ def fields_tests():
                 n++
     test_eq(n, 4)
 
+    // map_fields makes a new value out of what its block returns.
+    test_eq(df_scaled(DFPos {}, 3.0), DFPos { x: 3.0, y: 6.0 })
+    test_eq(df_scaled(float3 { 1.0, 2.0, 3.0 }, 2.0), float3 { 2.0, 4.0, 6.0 })
+    let all = DFAll { note: "n" }
+    let bumped = df_bumped(all)
+    test_eq("{bumped}", "DFAll\{7, 2, 2.5, \"nmname\", true, df_fancy, DFPos\{10.0, 20.0\}, " +
+                        "[1, 2], \"nnote\", nil\}")
+    test_eq(all.count, 1)
+    test_true(bumped.list == all.list)
+    // Ints convert like for any constructor, and narrow fields are stored narrow.
+    test_eq(map_fields(DFPos {}, fn _v, _n, i: i), DFPos { x: 0.0, y: 1.0 })
+    test_eq(map_fields(DFNarrow {}, fn v: if v is int: v + 200 else: v).a, -55)
+    // The static type is what gets constructed.
+    test_eq(type_string(map_fields(base): _), "DFBase")
+    // As an operand, an argument, a field default, and with its value unused.
+    test_eq((map_fields(DFPos {}): _ + 1.0).y + (map_fields(DFPos {}): _ + 2.0).x, 6.0)
+    test_eq(DFMapDefault {}.pos.y, 2.5)
+    evals = 0
+    map_fields(df_make()): evals++
+    test_eq(evals, 3)
+    // A return leaves the enclosing function, not the block.
+    test_eq(df_checked(DFPos {}), "DFPos\{1.0, 2.0\}")
+    test_eq(df_checked(DFPos { x: 1.0, y: -1.0 }), "negative y")
+    // What belongs to a method starts anew, as for any new object.
+    let mem2 = map_fields(mem): _ * 10
+    test_eq(mem2.a + mem2.b, 30)
+    test_eq(mem2.hit(), 1)
+    test_eq(mem.hit(), 3)
+
     // An untaken compile_error does nothing.
     test_eq(df_only_numbers(DFNarrow {}), 3.5)
     test_eq(df_only_numbers(DFPos {}), 3.0)
@@ -283,6 +331,16 @@ def fields_tests():
                  "but this one has 4 parameters")
     expect_error(decl + "return for_fields(A \{\}): _", "`for_fields` returns 0 values, 1 needed")
     expect_error(decl + "for_fields(A \{\})\nreturn 0", "wrong number of arguments for for_fields")
+    expect_error(decl + "return map_fields(1): _", "`map_fields` (obj argument) requires type")
+    expect_error(decl + "let a, b = map_fields(A \{\}): _\nreturn 0",
+                 "`map_fields` returns 1 values, 2 needed")
+    expect_error("abstract class B:\n    x = 1\nclass C : B\n    y = 1\n" +
+                 "def f(b:B): return map_fields(b): _\nreturn 0", "cannot instantiate abstract")
+    expect_error(decl + "constructor A(i:int): return A \{ x: i \}\n" +
+                 "return map_fields(A(1)): _", "only be constructed thru its constructor function")
+    let mapped = decl + "return map_fields(A \{\}): 1.5"
+    expect_error(mapped, "(1st argument) requires type `int`, got `float`")
+    expect_error(mapped, "in field `x` of `A`")
     // A block that doesn't fit every field.
     expect_error(decl + "for_fields(A \{\}) v: print v * 2\nreturn 0", "in field `s` of `A`")
     expect_error(decl + "def ft(x:int) -> void\nlet f:ft = fn x: print x\n" +

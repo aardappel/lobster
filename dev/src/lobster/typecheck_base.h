@@ -833,6 +833,12 @@ struct TypeCheckBase {
             RequiresError(TypeName(bound), type, n, argname, context);
     }
 
+    // For errors about what is generated for field `field` of `udt`, on a line that stands for
+    // all of them.
+    SymbolTable::ResolveContext FieldContext(const UDT &udt, const Field &field) {
+        return { .what = "field", .udt = &udt, .name = field.id->name };
+    }
+
     // Shared operator lookup and function specialization utilities.
 
     Node *OperatorOverload(Node &n, size_t reqret) {

@@ -578,6 +578,9 @@ struct ObjectConstructor : List {
     // Which of the initializers are default values of fields the constructor was written
     // without, cloned in from the declaration.
     vector<bool> defaults;
+    // The initializers all come from one line that doesn't say which field each is for, see
+    // TypeCheckCalls::ExpandFields.
+    bool per_field = false;
     ObjectConstructor(const Line &ln, UnTypeRef _type) : List(ln), giventype(_type) {};
     void AddDefault(Node *a) {
         defaults.resize(children.size());

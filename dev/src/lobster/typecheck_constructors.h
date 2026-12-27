@@ -33,6 +33,16 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
                  .name = udt.g.fields[i].id->name, .line = &constructor.line };
     }
 
+    // The context of errors about initializer `i` of `constructor`, where its line isn't enough.
+    void InitializerContext(optional<SymbolTable::ResolveScope> &rs, const UDT &udt, size_t i,
+                            const ObjectConstructor &constructor) {
+        if (constructor.IsDefault(i)) {
+            rs.emplace(st, DefaultFieldContext(udt, i, constructor));
+        } else if (constructor.per_field && i < udt.g.fields.size()) {
+            rs.emplace(st, FieldContext(udt, udt.g.fields[i]));
+        }
+    }
+
     // Resolve which fields of `g` the (tagged) initializers of `ac` belong
     // to, fill in defaults, check for missing fields, and return the
     // equivalent ObjectConstructor (consuming `ac`). When report_errors is
@@ -614,7 +624,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             // and fields without one (reported above) leave the two lists different in length.
             for (auto [i, c] : enumerate(node.children)) {
                 optional<SymbolTable::ResolveScope> rs;
-                if (node.IsDefault(i)) rs.emplace(st, DefaultFieldContext(*udt, i, node));
+                InitializerContext(rs, *udt, i, node);
                 TT(c, 1, LT_KEEP, i < udt->sfields.size() ? udt->sfields[i].type : type_error);
             }
         }
@@ -639,7 +649,7 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             if (i >= udt->sfields.size()) break;
             TypeRef elemtype = node.exptype->udt->sfields[i].type;
             optional<SymbolTable::ResolveScope> rs;
-            if (node.IsDefault(i)) rs.emplace(st, DefaultFieldContext(*udt, i, node));
+            InitializerContext(rs, *udt, i, node);
             SubType(c, elemtype, ArgName(i), node);
         }
         node.lt = LT_KEEP;  // Or LT_ANY if this is a numeric struct?

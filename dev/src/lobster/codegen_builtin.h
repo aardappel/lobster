@@ -579,6 +579,7 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 // goes in.
                 return true;
             case BCG_FOR_FIELDS:
+            case BCG_MAP_FIELDS:
             case BCG_COMPILE_ERROR:
                 break;
         }

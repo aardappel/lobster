@@ -1386,6 +1386,10 @@ BUILTIN_CODEGEN(BCG_FOR_FIELDS, for_fields, "obj,fun", "AL", "",
     " specialized for it (use e.g. if value is int:). The fields are those of the static type"
     " of obj. fun can leave out the parameters it doesn't need");
 
+BUILTIN_CODEGEN(BCG_MAP_FIELDS, map_fields, "obj,fun", "AL", "A1",
+    "a new value of the static type of obj (a class or struct), with each field set to what"
+    " fun(value, name, index) returns for it. The calls are those of for_fields");
+
 BUILTIN_CODEGEN(BCG_COMPILE_ERROR, compile_error, "message", "S", "",
     "fails compilation with the given message (a string constant) if this call is part of what"
     " gets compiled, i.e. not in a function specialization nothing calls, or a branch of an if"
