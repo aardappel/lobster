@@ -209,7 +209,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
         if (sid->id->name == fvd->name) {
             fvd->spec.sid = sid;
             if (!fvd->spec.bound.Null()) {
-                if (!ConvertsTo(st.StripConst(fvd->spec.sid->type), fvd->spec.bound, CF_NONE))
+                if (!ConvertsTo(st.Unqualified(fvd->spec.sid->type), fvd->spec.bound, CF_NONE))
                     Error(context, "explicit free variable ", Q(fvd->name),
                         " has type ", TypeName(fvd->spec.sid->type));
             }
@@ -220,7 +220,7 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
                     fvd->spec.sid = sid;
                     fvd->spec.field = field.id;
                     if (!fvd->spec.bound.Null()) {
-                        if (!ConvertsTo(st.StripConst(udt->sfields[i].type), fvd->spec.bound,
+                        if (!ConvertsTo(st.Unqualified(udt->sfields[i].type), fvd->spec.bound,
                                         CF_NONE))
                             Error(context, "explicit free variable ", Q(fvd->name),
                                 " has type ", TypeName(udt->sfields[i].type));

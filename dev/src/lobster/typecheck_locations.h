@@ -236,7 +236,13 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         } else if (auto c = Is<IsType>(condition)) {
             // A `?` on a type that cannot be nilable makes the test a nil check (see
             // IsType::ConstVal), which promotes nothing.
-            if (iftrue && !c->accepts_nil) CheckFlowTypeIdOrDot(*c->child, c->resolvedtype);
+            if (iftrue && !c->accepts_nil) {
+                // A test for the type it already has (it isn't nil) doesn't say what in it is
+                // const, since the test ignores that.
+                TypeRef held = c->child->exptype->ElementIfNil();
+                auto same = st.Unqualified(held)->Equal(*st.Unqualified(c->resolvedtype));
+                CheckFlowTypeIdOrDot(*c->child, same ? held : c->resolvedtype);
+            }
         } else if (auto c = Is<Not>(condition)) {
             CheckFlowTypeChanges(!iftrue, c->child);
         } else if (auto eq = Is<Equal>(condition)) {
@@ -423,12 +429,11 @@ struct TypeCheckLocations : virtual TypeCheckBase {
                  " initialized with ", Q(sid.id->name), " to modify a copy");
     }
 
-    // A write to a field or element is one to the contents of what holds it: the object or
-    // vector nearest up the path, since a struct is part of what it is stored in.
-    void CheckNotReadOnly(const Node &lval) {
-        for (auto n = SkipCoercions(&lval);;) {
+    // The object or vector that holds a field or element, if it is const, and its type, or
+    // null: the one nearest up the path, since a struct is part of what it is stored in.
+    const Node *ReadOnlyHolder(const Node &location, TypeRef &type) {
+        for (auto n = SkipCoercions(&location);;) {
             const Node *holder = nullptr;
-            TypeRef type;
             if (auto dot = Is<Dot>(n)) {
                 holder = dot->child;
                 type = holder->exptype;
@@ -440,17 +445,23 @@ struct TypeCheckLocations : virtual TypeCheckBase {
                 for (int i = 1; IsStruct(itype->t) && i < itype->udt->numslots &&
                                 type->t == V_VECTOR; i++) type = type->Element();
             } else {
-                return;
+                return nullptr;
             }
-            if (type->ReadOnly()) {
-                LValContext lv(*holder);
-                Error(lval, "cannot modify contents of ", lv.IsValid() ? Q(lv.Name()) : "a value",
-                            ": its type is ", Q(TypeName(type)));
-                return;
-            }
-            if (!IsStruct(type->t)) return;
+            if (type->ReadOnly()) return holder;
+            if (!IsStruct(type->t)) return nullptr;
             n = SkipCoercions(holder);
         }
+    }
+
+    void CheckNotReadOnly(const Node &lval) {
+        TypeRef type;
+        auto holder = ReadOnlyHolder(lval, type);
+        if (!holder) return;
+        LValContext lv(*holder);
+        Error(lval, "cannot modify contents of ",
+                    type->Equal(*holder->exptype) ? "" : "a vector in ",
+                    lv.IsValid() ? Q(lv.Name()) : "a value",
+                    ": its type is ", Q(TypeName(type)));
     }
 
     // `overwritetype` is what an assignment stores, see AssignEvent.

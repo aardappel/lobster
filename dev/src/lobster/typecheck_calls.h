@@ -746,10 +746,10 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             // Now filter existing matches into a new set of matches based on current arg.
             matches.clear();
             // Being const doesn't select an overload, since any of them takes either.
-            auto type = st.StripConst(argidx ? call_args.children[argidx]->exptype : type0);
+            auto type = st.Unqualified(argidx ? call_args.children[argidx]->exptype : type0);
             // First see if there is an exact match.
             for (auto ov : pickfrom) {
-                if (type->Equal(*st.StripConst(ov->givenargs[argidx]))) matches.push_back(ov);
+                if (type->Equal(*st.Unqualified(ov->givenargs[argidx]))) matches.push_back(ov);
             }
             // Then see if there's a match if we'd instantiate a generic UDT arg.
             if (matches.empty() && IsUDT(type->t)) {
@@ -817,7 +817,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                         arg = st.ResolveTypeVars(ov->givenargs[argidx], call_args.line);
                     }
                     // TODO: Should we instead do ConvertsTo here?
-                    if (type->Equal(*st.StripConst(arg))) {
+                    if (type->Equal(*st.Unqualified(arg))) {
                         matches.push_back(ov);
                     }
                 }

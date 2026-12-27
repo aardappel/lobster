@@ -1773,7 +1773,9 @@ struct SymbolTable {
     }
 
     // `type` with or without Type::is_const, for those types that can have it (for a nilable
-    // type its element), which others are returned as is.
+    // type its element), which others are returned as is. A const vector type always has const
+    // vectors in it, if any, so that it is the same type however it was arrived at. Those stay
+    // when is_const is taken off again, since a copy of a vector shares the vectors in it.
     template<typename T> T WithConst(T type, bool is_const) {
         switch (type->t) {
             case V_NIL: {
@@ -1788,6 +1790,8 @@ struct SymbolTable {
                     auto nt = NewType();
                     *nt = *type;
                     nt->is_const = is_const;
+                    if (is_const && type->t == V_VECTOR && type->sub->ConstWithHolder())
+                        nt->sub = AddConst(T(type->sub)).get();
                     variant = nt;
                 }
                 return T(variant);
@@ -1806,6 +1810,15 @@ struct SymbolTable {
     }
     template<typename T> T AddConst(T type) { return WithConst(type, true); }
     template<typename T> T StripConst(T type) { return WithConst(type, false); }
+
+    // `type` without any const in it, for what goes by what kind of thing it is.
+    template<typename T> T Unqualified(T type) {
+        if (type->Wrapped()) {
+            auto elem = Unqualified(T(type->sub));
+            if (elem.get() != type->sub) return Wrap(elem, type->t);
+        }
+        return StripConst(type);
+    }
 
     bool RegisterTypeVector(vector<TypeRef> *sv, const char **names) {
         if (sv[0].size()) return true;  // Already initialized.
@@ -2477,7 +2490,10 @@ string TypeName(UnTypeRef type, bool tuple_brackets, int depth) {
     if (type->is_const) {
         auto unqualified = *(const Type *)type.get();
         unqualified.is_const = false;
-        return "const " + TypeName(&unqualified, tuple_brackets, depth);
+        auto name = TypeName(&unqualified, tuple_brackets, depth);
+        // The vectors in a const vector are too, see WithConst, as is understood without saying.
+        if (name.substr(0, 8) == "[const [") name.erase(1, 6);
+        return "const " + name;
     }
     // A type name followed by its type arguments, when it has any.
     auto specialized = [depth](string_view name, const auto &types) {

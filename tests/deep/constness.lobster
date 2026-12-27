@@ -18,6 +18,7 @@ class CSub : CBase
 class CHolder:
     ro:const [int]
     rw:[int]
+    opt:[int]? = [ 1 ]
 
 struct CPair:
     a = 1
@@ -68,6 +69,17 @@ def cfreevar() [cfv:const [int]]: return cfv.length
 def cfreevar_caller(cfv:[int]):
     cfv.push(1)
     return cfreevar()
+
+def cgrid(g:const [[int]]): return sum(map(g): sum(_))
+def cgrid_rows(g): return map(g): _.length
+def cgrid_first<T>(g:[T]):
+    let row:T = g[0]
+    return row
+def cgrid_bases(g:const [[CBase]]): return g[0][0].x
+def coverload_grid(g:[[int]]): return "grid"
+def coverload_grid(g:[int]): return "row"
+def copt(h:const CHolder): return if h.opt: h.opt[0] else: 0
+def cdict_get(d:const dictionary<string, int>): return d.get("a", -1)
 
 def constness_tests():
     suite("constness")
@@ -142,7 +154,7 @@ def constness_tests():
     dict.set("b", CBase {})
     test_eq(dict.get("a", base).x, 7)
 
-    // Only the contents of the value itself are const, not of what those refer to.
+    // Objects referred to by the contents of a const value are not const.
     const outer = [ CBase {} ]
     outer[0].x = 3
     test_eq(outer[0].x, 3)
@@ -151,6 +163,23 @@ def constness_tests():
     if linked_next: linked_next.x = 4
     test_eq(crec_nil(linked), 5)
 
+    // Vectors in it are.
+    let crows = [ [ 1 ], [ 2, 3 ] ]
+    const crows_const = crows
+    test_eq(cgrid(crows) + cgrid(crows_const) + cgrid([ [ 4 ] ]), 16)
+    test_seq(cgrid_rows(crows_const), cgrid_rows(crows))
+    test_eq(cgrid_first(crows_const)[0] + cgrid_first(crows)[0], 2)
+    test_eq(coverload_grid(crows_const) + coverload_grid(crows_const[1]), "gridrow")
+    test_true(crows_const.top() == crows[1])
+    let crows_copy = crows_const.copy()
+    crows_copy.push([])
+    test_eq(crows_copy.length + crows.length, 5)
+    test_eq(cgrid([ cglobal ]), 6)
+    test_eq(copt(holder), 1)
+    let counts = dictionary<string, int>(8)
+    counts.set("a", 5)
+    test_eq(cdict_get(counts), 5)
+
     // Vectors that can't be written may have elements of a subtype.
     let subs = [ CSub {}, CSub { x: 1 } ]
     test_eq(cbases(subs), 3)
@@ -158,6 +187,7 @@ def constness_tests():
     test_eq(cbases_len(csubs), 2)
     let as_bases:const [CBase] = subs
     test_eq(as_bases[1].x, 1)
+    test_eq(cgrid_bases([ subs ]), 0)
 
     // Methods, dispatch, promotions, overloads and type tests.
     test_eq(base.twice(), 14)
@@ -218,7 +248,15 @@ def constness_tests():
     // Structs are part of what holds them, a copy of one is not.
     err("const v = [ S \{\} ]\nvar s = v[0]\ns.n = 1\nv[0].n = 1", "cannot modify contents of `v`")
     err("const h = H \{ v: [] \}\nh.s.n = 1", "cannot modify contents of `h`")
-    err("def f(m:[const [int]]): m[int2 \{ 0, 0 \}] = 1\nf([ g ])", "cannot modify contents of `m`")
+    err("def f(m:[const [int]]): m[int2 \{ 0, 0 \}] = 1\nf([ g ])", "cannot modify contents of a vector in `m`")
+    // So are vectors, however deep.
+    err("const h = H \{ v: [ 1 ] \}\nh.v.push(2)", "`push` may modify its 1st argument, but got `const [int]`")
+    err("const h = H \{ v: [ 1 ] \}\nh.v[0] = 2", "cannot modify contents of `h.v`: its type is `const [int]`")
+    err("def f(m:const [[int]]): m[0][0] = 1\nf([ [ 1 ] ])", "cannot modify contents of `m[0]`: its type is `const [int]`")
+    err("def f(m:const [[int]]): m[int2 \{ 0, 0 \}] = 1\nf([ [ 1 ] ])", "contents of a vector in `m`: its type is `const [int]`")
+    err("def f(m:const [[int]]): for(m) r: r.push(1)\nf([ [ 1 ] ])", "`push` may modify")
+    err("const m = [ [ 1 ] ]\nm.copy()[0].push(1)", "`push` may modify")
+    err("const m = [ [ 1 ] ]\nm.top().push(1)", "`push` may modify")
     // Builtins say which arguments they only read.
     err("g.push(1)", "`push` may modify its 1st argument, but got `const [int]`")
     err("g.append_into([ 2 ])", "`append_into` may modify its 1st argument")

@@ -292,6 +292,9 @@ struct TypeCheckLval : virtual TypeCheckLocations {
                                  " cannot be inferred here, give it an explicit type");
             }
         }
+        TypeRef holder_type;
+        if (node.exptype->ConstWithHolder() && ReadOnlyHolder(node, holder_type))
+            node.exptype = st.AddConst(node.exptype);
         FlowItem fi(node, node.exptype);
         if (fi.IsValid()) {
             auto flowtype = UseFlow(fi);

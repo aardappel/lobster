@@ -1146,7 +1146,7 @@ struct TypeCheckBase {
         // Special purpose treatment of V_ANY to allow generic vectors in overloaded
         // length() etc.
         // Being const doesn't select an overload.
-        auto etype = st.StripConst(node.children[i]->exptype);
+        auto etype = st.Unqualified(node.children[i]->exptype);
         auto cf = CF_NUMERIC_NIL;
         if (arg.vttype->t != V_STRING) cf = ConvertFlags(cf | CF_COERCIONS);
         if (arg.vttype->t != V_ANY &&

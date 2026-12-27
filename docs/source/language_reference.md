@@ -431,6 +431,11 @@ need to sprinkle `const` thru all your code before you can use it anywhere. What
 you do need it for is wherever you want to store such a value, like in a field
 (`names:const [string]`).
 
+A `const` object also doesn't allow its vectors to be modified, since those are
+usually part of what the object is (you can't add something to a `const`
+dictionary, for example). Other objects it refers to can be, unless those have a
+`const` type themselves.
+
 A bonus of not being able to add elements is that a `const [Super]` can also be a
 `[Sub]`.
 

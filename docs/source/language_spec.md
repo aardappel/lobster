@@ -698,11 +698,16 @@ cannot be written thru that value. These are errors:
 - converting it to the type without `const` (see Conversions).
 
 `const` is a property of the reference, not of the object: the same object may
-be modified thru another reference that is not `const`. It is shallow: what is
-read out of a field or element of a `const` value has the type that field or
-element has, so given `c:const C` with a field `xs:[int]`, `c.xs = e` is an
-error and `c.xs.push(e)` is not. Strings are not vectors here, and there is no
-`const string`: a string cannot be written by the language (see Operators on
+be modified thru another reference that is not `const`. The vectors held by
+what it refers to are part of its contents: a field or element of type `[E]`
+read thru a `const` value has type `const [E]`, so given `c:const C` with a
+field `xs:[int]`, both `c.xs = e` and `c.xs.push(e)` are errors, and `const
+[[int]]` is the same type as `const [const [int]]`. The class instances it
+refers to are not: a field or element of a class type is as `const` as its own
+type says, so with a field `d:D`, `c.d.x = e` is allowed. A struct or object
+that is copied out of a `const` value shares any vectors with it, and those
+have the type the copy's fields give them. Strings are not vectors here, and
+there is no `const string`: a string cannot be written by the language (see Operators on
 strings for the builtins that do). A struct cannot be `const` since it is
 copied rather than referred to. `const T` for a type variable `T` bound to a
 type that cannot be `const` is that type.
@@ -727,7 +732,8 @@ where something is stored:
   they are declared as.
 
 A builtin that makes a new vector or object out of a `const` argument (`copy`,
-`slice`, `append`) returns it as not `const`. Two values can be compared, and
+`slice`, `append`) returns it as not `const` (if it is a vector of vectors, of
+type `[const [E]]`, since those are not new). Two values can be compared, and
 `is` and `switch` test the type of an object, regardless of `const`; `typeof`
 gives the same typeid for either. A flow-sensitive promotion of a `const`
 variable or field (see Flow-sensitive typing) stays `const`.
