@@ -489,6 +489,7 @@ struct Lex : LoadedFile {
                             if (sattr == TName(T_ELIF)) return T_ELIF;
                             if (sattr == TName(T_ENUM)) return T_ENUM;
                             if (sattr == TName(T_ENUM_FLAGS)) return T_ENUM_FLAGS;
+                            if (sattr == TName(T_EXTERN)) return T_EXTERN;
                             break;
                         case 'f':
                             if (sattr == TName(T_FLOATTYPE)) return T_FLOATTYPE;

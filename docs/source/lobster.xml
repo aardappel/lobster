@@ -14,6 +14,7 @@
       <item>def</item>
       <item>enum</item>
       <item>enum_flags</item>
+      <item>extern</item>
       <item>fn</item>
       <item>import</item>
       <item>is</item>

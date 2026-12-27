@@ -450,6 +450,10 @@ struct Parser {
                 list->Add(ParseNamedFunctionDefinition(is_constructor, isprivate, nullptr));
                 break;
             }
+            case T_EXTERN:
+                lex.Next();
+                ParseExternDecl(isprivate, list);
+                break;
             case T_ENUM:
             case T_ENUM_FLAGS: {
                 bool incremental = lex.token == T_ENUM;
@@ -773,11 +777,8 @@ struct Parser {
         return { key, value };
     }
 
-    // The storage width a field is given behind its type, `x:int<8>`, see Field::bits: a
-    // multiple of 8 bits for an int (or enum), 32 for a float, and 64 means the whole slot
-    // it would have anyway. Not part of the type: the field holds a plain int/float as far
-    // as everything but its storage is concerned, so this is only accepted here.
-    int ParseFieldBits(UnTypeRef type) {
+    // The `<N>` that gives a number behind its type a width in bits.
+    int64_t ParseBitWidth() {
         Expect(T_LT);
         int64_t bits = 0;
         ParseAngleContents([&]() {
@@ -788,6 +789,16 @@ struct Parser {
                 Error("bit width expected, found ", Q(lex.TokStr()));
             }
         });
+        return bits;
+    }
+
+    // The storage width a field is given behind its type, `x:int<8>`, see Field::bits: a
+    // multiple of 8 bits for an int (or enum), 32 for a float, and 64 means the whole slot
+    // it would have anyway. Not part of the type: the field holds a plain int/float as far
+    // as everything but its storage is concerned, so this is only accepted here and for what
+    // is passed to C, see ParseExternType.
+    int ParseFieldBits(UnTypeRef type) {
+        auto bits = ParseBitWidth();
         if (type->t == V_INT) {
             if (bits <= 0 || bits > 64 || bits % 8) {
                 Error("bit width of an int field must be a multiple of 8 up to 64, not ", bits);
@@ -803,6 +814,108 @@ struct Parser {
             bits = 0;
         }
         return bits == 64 ? 0 : (int)bits;
+    }
+
+    // The type of a parameter of a C function, or with `sfreturntype` of what it returns. Each
+    // stands for the C type of the same meaning, whose size a `<N>` can change. That size is not
+    // part of the type, as with a field: Lobster code only ever sees an int, so `uint<N>`, which
+    // says what C makes of its bits, only exists here.
+    ExternType ParseExternType(SubFunction *sfreturntype = nullptr) {
+        ExternType et;
+        auto errors_before = lex.num_errors;
+        if (lex.token == T_IDENT && lex.sattr == "uint") {
+            lex.Next();
+            et.type = type_int;
+            et.is_unsigned = true;
+            if (lex.token != T_LT) Error(Q("uint"), " needs a bit width, as in ", Q("uint<32>"));
+        } else {
+            auto type = ParseType(false, sfreturntype);
+            et.type = &*type;
+        }
+        if (lex.num_errors != errors_before) return et;
+        auto elem = et.type->ElementIfNil();
+        switch (elem->t) {
+            case V_INT:
+                if (auto e = elem->e) {
+                    // A bool is a byte in C, and any other enum an int, or an unsigned one.
+                    if (e->name == "bool") {
+                        et.bits = 8;
+                        et.is_unsigned = true;
+                    } else {
+                        et.bits = 32;
+                        et.is_unsigned = std::all_of(e->vals.begin(), e->vals.end(),
+                                                     [](auto &ev) { return ev->val >= 0; });
+                    }
+                }
+                break;
+            case V_FLOAT:
+            case V_STRING:
+            case V_VOID:  // Only for `sfreturntype`, see ParseType.
+                break;
+            case V_RESOURCE:
+                if (elem->rt->c_pointer) break;
+                [[fallthrough]];
+            default:
+                Error("a value of type ", Q(TypeName(et.type)), " cannot be passed to or from C"
+                      " (only an int, float, string, enum, or ", Q("resource"),
+                      " declared in an ", Q("extern"), " block)");
+        }
+        if (lex.token == T_LT) {
+            auto bits = ParseBitWidth();
+            if (elem->t == V_INT ? bits == 8 || bits == 16 || bits == 32 || bits == 64
+                                 : elem->t == V_FLOAT && (bits == 32 || bits == 64))
+                et.bits = (int)bits;
+            else
+                Error("C has no ", Q(TypeName(et.type)), " of ", bits, " bits");
+        } else if (elem->t == V_INT && !elem->e) {
+            // Unlike an enum, these have no size that both languages agree on.
+            Error(Q("int"), " needs a bit width: ", Q("int<32>"), " is the ", Q("int"),
+                  " of C, and ", Q("int<64>"), " its ", Q("int64_t"));
+        } else if (elem->t == V_FLOAT) {
+            Error(Q("float"), " needs a bit width: ", Q("float<32>"), " is the ", Q("float"),
+                  " of C, and ", Q("float<64>"), " its ", Q("double"));
+        }
+        if (elem->IsEnum() && et.bits < 64) {
+            auto range = (int64_t)1 << (et.is_unsigned ? et.bits : et.bits - 1);
+            for (auto &ev : elem->e->vals) {
+                if (ev->val >= range || ev->val < (et.is_unsigned ? 0 : -range))
+                    Error("enum value ", Q(ev->name), " does not fit in the ", et.bits,
+                          " bits C has for ", Q(elem->e->name));
+            }
+        }
+        return et;
+    }
+
+    // `extern "library":`, whose lines are the C functions to call in it, and the types of the
+    // pointers these return and take.
+    void ParseExternDecl(bool isprivate, Block *list) {
+        if (st.scopelevels.size() != 1) Error(Q("extern"), " must be used at file scope");
+        string libraries;
+        do {
+            if (lex.token == T_STR) {
+                if (lex.sval.empty()) Error("library name can\'t be empty");
+                if (!libraries.empty()) libraries += '\n';
+                libraries += lex.sval;
+            }
+            Expect(T_STR);
+        } while (IsNext(T_COMMA));
+        Expect(T_COLON);
+        ParseIndentedLines([&]() {
+            if (IsNext(T_RESOURCE)) {
+                st.CPointerDecl(st.MaybeMakeNameSpace(ExpectId(), true), isprivate);
+            } else if (IsNext(T_FUN)) {
+                auto ef = st.NewExternFun(libraries, lex);
+                auto id = ExpectId();
+                // Without the namespace, if written with one.
+                ef->symbol = id.substr(id.rfind('.') + 1);
+                auto name = string(st.MaybeMakeNameSpace(id, true));
+                list->Add(ParseFunction(&name, false, isprivate, true, true, nullptr, 1024, ef));
+            } else {
+                Error(Q("def"), " or ", Q("resource"), " expected in an ", Q("extern"),
+                      " block, found ", Q(lex.TokStr()));
+                SkipTo();
+            }
+        });
     }
 
     void ParseField(GUDT *gudt, bool member_private, bool local_member) {
@@ -1179,7 +1292,8 @@ struct Parser {
     }
 
     FunRef *ParseFunction(string *name, bool is_constructor, bool isprivate, bool parens,
-                          bool parseargs, GUDT *self, size_t maxargs = 1024) {
+                          bool parseargs, GUDT *self, size_t maxargs = 1024,
+                          ExternFun *ef = nullptr) {
         bool in_class = !!self;
         auto outside_uses = type_uses.size();
         auto sf = st.FunctionScopeStart();
@@ -1224,7 +1338,13 @@ struct Parser {
                 auto id = st.LookupDef(lastid, false, withtype);
                 if (parens && (lex.token == T_COLON || withtype)) {
                     lex.Next();
-                    auto atype = ParseType(withtype, nullptr);
+                    UnTypeRef atype;
+                    if (ef) {
+                        ef->args.push_back(ParseExternType());
+                        atype = ef->args.back().type;
+                    } else {
+                        atype = ParseType(withtype, nullptr);
+                    }
                     if (withtype) st.AddWithStruct(GetGUDTAny(atype), id, sf);
                     if (nargs == 1 && (atype->t == V_UUDT || IsUDT(atype->t))) {
                         self = GetGUDTAny(atype);
@@ -1251,6 +1371,9 @@ struct Parser {
             }
         }
         if (parens) ExpectClosing(T_RIGHTPAREN);
+        if (ef && !sf->generics.empty())
+            Error("a function in an ", Q("extern"), " block cannot be generic (its parameters"
+                  " need a type)");
         auto &f = name ? st.FunctionDecl(*name, nargs) : st.CreateFunction("");
         auto nf = natreg.FindNative(f.name);
         if (nf && nf->args.size() >= nargs) {
@@ -1287,7 +1410,7 @@ struct Parser {
         f.overloads.emplace_back(ov);
         ov->method_of = self;
         sf->SetParent(f, *ov);
-        if (name && IsNext(T_LEFTBRACKET)) {
+        if (name && !ef && IsNext(T_LEFTBRACKET)) {
             for (;;) {
                 auto id = ExpectId();
                 for (auto fvd : ov->freevardecls) {
@@ -1311,17 +1434,27 @@ struct Parser {
             ExpectClosing(T_RIGHTBRACKET);
         }
         if (IsNext(T_RETURNTYPE)) {  // Return type decl.
-            sf->returngiventype = ParseTypes(sf);
+            if (ef) ef->ret = ParseExternType(sf);
+            else sf->returngiventype = ParseTypes(sf);
         }
-        auto has_body = IsNext(T_COLON);
-        if (!has_body &&
+        if (ef) {
+            sf->returngiventype = ef->ret.type;
+            if (IsNext(T_ASSIGN)) {
+                if (lex.token == T_STR) ef->symbol = lex.sval;
+                Expect(T_STR);
+            }
+            if (lex.token == T_COLON)
+                Error("a function in an ", Q("extern"), " block has no body");
+        }
+        auto has_body = !ef && IsNext(T_COLON);
+        if (!has_body && !ef &&
             (!name || !Either(T_LINEFEED, T_DEDENT, T_ENDOFFILE, T_ENDOFINCLUDE))) {
             // An anonymous function always has a body, and so does a header that is followed
             // by anything at all (an indented block, or a one-liner): the `:` is missing.
             Expected(T_COLON);
             has_body = true;
         }
-        if (has_body) {
+        if (has_body || ef) {
             if (f.istype)
                 Error("function ", Q(f.name), " is declared both as function type and regular function");
         } else {
@@ -1379,6 +1512,13 @@ struct Parser {
             ov->gbody = block;
             ParseBody(block, -1, false);
             ImplicitReturn(*ov);
+        } else if (ef) {
+            // The body is the call to C, so this is a Lobster function like any other.
+            auto call = new ExternCall(ef->line, ef);
+            for (auto &arg : sf->args) call->Add(new IdentRef(ef->line, arg.sid));
+            auto is_void = ef->ret.type->t == V_VOID;
+            ov->gbody = new Block(ef->line);
+            ov->gbody->Add(new Return(ef->line, call, sf, is_void));
         }
         if (Deprecated(sf->attributes) ||
             (is_constructor_of && Deprecated(is_constructor_of->attributes)))
@@ -1517,7 +1657,7 @@ struct Parser {
                 Expect(T_LT);
                 ParseAngleContents([&]() {
                     auto id = ExpectId();
-                    auto rt = LookupResourceType(id);
+                    auto rt = st.ResourceTypeUse(id);
                     if (rt) {
                         dest = &rt->thistype;
                     } else {

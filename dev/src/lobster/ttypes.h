@@ -103,6 +103,7 @@ namespace lobster {
     TOK(T_CONST, "let") \
     TOK(T_CONSTTYPE, "const") \
     TOK(T_PAKFILE, "pakfile") \
+    TOK(T_EXTERN, "extern") \
     TOK(T_IF, "if") \
     TOK(T_ELSE, "else") \
     TOK(T_ELIF, "elif") \

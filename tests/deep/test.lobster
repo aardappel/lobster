@@ -52,6 +52,7 @@ import .noeffect
 import .errors
 import .deprecated
 import .errorfiles
+import .externs
 import .recovery
 import .typecheck_recovery
 import .declcheck

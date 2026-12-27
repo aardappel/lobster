@@ -398,6 +398,16 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
         node.natlt = node.lt;
         return &node;
     }
+
+    // The arguments are the parameters of the function this is the body of, so they have the
+    // types the declaration gives already.
+    Node *Check(ExternCall &node, size_t /*reqret*/, TypeRef /*parent_bound*/) {
+        TypeCheckList(&node, LT_BORROW);
+        for (auto c : node.children) DecBorrowers(c->lt, node);
+        node.exptype = node.ef->ret.type;
+        node.lt = IsRefNilVar(node.exptype->t) ? LT_KEEP : LT_ANY;
+        return &node;
+    }
 };
 
 TypeRef NativeCall::SimpleType(SymbolTable &) {

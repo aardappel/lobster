@@ -806,6 +806,23 @@ struct ExplicitFreeVar {
     ExplicitFreeVarSpec spec;
 };
 
+// A parameter or result of a C function: its type in Lobster, and what C has for it, see
+// Parser::ParseExternType.
+struct ExternType {
+    TypeRef type = type_void;
+    int bits = 64;  // Of an int, enum or float.
+    bool is_unsigned = false;
+};
+
+// A C function declared in an `extern` block, see ExternCall.
+struct ExternFun {
+    string libraries;  // The names to try, one per line.
+    string symbol;
+    Line line { 0, 0 };
+    vector<ExternType> args;
+    ExternType ret;
+};
+
 struct Overload {
     SubFunction *sf = nullptr;
     vector<UnTypeRef> givenargs;
@@ -1028,6 +1045,10 @@ struct SymbolTable {
     // See ArrayGUDT.
     map<int, GUDT *> array_gudts;
 
+    unordered_map<string_view, ResourceType *> cpointers;
+    vector<ResourceType *> cpointertable;
+    vector<ExternFun *> externtable;
+
     vector<TypeVariable *> typevars;
     // The type variables in scope, innermost last, each with the type it is bound to (null
     // while parsing), see ResolveTypeVars. Only ever changed thru a BoundTypeVars.
@@ -1109,6 +1130,7 @@ struct SymbolTable {
         vector<UDT *> udts;
         vector<Enum *> enums;
         vector<EnumVal *> enumvals;
+        vector<ResourceType *> cpointers;
     };
     vector<IncludeScope> include_stack;
 
@@ -1178,6 +1200,8 @@ struct SymbolTable {
         for (auto n   : stored_names)     delete[] n;
         for (auto tv  : typevars)         delete tv;
         for (auto su  : specudts)         delete su;
+        for (auto cp  : cpointertable)    delete cp;
+        for (auto ef  : externtable)      delete ef;
     }
 
     // Whether `name` may be meant as a name in namespace `ns`: an unqualified name while a
@@ -1455,6 +1479,7 @@ struct SymbolTable {
         HidePrivate(udts, &scope.udts);
         HidePrivate(enums, &scope.enums);
         HidePrivate(enumvals, &scope.enumvals);
+        HidePrivate(cpointers, &scope.cpointers);
     }
 
     void EndOfInclude() {
@@ -1464,13 +1489,14 @@ struct SymbolTable {
             HidePrivate(dict);
             for (auto n : saved)
                 if (!dict.emplace(n->name, n).second)
-                    lex.Report("import conflicts with private declaration: " + n->name);
+                    lex.Report(cat("import conflicts with private declaration: ", n->name));
         };
         restore(idents, scope.idents);
         restore(gudts, scope.gudts);
         restore(udts, scope.udts);
         restore(enums, scope.enums);
         restore(enumvals, scope.enumvals);
+        restore(cpointers, scope.cpointers);
         include_stack.pop_back();
     }
 
@@ -1507,6 +1533,31 @@ struct SymbolTable {
         auto ev = new EnumVal(name, 0);
         enumvals[ev->name /* must be in value */] = ev;
         return ev;
+    }
+
+    // The type of a pointer, declared in an `extern` block.
+    void CPointerDecl(string_view name, bool isprivate) {
+        if (LookupResourceType(name) || cpointers.count(name)) {
+            lex.Report(cat("double declaration of resource type: ", name));
+            return;
+        }
+        auto rt = new ResourceType(name, true);
+        rt->isprivate = isprivate;
+        cpointers[name] = rt;
+        cpointertable.push_back(rt);
+    }
+
+    ExternFun *NewExternFun(const string &libraries, const Line &line) {
+        auto ef = new ExternFun();
+        ef->libraries = libraries;
+        ef->line = line;
+        externtable.push_back(ef);
+        return ef;
+    }
+
+    ResourceType *ResourceTypeUse(string_view name) {
+        auto cp = FindNS(cpointers, name);
+        return cp ? *cp : LookupResourceType(name);
     }
 
     // A declaration that clashes with an existing one gets parsed into a type of its own that

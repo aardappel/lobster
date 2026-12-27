@@ -346,10 +346,15 @@ struct ResourceType {
     const Type thistype;
     const Type thistypenil;
     const Type thistypevec;
+    // Declared by an `extern` block for a pointer that C hands out, see CPointer, so it belongs
+    // to the program that has the block and is not in the list, which holds those of the host.
+    const bool c_pointer;
+    bool isprivate = false;
 
-    ResourceType(string_view n)
+    ResourceType(string_view n, bool c_pointer = false)
         : name(n), next(nullptr), thistype(this),
-          thistypenil(V_NIL, &thistype), thistypevec(V_VECTOR, &thistype) {
+          thistypenil(V_NIL, &thistype), thistypevec(V_VECTOR, &thistype), c_pointer(c_pointer) {
+        if (c_pointer) return;
         next = g_resource_type_list;
         g_resource_type_list = this;
     }

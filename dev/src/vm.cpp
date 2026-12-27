@@ -1081,6 +1081,61 @@ void VM::WorkerWake(type_elem_t tti) {
     tt.condition.notify_one();
 }
 
+void *RtBindExtern(VM &vm, const char *libraries, const char *symbol, int line, int fileidx) {
+    auto fail = [&](string err) {
+        vm.last = { line, fileidx };
+        vm.Error(err);
+    };
+    string error;
+    for (string_view names = libraries;;) {
+        auto name = names.substr(0, names.find('\n'));
+        if (auto lib = LoadSharedLibrary(name, error)) {
+            auto address = SharedLibrarySymbol(lib, symbol);
+            if (!address) fail(cat("library ", name, " has no function ", symbol));
+            return address;
+        }
+        if (name.size() == names.size()) break;
+        names.remove_prefix(name.size() + 1);
+    }
+    fail(cat("cannot load library ", error));
+    return nullptr;
+}
+
+// What a `resource` declared in an `extern` block holds. The program has at most one resource
+// for a pointer, since resources are compared by identity.
+struct CPointer : Resource {
+    VM &vm;
+    const pair<const ResourceType *, void *> key;
+
+    CPointer(VM &vm, const ResourceType *type, void *p) : vm(vm), key(type, p) {}
+    ~CPointer() { vm.cpointers.erase(key); }
+};
+
+void *RtToCPointer(RefObj *p) {
+    return p ? ((CPointer *)((LResource *)p)->res)->key.second : nullptr;
+}
+
+static void CheckNonNull(VM &vm, const void *p, const char *fun) {
+    if (!p && fun)
+        vm.Error(cat(fun, " returned a null pointer, which only a result type with a ? allows"));
+}
+
+LString *RtFromCString(VM &vm, const char *s, const char *fun) {
+    CheckNonNull(vm, s, fun);
+    return s ? vm.NewString(string_view(s)) : nullptr;
+}
+
+RefObj *RtFromCPointer(VM &vm, void *p, const char *type, const char *fun) {
+    CheckNonNull(vm, p, fun);
+    if (!p) return nullptr;
+    auto &rt = vm.cpointer_types[type];
+    if (!rt) rt = make_unique<ResourceType>(type, true);
+    auto &r = vm.cpointers[{ rt.get(), p }];
+    if (r) r->Inc();
+    else r = vm.NewResource(rt.get(), new CPointer(vm, rt.get(), p));
+    return r;
+}
+
 }  // namespace lobster
 
 #if LOBSTER_FRAME_PROFILER == 1
@@ -1250,6 +1305,13 @@ LString *CRtSAppendNumber(VM *vm, LString *a, iint n, iint b, iint mc) { return 
 void CRtLvSAddStruct(VM *vm, Value *lv, Value *vals, type_elem_t ti) { RtLvSAddStruct(*vm, lv, vals, ti); }
 void CRtLvSAddSubstring(VM *vm, Value *lv, LString *b, iint start, iint size) { RtLvSAddSubstring(*vm, lv, b, start, size); }
 void CRtLvSAddNumber(VM *vm, Value *lv, iint n, iint b, iint mc) { RtLvSAddNumber(*vm, lv, n, b, mc); }
+void *CRtBindExtern(VM *vm, const char *libraries, const char *symbol, int line, int fileidx) {
+    return RtBindExtern(*vm, libraries, symbol, line, fileidx);
+}
+const char *CRtToCString(LString *s) { return RtToCString(s); }
+void *CRtToCPointer(RefObj *p) { return RtToCPointer(p); }
+LString *CRtFromCString(VM *vm, const char *s, const char *fun) { return RtFromCString(*vm, s, fun); }
+RefObj *CRtFromCPointer(VM *vm, void *p, const char *type, const char *fun) { return RtFromCPointer(*vm, p, type, fun); }
 int CRtStaticSetThisFrame(VM *vm, int vidx) { return RtStaticSetThisFrame(*vm, vidx); }
 int CRtMemberSetThisFrame(VM *vm, LObject *self, int slot) { return RtMemberSetThisFrame(*vm, self, slot); }
 void CRtIDXErrS(VM *vm, iint i, iint n) { vm->IDXErrS(i, n); }
@@ -1320,6 +1382,11 @@ const void *vm_ops_jit_table[] = {
     "RtLvSAddStruct", (void *)&CRtLvSAddStruct,
     "RtLvSAddSubstring", (void *)&CRtLvSAddSubstring,
     "RtLvSAddNumber", (void *)&CRtLvSAddNumber,
+    "RtBindExtern", (void *)&CRtBindExtern,
+    "RtToCString", (void *)&CRtToCString,
+    "RtToCPointer", (void *)&CRtToCPointer,
+    "RtFromCString", (void *)&CRtFromCString,
+    "RtFromCPointer", (void *)&CRtFromCPointer,
     "RtStaticSetThisFrame", (void *)&CRtStaticSetThisFrame,
     "RtMemberSetThisFrame", (void *)&CRtMemberSetThisFrame,
     "Entry", (void *)CRtEntry,

@@ -241,6 +241,9 @@ struct CodeGenBase {
     // Implemented by CodeGenPrologue.
     virtual int ConstantString(string_view s) = 0;
 
+    // Implemented by CodeGenBuiltin.
+    virtual void BindExterns(string &sd) = 0;
+
     // Implemented by CodeGenLval.
     virtual void GenPushVar(size_t retval, TypeRef type, int offset, bool used_as_freevar) = 0;
 

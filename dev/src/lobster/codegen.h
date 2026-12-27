@@ -224,6 +224,7 @@ struct CodeGen final : CodeGenBuiltin, CodeGenTypeTable, CodeGenOps, CodeGenRefC
 
         string decls;
         DeclareNatives(decls);
+        DeclareExterns(decls);
         DeclareRetStructs(decls);
         DeclareUDTStructs(decls);
         EmitConstantStrings(decls);
@@ -313,6 +314,7 @@ CODEGEN_NODE(IdentRef)
 CODEGEN_NODE(Assign)
 CODEGEN_NODE(Assert)
 CODEGEN_NODE(NativeCall)
+CODEGEN_NODE(ExternCall)
 CODEGEN_NODE(Call)
 CODEGEN_NODE(FunRef)
 CODEGEN_NODE(DynCall)

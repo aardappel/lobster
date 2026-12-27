@@ -1244,6 +1244,11 @@ struct VM : VMBase {
 
     vector<Value> fvar_def_backup;
 
+    // The types of the C pointers the program has seen, by name, and the resource each pointer
+    // is while the program has it, see RtFromCPointer.
+    map<string, unique_ptr<ResourceType>, less<>> cpointer_types;
+    map<pair<const ResourceType *, void *>, LResource *> cpointers;
+
 private:
     // Keys and values borrow only from metadata, which outlives this VM.
     map<string_view, vector<const VMUDT *>> udt_lookup;

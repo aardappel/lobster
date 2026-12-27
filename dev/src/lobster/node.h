@@ -680,6 +680,16 @@ struct NativeCall : List {
     SIMPLEMETHOD
 };
 
+// The body of a function declared in an `extern` block: the call to C, with the parameters of
+// the function as its arguments.
+struct ExternCall : List {
+    ExternFun *ef;
+    ExternCall(const Line &ln, ExternFun *ef) : List(ln), ef(ef) {}
+    void Dump(string &sd) const { append(sd, "extern ", ef->symbol); }
+    bool EqAttr(const Node *o) const { return ef == ((ExternCall *)o)->ef; }
+    SHARED_SIGNATURE(ExternCall, "extern call", true)
+};
+
 struct Return : Unary {
     SubFunction *sf;
     bool make_void;

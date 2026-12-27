@@ -551,6 +551,7 @@ struct CodeGenPrologue : virtual CodeGenBase {
             sd += "    Entry(sizeof(Value), sizeof(VMBase), sizeof(RefObj), sizeof(LVector),\n"
                   "          (int)(long long)&((LVector *)0)->elems, sizeof(LString));\n";
         }
+        BindExterns(sd);
         append(sd, "    ", FunName(CODEGEN_SPECIAL_FUNCTION_ID_ENTRY), "(vm);\n}\n\n");
         if (cpp) {
             // SDL's Android activity loads the library and calls SDL_main.

@@ -85,10 +85,10 @@ and an initializer immediately after a type, as in `x:int<8>=1`.
 The following words are keywords and cannot be identifiers:
 
     abstract and any assert attribute break case class const constructor
-    continue def default defer elif else enum enum_flags float fn for from guard
-    if import int is let member member_frame namespace nil nonlocal not operator
-    or out_of_range pakfile private program resource return static static_frame
-    string struct super switch typeid typeof union var void while
+    continue def default defer elif else enum enum_flags extern float fn for
+    from guard if import int is let member member_frame namespace nil nonlocal
+    not operator or out_of_range pakfile private program resource return static
+    static_frame string struct super switch typeid typeof union var void while
 
 `inf`, `infinity` and `nan` are float literals (see below) and therefore also
 not usable as identifiers. `true`, `false` and `this` are not keywords: `true`
@@ -262,7 +262,8 @@ until the next `namespace` statement); `namespace` alone clears it. The
 namespace applies to declarations at the file's top scope only, and only to:
 variables, functions (including methods declared with `::` outside a class,
 but not methods declared inside a class body), classes, structs and unions
-(and their members), enums and enum values. Fields are never namespaced, and
+(and their members), enums and enum values, and the functions and resource
+types of an `extern` block. Fields are never namespaced, and
 neither are declarations inside blocks or functions. Such a declaration's
 name is `ns.name`. Looking up an unqualified name while
 the current namespace is `ns` tries `ns.name` first, then `name`; a qualified
@@ -274,7 +275,8 @@ namespace from the statement declaring it onward.
 ### private
 
 `private` may prefix a file-scope `let`/`var`/`const`, `def`, `constructor`, `class`,
-`struct`, `union`, `abstract` and `enum` declaration, and a field or method
+`struct`, `union`, `abstract` and `enum` declaration, an `extern` block (which
+makes all it declares private), and a field or method
 inside a class body. Everything private is fully usable within its file. After
 the file has been parsed to its end, private variables, types, enums (with
 their values) are no longer reachable by name from other files, and a call
@@ -467,6 +469,83 @@ See Operator overloading for when they apply.
 
 A function of the same name as a builtin, whose arity the builtin also
 accepts, is an error at the declaration.
+
+### extern blocks
+
+    externdecl   = `extern` strlit (`,` strlit)* `:` INDENT (externmember NL)+ DEDENT
+    externmember = `resource` ident
+                 | `def` ident `(` (externparam (`,` externparam)*)? `)`
+                   (`->` externtype)? (`=` strlit)?
+    externparam  = ident `:` externtype (`=` opexpr)?
+    externtype   = type (`<` intlit `>`)? | `uint` `<` intlit `>`
+
+Only at file scope. Declares functions that are implemented in C (or another
+language with C linkage) by a shared library, and that the program calls
+without any C++ code of its own. The function calls the symbol given after
+`=`, or without it the one with the name of the function, without its
+namespace. Otherwise it is like any other function: calls of it are resolved
+the same way, it may have default arguments, and it may have overloads, inside
+or outside of the block. It cannot be generic, and it returns nothing without a
+`->`. Several functions may call the same symbol with different types.
+
+The types that can cross, and what they are in C:
+
+- `int<8>`, `int<16>`, `int<32>` and `int<64>` are the signed integer type of
+  that size, and `uint<8>`, `uint<16>`, `uint<32>` and `uint<64>` the unsigned
+  one.
+- `float<64>` is `double`, and `float<32>` is `float`.
+- `bool` is `bool` (one byte), and `bool<32>` an `int`. Any other enum is an
+  `int`, or an `unsigned` one if none of its values are negative, and `E<N>` an
+  integer of N bits.
+- `string` is a `const char *`, NUL terminated.
+- `resource<R>` is any pointer, for an `R` declared in an `extern` block.
+- `void`, or leaving out the `->`, is `void`, only as a result.
+
+Anything else is an error at the declaration, as is an enum with a value that
+does not fit, and an `int` or `float` without a width: those of C are not the
+64 bits that these are in Lobster. The width is not part of the type: `int<N>`,
+`uint<N>` and `float<N>` parameters and results have type `int` and `float` in
+Lobster. An `int` argument is cut to the low bits that fit and a `float` one is
+rounded; an `int` result is sign extended and a `uint` one is not. A `bool`
+result is `true` for any value but 0. `uint` has this meaning only here, and is
+an ordinary identifier elsewhere.
+
+`resource R` declares the type `resource<R>`, for a pointer to something only
+the library knows. Lobster code can hold it, compare it, and pass it to
+functions of an `extern` block that take that type. While the program holds on
+to one, the same pointer returned as the same type is the same resource. Nothing
+is done to what it points to when the last reference to it goes away.
+
+`string?` and `resource<R>?` are nilable as usual, `nil` being the null
+pointer. A null pointer returned as a type without the `?` is a runtime error. A
+returned string is a copy of what the pointer points to up to its NUL. An
+argument is only valid in C for the duration of the call. C may write to a
+string only if the program got it from one of the byte-writing builtins (see
+Operators on strings), and only within its length, which is visible thru every
+reference to it. This is how a function is given a buffer, or the address of
+something it sets.
+
+The string after `extern` names the library:
+
+- without a `.` or `/` in it, as in `"SDL3"`: `SDL3.dll` on Windows,
+  `libSDL3.so` on Linux and `libSDL3.dylib` on macOS, searched for by the system;
+- with a `.`, as in `"libSDL3.so.0"`: that file, searched for by the system;
+- with a `/`, as in `"./steam_api64"` or `"lib/foo.dll"`: an absolute path, or
+  a file relative to one of the directories the program loads its files from,
+  the first that has it. The last part is spelled as above.
+
+With several strings, the first that can be loaded is used. All functions that
+the program can call are looked up before its first statement executes, and it
+is a runtime error if none of the names can be loaded, or if the library does
+not have the symbol. A library is not looked for if none of its functions are
+called. It is never unloaded.
+
+The compiler cannot see what the library has, so a declaration that does not
+match the C function is not diagnosed, and what calling it does is unspecified
+(it can corrupt the memory of the program). A function that takes a variable
+number of arguments, a function pointer or a struct by value cannot be
+declared. A program that calls any function of an `extern` block cannot be
+built for a platform without shared libraries (Wasm, iOS, Android).
 
 ### Class and struct declarations
 
@@ -667,8 +746,8 @@ typed vector literal takes parentheses: `([ a, b ]::int)[i]`.
 - `T[N]`: fixed-size array, a struct type whose fields are its `N` elements.
 - function types: the type of a function value, either the signature of a
   specific anonymous function (not nameable) or a declared function type.
-- `resource<name>`: opaque reference type provided by the host; compared by
-  identity, nilable.
+- `resource<name>`: opaque reference type provided by the host, or declared in
+  an `extern` block for a pointer of a C library; compared by identity, nilable.
 - typeids: `typeid<T>` holds the typeid of `T`, or of a subclass of `T` for a
   class, and `typeid` that of any type. Represented as an `int` at run time
   (see is, typeof, assert, nil).
@@ -1339,7 +1418,8 @@ Statements
 ----------
 
     statement = vardecl | staticdecl | memberdecl | fundecl | typedecl
-              | uniondecl | enumdecl | importstmt | nsstmt | `private` statement
+              | uniondecl | enumdecl | externdecl | importstmt | nsstmt
+              | `private` statement
               | `attribute` ...
               | `if` ... | `guard` ... | `while` ... | `for` ... | `switch` ...
               | `return` ... | `break` | `continue` | `assert` expr
@@ -1913,7 +1993,8 @@ Runtime semantics
 ### Program execution and termination
 
 Execution proceeds statement by statement from the start of the expanded
-main file. `return e` at file scope (or `return e from program` anywhere)
+main file, once the functions of `extern` blocks have been looked up (see
+extern blocks). `return e` at file scope (or `return e from program` anywhere)
 ends the program with `e` as its result value (converted to a string for
 `compile_run_code`; ignored by the main program, whose exit code is that set by
 the exit code builtin, `0` by default), after running the pending `defer` bodies
@@ -1929,7 +2010,9 @@ deep recursion is unspecified (a crash).
 - vector, string or struct index out of range;
 - an enum `switch` value matching no case, without `out_of_range`;
 - a failed `assert`;
-- a `return from` passing through a function value call.
+- a `return from` passing through a function value call;
+- a library or symbol of an `extern` block that cannot be found, or a null
+  pointer it returns as a type that is not nilable.
 
 Builtins define their own errors (empty vector `pop`, etc.).
 

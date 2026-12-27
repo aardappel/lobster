@@ -59,6 +59,10 @@
     #include "subprocess.h"
 #endif
 
+#if defined(PLATFORM_SHARED_LIBRARIES) && !defined(_WIN32)
+    #include <dlfcn.h>
+#endif
+
 // Dirs to load files relative to, they typically contain, and will be searched in this order:
 // - The project specific files. This is where the bytecode file you're running or the main
 //   .lobster file you're compiling reside.
@@ -583,6 +587,72 @@ void SetConsole(bool on) {
         else FreeConsole();
     #endif
 }
+
+#ifdef PLATFORM_SHARED_LIBRARIES
+
+static void *OpenSharedLibrary(const std::filesystem::path &path, string &error) {
+    #ifdef _WIN32
+        // What a library given by its path depends on is found beside it first.
+        auto lib = path.is_absolute()
+            ? LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)
+            : LoadLibraryW(path.c_str());
+        if (!lib) error = std::system_category().message((int)GetLastError());
+    #else
+        auto lib = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (!lib) error = dlerror();
+    #endif
+    return (void *)lib;
+}
+
+void *LoadSharedLibrary(string_view name, string &error) {
+    #if defined(_WIN32)
+        const char *prefix = "", *suffix = ".dll";
+    #elif defined(__APPLE__)
+        const char *prefix = "lib", *suffix = ".dylib";
+    #else
+        const char *prefix = "lib", *suffix = ".so";
+    #endif
+    auto path = SanitizePath(name);
+    auto dir = StripFilePart(path);
+    auto file = path.substr(dir.size());
+    if (file.find('.') == string::npos) file = cat(prefix, file, suffix);
+    auto spelling = cat(dir, file);
+    string why = "not found";
+    void *lib = nullptr;
+    if (dir.empty() || IsAbsolute(spelling)) {
+        lib = OpenSharedLibrary(spelling, why);
+    } else {
+        for (auto &data_dir : data_dirs) {
+            std::error_code ec;
+            auto abs = std::filesystem::absolute(data_dir + spelling, ec);
+            if (!std::filesystem::exists(abs, ec)) continue;
+            lib = OpenSharedLibrary(abs, why);
+            break;
+        }
+    }
+    // The system may end what it says with a period.
+    if (!lib) append(error, error.empty() ? "" : ", ", spelling, ": ", StripTrailing(why, "."));
+    return lib;
+}
+
+void *SharedLibrarySymbol(void *library, const char *name) {
+    #ifdef _WIN32
+        return (void *)GetProcAddress((HMODULE)library, name);
+    #else
+        return dlsym(library, name);
+    #endif
+}
+
+#else
+
+void *LoadSharedLibrary(string_view, string &error) {
+    error = "this platform has no shared libraries";
+    return nullptr;
+}
+
+void *SharedLibrarySymbol(void *, const char *) { return nullptr; }
+
+#endif
 
 iint LaunchSubProcess(const char **cmdl, const char *stdins, string &out) {
     #ifndef PLATFORM_ES3

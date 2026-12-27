@@ -334,4 +334,16 @@ VM_INLINE void RtLvSAddNumber(VM &vm, Value *lv, iint n, iint b, iint mc) {
     *lv = Value(vm.AppendNumberToString(lv->sval(), n, b, mc));
 }
 
+// The functions of an `extern` block, see CodeGen::BindExterns: the address of one, out of the
+// first of `libraries` (one per line) that there is.
+extern void *RtBindExtern(VM &vm, const char *libraries, const char *symbol, int line,
+                          int fileidx);
+
+// The values that are not a number, going to C and coming back. A null pointer is nil, which is
+// an error if `fun`, the C function it came from, is given.
+VM_INLINE const char *RtToCString(LString *s) { return s ? s->data() : nullptr; }
+extern void *RtToCPointer(RefObj *p);
+extern LString *RtFromCString(VM &vm, const char *s, const char *fun);
+extern RefObj *RtFromCPointer(VM &vm, void *p, const char *type, const char *fun);
+
 }  // namespace lobster

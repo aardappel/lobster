@@ -37,7 +37,7 @@ Lexical definition
     for the first character).
 
 -   Keywords: `nil return class struct import int float string any void
-    def fn is from program private resource enum enum_flags typeof typeid
+    def fn is from program private resource extern enum enum_flags typeof typeid
     var let pakfile switch case default out_of_range namespace not and or attribute
     if for while super constructor guard defer abstract union member member_frame
     static static_frame attribute operator`
@@ -187,7 +187,8 @@ a value of one of the following types:
         depends on what engine functionality is linked in to Lobster, see
         `builtin_functions_reference.html` for what functions create and use
         these resources. Their lifetime is managed by the language much like
-        other reference types above.
+        other reference types above. You can declare your own for the pointers
+        of a C library, see functions of C libraries below.
 
 Lobster does not have a built-in boolean type, though it does have a pre-defined
 `bool` enum (see enums below). In general, for boolean tests such
@@ -1233,6 +1234,64 @@ initialization (and that a function is called).
 
 You may create overloads for constructors much like regular functions, or even make them
 dynamically dispatch, as long as they all result in the given type.
+
+### Functions of C libraries
+
+You can call the functions of a shared library (a `.dll` or `.so`) that has a C interface
+by declaring them in an `extern` block, without writing any C++:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+extern "SDL3", "libSDL3.so.0":
+    resource sdl_window
+    def SDL_Init(flags:uint<32>) -> bool
+    def SDL_CreateWindow(title:string, w:int<32>, h:int<32>, flags:uint<64>) -> resource<sdl_window>?
+    def SDL_DestroyWindow(window:resource<sdl_window>)
+    def delay(ms:uint<32>) = "SDL_Delay"
+
+if SDL_Init(0x20):
+    if let window = SDL_CreateWindow("Hello", 640, 480, 0):
+        delay(1000)
+        window.SDL_DestroyWindow
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+(SDL3 is only used as an illustration here: Lobster already comes with standard SDL3
+bindings, so there is no need to declare your own.)
+
+These are ordinary functions, that you can give a different name than they have in the
+library with `=`, and typically `private` or in a namespace, with nicer functions built on top
+of them.
+
+What you need to get right is the types. An `int` or `float` is 64 bits wide in Lobster, which
+most of those in C are not, so here you always say how wide they are: a C `int` is `int<32>`,
+an `int64_t` is `int<64>`, a `size_t` is `uint<64>` and an `unsigned char` is `uint<8>`, a C
+`float` is `float<32>` and a `double` is `float<64>`. Leaving the width out is an error.
+A `string` is a `const char *`, which C may not
+hold on to, and a returned one is copied. For a pointer to anything else, declare a
+`resource`, which you can only pass back to the library. If a pointer can be null, add a `?`.
+Freeing what it points to remains up to you.
+
+If C wants to write to memory you pass it, give it a string of the right size made with
+`ensure_size`, and read the result with functions like `read_int32_le`. Never let it write to
+any other string, such as a constant:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+extern "ucrtbase", "libm.so.6":
+    def frexp(x:float<64>, exp:string) -> float<64>  // C: double frexp(double x, int *exp)
+
+let exp = "".ensure_size(4, 0, 0)
+print frexp(80.0, exp)       // 0.625
+print exp.read_int32_le(0)   // 7
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Nothing checks your declaration against the library**: if it is wrong, you may get wrong
+values, or the program may crash, possibly much later. Copy the types from the header of the
+library with care.
+
+A name like `"SDL3"` becomes `SDL3.dll` or `libSDL3.so` depending on the platform, and is found
+like any library installed on the system. Libraries you ship with your program are best given
+relative to it, e.g. `"./steam_api64"`. When a platform has another name for the library, list
+both, and the first that is there gets used. The library is loaded as the program starts, which
+gives an error if it isn't there, but only if any of these functions are called at all.
 
 Typing
 ------

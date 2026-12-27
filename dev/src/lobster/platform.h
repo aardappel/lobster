@@ -69,6 +69,12 @@ extern bool ScanDirAbs(string_view absdir, vector<DirectoryInfo> &dest);
 
 extern iint LaunchSubProcess(const char **cmdl, const char *stdins, string &out);
 
+// Opens a shared library: a bare name ("SDL2") is spelled the way the platform does and found
+// by its own search, a path is relative to any of the data dirs. Never closed. Returns null if
+// it can't, and adds what it tried and why that failed to `error`.
+extern void *LoadSharedLibrary(string_view name, string &error);
+extern void *SharedLibrarySymbol(void *library, const char *name);
+
 extern void QueueTextToSpeech(string_view text);
 extern bool TextToSpeechInit();
 extern bool TextToSpeechUpdate();
@@ -131,6 +137,10 @@ extern void SetConsole(bool on);
 
 #if defined(__IOS__) || defined(__ANDROID__)
     #define PLATFORM_TOUCH
+#endif
+
+#if !defined(PLATFORM_ES3)
+    #define PLATFORM_SHARED_LIBRARIES
 #endif
 
 #if !defined(PLATFORM_ES3) && !defined(__APPLE__)

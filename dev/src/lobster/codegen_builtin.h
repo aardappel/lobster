@@ -29,6 +29,9 @@ struct CodeGenBuiltin : virtual CodeGenBase {
     // The builtins the code calls, by index, which get declared at the spot in the prologue
     // reserved for them once it is known which they are.
     map<int, NativeFun *> natives_used;
+    // The C functions the code calls, by the number in the name of the pointer to each, see
+    // DeclareExterns.
+    vector<const ExternFun *> externs_used;
     // How each argument of a builtin reaches it, see EmitNativeCall: -1 for one that is a
     // single value, otherwise how many slots its values take, which it is passed as a vector
     // of that width.
@@ -829,6 +832,148 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 append(sd, ", ", NativeArgCType(kind, width));
             }
             sd += ");\n";
+        }
+    }
+
+    // Functions of shared libraries, declared in an `extern` block. Each is called thru a pointer
+    // of its own type, which BindExterns fills in, so that the C compiler converts between
+    // what the slots hold and what the function takes and returns.
+
+    static string ExternCType(const ExternType &et) {
+        auto type = et.type->ElementIfNil();
+        switch (type->t) {
+            case V_INT: {
+                auto name = et.bits == 8    ? "char"
+                            : et.bits == 16 ? "short"
+                            : et.bits == 32 ? "int"
+                                            : "long long";
+                return cat(et.is_unsigned ? "unsigned " : "signed ", name);
+            }
+            case V_FLOAT:    return et.bits == 32 ? "float" : "double";
+            case V_STRING:   return "const char *";
+            case V_RESOURCE: return "void *";
+            case V_VOID:     return "void";
+            default:         assert(false); return "";
+        }
+    }
+
+    string ExternName(const ExternFun *ef) {
+        auto it = std::find(externs_used.begin(), externs_used.end(), ef);
+        auto idx = it - externs_used.begin();
+        if (it == externs_used.end()) externs_used.push_back(ef);
+        return cat("_extern", idx);
+    }
+
+    // The pointers, and the helpers they are used with. In the C code these are only declared
+    // for a program that has any.
+    void DeclareExterns(string &sd) {
+        if (externs_used.empty()) return;
+        if (cpp) {
+            sd += "#ifndef PLATFORM_SHARED_LIBRARIES\n"
+                  "    #error this program has extern functions, and this platform has no shared "
+                  "libraries to load them from\n"
+                  "#endif\n";
+        } else {
+            sd += "void *RtBindExtern(VMRef, const char *, const char *, int, int);\n"
+                  "const char *RtToCString(LString *);\n"
+                  "void *RtToCPointer(RefObj *);\n"
+                  "LString *RtFromCString(VMRef, const char *, const char *);\n"
+                  "RefObj *RtFromCPointer(VMRef, void *, const char *, const char *);\n";
+        }
+        for (auto ef : externs_used) {
+            auto name = ExternName(ef);
+            append(sd, "typedef ", ExternCType(ef->ret), " (*", name, "_t)(");
+            for (auto [i, et] : enumerate(ef->args)) append(sd, i ? ", " : "", ExternCType(et));
+            append(sd, ef->args.empty() ? "void" : "", ");\nstatic ", name, "_t ", name, ";\n");
+        }
+    }
+
+    // Before the program starts, look up all of them. The worker threads run this too, by which
+    // time the main one has.
+    void BindExterns(string &sd) override {
+        for (auto ef : externs_used) {
+            auto name = ExternName(ef);
+            append(sd, "    if (!", name, ") ", name, " = (", name, "_t)", cpp ? "lobster::" : "",
+                   "RtBindExtern(vm, ");
+            EscapeAndQuote(ef->libraries, sd, true);
+            sd += ", ";
+            EscapeAndQuote(ef->symbol, sd, true);
+            append(sd, ", ", ef->line.line, ", ", ef->line.fileidx, ");\n");
+        }
+    }
+
+    void Generate(const ExternCall &node, size_t retval) {
+        auto &ef = *node.ef;
+        Types args;
+        for (auto c : node.children) {
+            Gen(c, 1);
+            AddTypes(args, c->exptype);
+        }
+        TakeTemp(args.size(), true);
+        auto rets = TypesOf(ef.ret.type, ef.ret.type->NumValues());
+        TrackUseDef((int)args.size(), (int)rets.size());
+        auto base = regso - (int)args.size();
+        auto ns = cpp ? "lobster::" : "";
+        auto call = cat(ExternName(&ef), "(");
+        for (auto [i, et] : enumerate(ef.args)) {
+            auto p = SlotVar(base + (int)i, args[i]);
+            if (i) call += ", ";
+            switch (et.type->ElementIfNil()->t) {
+                case V_STRING:
+                    append(call, ns, "RtToCString(", ReadAs(p, VK_STRING), ")");
+                    break;
+                case V_RESOURCE:
+                    append(call, ns, "RtToCPointer(", ReadAs(p, VK_REF), ")");
+                    break;
+                default:
+                    append(call, "(", ExternCType(et), ")", Read(p));
+                    break;
+            }
+        }
+        call += ")";
+        if (rets.empty()) {
+            append(cb, "    ", call, ";");
+            comment(ef.symbol);
+            return;
+        }
+        auto ret = SlotVar(base, rets[0]);
+        // For the error when it returns a null pointer where the declaration has no `?`.
+        auto non_nil = [&]() {
+            if (ef.ret.type->t == V_NIL) {
+                call += ", 0)";
+            } else {
+                call += ", ";
+                EscapeAndQuote(ef.symbol, call, true);
+                call += ")";
+            }
+        };
+        auto type = ef.ret.type->ElementIfNil();
+        switch (type->t) {
+            case V_STRING:
+                call = cat(ns, "RtFromCString(vm, ", call);
+                non_nil();
+                break;
+            case V_RESOURCE:
+                call = cat(ns, "RtFromCPointer(vm, ", call, ", ");
+                EscapeAndQuote(type->rt->name, call, true);
+                non_nil();
+                break;
+            case V_INT:
+                // Any value but 0 is true in C.
+                if (type->e && type->e == st.default_bool_type) append(call, " != 0");
+                // C leaves the upper half of the register it returns 32 bits in undefined, and
+                // libtcc does not clear it when it widens them.
+                else if (ef.ret.is_unsigned && ef.ret.bits == 32) append(call, " & 0xFFFFFFFFLL");
+                break;
+            default:
+                break;
+        }
+        Write(cb, ret, call, "");
+        comment(ef.symbol);
+        rettypes.push_back({ ef.ret.type, IsRefNil(ef.ret.type->t) ? LT_KEEP : LT_ANY });
+        if (!retval) {
+            GenPop(rettypes.back());
+            rettypes.pop_back();
         }
     }
 
