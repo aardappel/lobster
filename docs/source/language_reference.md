@@ -561,7 +561,8 @@ def old_name(x):
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 It works like before, but each place that calls it now gets a warning:
-`` `old_name` is deprecated: use new_name ``.
+`` `old_name` is deprecated: use new_name ``. The same attribute in the body of
+a `class` or `struct` warns about each place that names the type.
 
 ### Function calls
 

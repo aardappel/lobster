@@ -527,20 +527,8 @@ otherwise the previous id plus one) assigns the serialization id used by the
 binary serialization builtins; it is only allowed on non-generic,
 non-abstract classes and on structs that belong to an abstract struct family,
 and ids must be unique. Inside a function body, `attribute name [= value]`
-records an attribute of that function (`profile` is used by the profiler,
-`deprecated` is below).
-
-`attribute deprecated` in a function (optionally `= "message"`, a string
-literal without interpolation) gives each call that selects that function a
-warning, `` `name` is deprecated: message ``, and has no other effect. It
-belongs to the overload it is written in, which the warning names by its
-signature when the function has several. A dynamic dispatch gets a single
-warning if any implementation it may reach has the attribute, for the first of
-those (superclasses first). Calls inside a deprecated function, or a function
-declared in it, don't warn. As with any warning, equal ones on the same line
-are given once, so a call in a generic function warns once rather than for each
-specialization. In an anonymous function or at the top level the attribute is
-an error.
+records an attribute of that function (`profile` is used by the profiler). For
+`deprecated`, in either, see Deprecated functions and types.
 
 Methods: a `def` inside a class body declares a function whose first
 parameter is `this::Type` (implicit; it is named `this`, is a `::` parameter,
@@ -553,6 +541,31 @@ of one of its specializations. Such a method takes no namespace prefix.
 parameter has a class or struct type is a method of that type for the
 purposes of dispatch and `x.f()` syntax, whether declared inside or outside
 the class body, with `:` or `::`.
+
+### Deprecated functions and types
+
+`attribute deprecated`, optionally with a message `= "message"` (a string
+literal without interpolation), marks a function or type that still works but
+should no longer be used. Its uses get a warning, `` `name` is deprecated:
+message ``, and it has no other effect. In an anonymous function, or outside
+of any function or type, it is an error.
+
+In the body of a function, it gives each call that selects that function the
+warning, whatever form the call has. It belongs to the overload it is written
+in, which the warning names by its signature when the function has several. A
+dynamic dispatch gets a single warning if any implementation it may reach has
+the attribute, for the first of those (superclasses first). Calls inside a
+deprecated function, or a function declared in it, don't warn. As with any
+warning, equal ones on the same line are given once, so a call in a generic
+function warns once rather than for each specialization.
+
+In the body of a class or struct, it gives each place that names the type the
+warning: where it is constructed (also with a constructor function), and in
+any type, including as a superclass and in `is` and `typeof`. A `case` of a
+`switch` does not warn, since the switch may need it to be exhaustive. Neither
+does a deprecated type (its superclass and its own body), a constructor
+function of one, or a deprecated function (its parameters included). A variable
+whose type is inferred does not name it, and calling its methods doesn't either.
 
 ### union declarations
 

@@ -201,6 +201,89 @@ def deprecated_tests():
         return old1(1)
         """, [ "(11): warning: `old1` is deprecated", "(12): warning: `old1` is deprecated" ])
 
+    // Types: everywhere one is named, but not inside itself (even before its attribute) or by a
+    // case.
+    expect_warnings("""
+        class Old
+        class Node:
+            next:Old?
+        class Old:
+            other:Old?
+            attribute deprecated = "use New"
+            x:int
+            def dup(): return Old { nil, x }
+        struct S:
+            attribute deprecated
+            x:int
+        class G<T>:
+            attribute deprecated
+            x:T
+        class Sub : Old
+            y = 0
+        class Old2 : Old
+            attribute deprecated
+        class GF = G<float>
+        def f(o:Old, s:[S]): return o.x
+        def g() -> [S]: return []
+        let o = Old { nil, 1 }
+        let c = o.dup()
+        let s = S { 1 }
+        var r = f(c, [ s ]) + g().length
+        let i = G { 1.0 }
+        let j = G<float> { 1.0 }
+        let k = GF { 1.0 }
+        r += o is Old
+        r += typeof Old
+        let n = nil::Old
+        switch o:
+            case Old: r++
+        let v = [ Old { nil, 1 } ]
+        return r + (if n: n.x else: 0) + v.length + int(i.x + j.x + k.x)
+        """, [ "(3): warning: `Old` is deprecated: use New",
+               "(15): warning: `Old` is deprecated: use New",
+               "(19): warning: `G` is deprecated",
+               "(20): warning: `Old` is deprecated: use New",
+               "(20): warning: `S` is deprecated",
+               "(21): warning: `S` is deprecated",
+               "(22): warning: `Old` is deprecated: use New",
+               "(24): warning: `S` is deprecated",
+               "(26): warning: `G` is deprecated",
+               "(27): warning: `G` is deprecated",
+               "(28): warning: `G` is deprecated",
+               "(29): warning: `Old` is deprecated: use New",
+               "(30): warning: `Old` is deprecated: use New",
+               "(31): warning: `Old` is deprecated: use New",
+               "(34): warning: `Old` is deprecated: use New" ])
+    // A constructor function of the type goes by its name, and is part of it. So is not a
+    // function outside of it, unless that is deprecated as well.
+    expect_warnings("""
+        class P:
+            attribute deprecated
+            x:int
+            def twice(): return P(x, x)
+        constructor P(a:int, b:int): return P { a + b }
+        constructor P(a:int): return P(a, a)
+        def f(p:P):
+            attribute deprecated = "use g"
+            let q:P = P(1)
+            return p.x + q.x
+        def g(p::P): return x
+        let p = P(1, 2)
+        let q = P 1
+        return f(p) + g(q) + p.twice().x
+        """, [ "(11): warning: `P` is deprecated", "(12): warning: `P` is deprecated",
+               "(13): warning: `P` is deprecated", "(14): warning: `f` is deprecated: use g" ])
+    // Something else with the name of a type.
+    expect_warnings("""
+        class old:
+            attribute deprecated
+            x:int
+        class T:
+            old:int
+        let t = T { 1 }
+        return t.old
+        """, [])
+
     // What it computes does not change.
     let ret, runerr = compile_run_code("""
         def old(x):
@@ -225,9 +308,11 @@ def deprecated_tests():
                   [ "deprecated attribute value must be a string constant" ])
     expect_errors("def f(x):\n    attribute deprecated = \"no \{x\}\"\n    return 1\nf(1)",
                   [ "deprecated attribute value must be a string constant" ])
+    expect_errors("class C:\n    attribute deprecated = 1\n    x:int\nreturn C \{ 1 \}.x",
+                  [ "deprecated attribute value must be a string constant" ])
     expect_errors("attribute deprecated\nreturn 1",
-                  [ "deprecated attribute only for named functions" ])
+                  [ "deprecated attribute only for named functions and types" ])
     expect_errors("let f = fn x:\n    attribute deprecated\n    return x\nreturn f(1)",
-                  [ "deprecated attribute only for named functions" ])
+                  [ "deprecated attribute only for named functions and types" ])
 
 deprecated_tests()
