@@ -2077,7 +2077,8 @@ struct Parser {
                     List *pattern = new List(lex);
                     Line cline = lex;
                     bool out_of_range = false;
-                    UDT *case_udt = nullptr;
+                    // The type a `case T::` or `case T(names)` names the fields of.
+                    UDT *fields_udt = nullptr;
                     bool withtype = false;
                     vector<string_view> patvars;
                     if (lex.token == T_DEFAULT || lex.token == T_OUT_OF_RANGE) {
@@ -2094,26 +2095,22 @@ struct Parser {
                         have_out_of_range = out_of_range;
                     } else {
                         Expect(T_CASE);
+                        size_t num_types = 0;
                         for (;;) {
                             Node *f = nullptr;
                             if (lex.token == T_IDENT) {
                                 auto udt = st.LookupSpecialization(lex.sattr);
                                 if (udt) {
-                                    if (pattern->Arity()) {
-                                        // We can lift this restriction in theory, by finding the common
-                                        // supertype for these multiple types in Case::TypeCheck, but
-                                        // then then exhaustiveness checking would get complicated if that
-                                        // doesn't cover all subtype cases.. so then the user would be better
-                                        // of using that supertype directly.
-                                        Error("can currently match only one type per case");
-                                    }
                                     lex.Next();
                                     f = new UDTRef(lex, udt);
-                                    case_udt = udt;
-                                    // `case T::` and `case T(names)`, see ParseCaseBlock.
+                                    num_types++;
+                                    // See ParseCaseBlock.
                                     if (lex.token == T_TYPEIN) {
                                         withtype = true;
+                                        fields_udt = udt;
                                     } else if (IsNext(T_LEFTPAREN)) {
+                                        fields_udt = udt;
+                                        patvars.clear();
                                         ParseVector([&]() { patvars.push_back(ExpectId()); },
                                                     T_RIGHTPAREN);
                                     }
@@ -2131,9 +2128,13 @@ struct Parser {
                             if (withtype) break;
                             if (lex.token == T_COLON || !ListSep(T_COMMA, T_COLON)) break;
                         }
+                        if (num_types && num_types != pattern->Arity())
+                            Error("a case cannot match both types and values");
+                        else if (fields_udt && num_types > 1)
+                            CaseFieldsError();
                     }
                     auto cas = new Case(cline, pattern,
-                                        ParseCaseBlock(value, case_udt, withtype, patvars));
+                                        ParseCaseBlock(value, fields_udt, withtype, patvars));
                     cas->out_of_range = out_of_range;
                     cas->withtype = withtype;
                     cases->Add(cas);
@@ -2193,6 +2194,10 @@ struct Parser {
         list.insert(existing, def);
     }
 
+    void CaseFieldsError() {
+        Error("a case with ", Q("::"), " or pattern variables can match only one type");
+    }
+
     // The body of a switch case. With `case T::` (withtype) all fields of the T the switch
     // value is in the body are in scope by their own name, with `case T(names)` those in
     // field order under `names` (as many as given, `_` for a field not needed), as
@@ -2237,6 +2242,13 @@ struct Parser {
             // an indented block.
             lex.OverrideCont(false);
             Expect(T_TYPEIN);
+            if (lex.token == T_COMMA) {
+                CaseFieldsError();
+                if (SkipTo(T_COLON, T_TYPEIN)) {
+                    lex.OverrideCont(false);
+                    lex.Next();
+                }
+            }
         } else {
             Expect(T_COLON);
         }

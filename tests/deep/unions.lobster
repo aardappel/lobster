@@ -2,7 +2,8 @@ import std
 
 // The sugar for the discriminated union use of abstract classes (see classes.lobster) and
 // abstract structs (abstract_structs.lobster): `union` declarations, and switch cases that
-// name the fields of the value switched on, `case T::` and `case T(names)`.
+// name the fields of the value switched on, `case T::` and `case T(names)`, or that match
+// several types, `case T1, T2`.
 
 // The examples of the language reference.
 union class Foo:
@@ -94,6 +95,224 @@ class UHolder:
             case UCircle:: return "circle {r}"
             case URect(w, h): return "rect {w}x{h}"
             default: return "other"
+
+// Cases with several types, over a hierarchy of 3 levels with fields at each.
+abstract class UMA:
+    a = 1
+class UMB : UMA
+    b = 2
+abstract class UMC : UMA
+    c = 3
+    def um_name(): return "?"
+class UMD : UMC
+    d = 4
+    def um_name(): return "d"
+class UME : UMC
+    e = 5
+    def um_name(): return "e"
+class UMF : UME
+    f = 6
+    def um_name(): return "f"
+
+// Named specializations of a generic type are types like any other here.
+abstract class UMBox
+class UMBoxOf<T> : UMBox
+    v:T
+class UMIntBox = UMBoxOf<int>
+class UMStringBox = UMBoxOf<string>
+class UMNoBox : UMBox
+
+def multi_type_case_tests():
+    suite("multi_type_case")
+
+    let ums:[UMA] = [ UMB {}, UMD {}, UME {}, UMF {} ]
+    // Each type counts as if it had a case of its own, so these are exhaustive.
+    def two(t:UMA):
+        return switch t:
+            case UMB, UMD: "bd"
+            case UME, UMF: "ef"
+    test_seq(map(ums): two(_), [ "bd", "bd", "ef", "ef" ])
+    let three = map(ums) t:
+        switch t:
+            case UMB, UMD, UME: 1
+            case UMF: 2
+    test_seq(three, [ 1, 1, 1, 2 ])
+    let dflt = map(ums) t:
+        switch t:
+            case UMB, UMF: 1
+            default: 0
+    test_seq(dflt, [ 1, 0, 0, 1 ])
+    // The closest type decides, whichever case it is in, and whatever else is in there.
+    let closest = map(ums) t:
+        switch t:
+            case UMB, UMC: 1
+            case UME: 2
+    test_seq(closest, [ 1, 1, 2, 2 ])
+    let closest2 = map(ums) t:
+        switch t:
+            case UMA, UMF: 1
+            case UMD, UME: 2
+    test_seq(closest2, [ 1, 2, 2, 1 ])
+    // A list may span lines, and types may be listed next to a supertype.
+    let lines = map(ums) t:
+        switch t:
+            case UMB,
+                 UMC,
+                 UMF: 1
+            case UMD, UME:
+                let r = 2
+                r
+    test_seq(lines, [ 1, 2, 2, 1 ])
+
+    // Inside, the value has the nearest supertype of all types in the list, so fields and
+    // methods of that are available.
+    let common = map(ums) t:
+        switch t:
+            case UMB: t.b
+            case UMD, UMF: t.a + t.c
+            case UME: t.e
+    test_seq(common, [ 2, 4, 5, 4 ])
+    let dispatched = map(ums) t:
+        switch t:
+            case UMB: "b"
+            case UMD, UME: t.um_name()
+    test_seq(dispatched, [ "b", "d", "e", "f" ])
+    def set_c(t:UMA, v:int):
+        switch t:
+            case UMD, UME: t.c = v
+            case UMB: t.b = v
+    let umd = UMD {}
+    set_c(umd, 9)
+    test_eq(umd.c, 9)
+    // Also when one of the types is that supertype.
+    def of_e(t:UMA):
+        return switch t:
+            case UMF, UME: t.e
+            default: 0
+    test_seq(map(ums): of_e(_), [ 0, 0, 5, 5 ])
+    // A nested switch only has the subtypes of that to deal with.
+    let nested = map(ums) t:
+        switch t:
+            case UMD, UME:
+                switch t:
+                    case UMD: t.d
+                    case UME: t.e
+            case UMB: 0
+    test_seq(nested, [ 0, 4, 5, 5 ])
+    // If that is what the value is known to be already, that stays as it is.
+    def known(t:UMC):
+        return switch t:
+            case UMD, UME: t.c
+    test_seq([ known(UMD {}), known(UMF {}) ], [ 3, 3 ])
+    def narrowed(t:UMA):
+        if t is UME:
+            return switch t:
+                case UMB, UMD: t.e
+                case UME: -t.e
+        return 0
+    test_seq(map(ums): narrowed(_), [ 0, 0, -5, -5 ])
+    // In a specialization for a type that no type in the list applies to, the body still
+    // typechecks.
+    def generic(t):
+        return switch t:
+            case UMD, UME: t.c
+            case UMB: t.b
+    test_seq([ generic(UMB {}), generic(UMD {}), generic(UMF {}) ], [ 2, 3, 3 ])
+    // The promotion merges with that of the other cases for the code after the switch.
+    def after(t:UMA):
+        switch t:
+            case UMB: return 0
+            case UMD, UME: ut_touched = 0
+        return t.c
+    test_seq(map(ums): after(_), [ 0, 3, 3, 3 ])
+    // An assignment ends it, like any promotion.
+    var reassigned:UMA = UMD {}
+    let was = switch reassigned:
+        case UMD, UME:
+            let old = reassigned.c
+            reassigned = UMB {}
+            old + reassigned.a
+        case UMB: 0
+    test_eq(was, 4)
+    // The value need not be a variable or field.
+    let elem = switch ums[3]:
+        case UMB, UMD: 1
+        case UME, UMF: 2
+    test_eq(elem, 2)
+    // Statements, and a non-local return from the block.
+    def first_leaf(ts:[UMA]) -> int:
+        for(ts) t, i:
+            switch t:
+                case UMB, UMD: ut_touched++
+                case UME, UMF: return i
+        return -1
+    test_eq(first_leaf(ums), 2)
+
+    // Members of a union have just the union in common.
+    let shapes:[UShape] = [ UCircle { 1.0 }, URect { 2.0, 3.0 }, UPoint {}, UOrigin {},
+                            UTagged {}, UBigCircle { 2.0, "big" } ]
+    let areas = map(shapes) s:
+        switch s:
+            case UCircle, URect: ut_area(s)
+            case UPoint, UOrigin, UTagged: -1.0
+    test_seq(areas, [ 3.0, 6.0, -1.0, -1.0, -1.0, 12.0 ])
+    // The other forms can be next to it.
+    let mixed = map(shapes) s:
+        switch s:
+            case UCircle:: r
+            case URect(w, _): w
+            case UPoint, UOrigin: 0.0
+            case UTagged, UBigCircle: -1.0
+    test_seq(mixed, [ 1.0, 2.0, 0.0, 0.0, -1.0, -1.0 ])
+    // Struct unions.
+    let uvs:[UV] = [ UVI { 1 }, UVF { 1.0, 2.0 }, UVS { "abc", 1 }, UVN {},
+                     UVP { float2 { 1.0, 2.0 }, 5 } ]
+    let uvsizes = map(uvs) v:
+        switch v:
+            case UVI, UVS: uv_size(v)
+            case UVF, UVN, UVP: -1
+    test_seq(uvsizes, [ 1, -1, 4, -1, -1 ])
+    let boxes:[UMBox] = [ UMIntBox { 1 }, UMStringBox { "a" }, UMNoBox {} ]
+    let boxed = map(boxes) b:
+        switch b:
+            case UMIntBox, UMStringBox: true
+            case UMNoBox: false
+    test_seq(boxed, [ true, true, false ])
+
+    // Compile errors.
+    guard not vm_compiled_mode()
+    let abc = """
+        abstract class S
+        class A : S
+            x = 1
+        class B : S
+            x = 1
+        class C : S
+        """
+    def expect_case_errors(cases:string, expect:[string]):
+        expect_errors(abc + "def f(s:S): return switch s:\n" + cases + "return f(A \{\})\n", expect)
+    // All types not in any list are missing.
+    expect_case_errors("    case A, B: 1\n", [ "no case applies to `C`" ])
+    // A type can only be in one place.
+    expect_case_errors("    case A, A: 1\n    case B, C: 2\n", [ "type `A` used twice in switch" ])
+    expect_case_errors("    case A, B: 1\n    case C, B: 2\n", [ "type `B` used twice in switch" ])
+    expect_case_errors("    case A: 1\n    case A: 2\n    default: 3\n",
+                       [ "type `A` used twice in switch" ])
+    // Having the same field does not give the types in a list a supertype that has it.
+    expect_case_errors("    case A, B: s.x\n    case C: 2\n", [ "type `S` does not have field `x`" ])
+    // Naming fields needs a single type, wherever in the list it is.
+    let one_type = [ "a case with `::` or pattern variables can match only one type" ]
+    expect_case_errors("    case A, B:: x\n    case C: 2\n", one_type)
+    expect_case_errors("    case A::, B: x\n    case C: 2\n", one_type)
+    expect_case_errors("    case A::, B::\n        x\n    case C: 2\n", one_type)
+    expect_case_errors("    case A(y), B: y\n    case C: 2\n", one_type)
+    expect_case_errors("    case A, B(y): y\n    case C: 2\n", one_type)
+    expect_case_errors("    case A(y), B(y): y\n    case C: 2\n", one_type)
+    // Types and values don't mix, in either order and whatever is switched on.
+    let mix = [ "a case cannot match both types and values" ]
+    expect_case_errors("    case A, 1: 1\n    default: 2\n", mix)
+    expect_case_errors("    case 1, A: 1\n    default: 2\n", mix)
+    expect_errors(abc + "return switch 1:\n    case 1, A: 1\n    default: 2\n", mix)
 
 def unions_tests():
     suite("unions")
@@ -488,3 +707,4 @@ def unions_tests():
         """, [ "type used twice in the same scope with ::", "access to ambiguous field: x" ])
 
 unions_tests()
+multi_type_case_tests()

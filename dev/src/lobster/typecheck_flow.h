@@ -388,6 +388,7 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         vector<bool> enum_cases;
         // The values the int cases so far test, a range per pattern.
         vector<pair<iint, iint>> ints_seen;
+        set<UDT *> types_seen;
         if (ptype->IsEnum()) enum_cases.resize(ptype->e->vals.size());
         VoidNode(*node.cases);
         FlowBranch merged;
@@ -401,7 +402,11 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
             VoidNode(*cas->pattern);
             for (auto c : cas->pattern->children) {
                 if (on_types) {
-                    if (!Is<UDTRef>(c)) Error(*c, "non-type value in switch on type");
+                    auto udtref = Is<UDTRef>(c);
+                    if (!udtref)
+                        Error(*c, "non-type value in switch on type");
+                    else if (!types_seen.insert(udtref->udt).second)
+                        Error(*c, "type ", Q(udtref->udt->name), " used twice in switch");
                 } else {
                     SubTypeT(c->exptype, ptype, *c, "", "case");
                     DecBorrowers(c->lt, *cas);
@@ -475,18 +480,16 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
                     int default_case = -1;
                     for (auto [i, n] : enumerate(node.cases->children)) {
                         auto cas = AssertIs<Case>(n);
-                        if (cas->pattern->Arity()) {
-                            auto udtref = Is<UDTRef>(cas->pattern->children[0]);
+                        if (!cas->pattern->Arity()) default_case = (int)i;
+                        for (auto c : cas->pattern->children) {
+                            auto udtref = Is<UDTRef>(c);
                             if (!udtref) continue;  // Reported above.
+                            // Superclasses form a chain, so no two types are equally close.
                             auto sdist = SuperDistance(udtref->udt, udt);
-                            if (sdist >= 0 && (pick < 0 || best_dist >= sdist)) {
-                                if (best_dist == sdist)
-                                    Error(*udtref, "more than one case applies to ", Q(udt->name));
+                            if (sdist >= 0 && (pick < 0 || sdist < best_dist)) {
                                 pick = (int)i;
                                 best_dist = sdist;
                             }
-                        } else {
-                            default_case = (int)i;
                         }
                     }
                     if (pick < 0) pick = default_case;
@@ -528,6 +531,22 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         return &node;
     }
 
+    // What a value of type `valtype` is known to be in a case with these types: the type itself
+    // if there is one, otherwise the nearest supertype they have in common. Null if that adds
+    // nothing to `valtype`.
+    TypeRef TypeInCase(const List &types, TypeRef valtype) {
+        const UDT *common = AssertIs<UDTRef>(types.children[0])->udt;
+        if (types.Arity() == 1) return &common->thistype;
+        for (auto c : types.children) {
+            common = CommonSuperType(common, AssertIs<UDTRef>(c)->udt);
+            if (!common) return nullptr;
+        }
+        // In a specialization for a type this case can't match, the body still has to typecheck,
+        // so `valtype` being unrelated to `common` is no reason to not promote.
+        if (!IsDynamicType(valtype) || SuperDistance(common, valtype->udt) >= 0) return nullptr;
+        return &common->thistype;
+    }
+
     Node *Check(Case &node, size_t reqret, TypeRef /*parent_bound*/) {
         // FIXME: Since string constants are the real use case, LT_KEEP would be more
         // natural here, as this will introduce a lot of keeprefs. Alternatively make sure
@@ -540,8 +559,9 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         st.BlockScopeStart();
         if (node.pattern->Arity()) {
             if (auto udtref = Is<UDTRef>(node.pattern->children[0])) {
-                CheckFlowTypeIdOrDot(*sw->value, &udtref->udt->thistype);
-                udtref->TypeCheck(ASTChecker(), 0, {});
+                auto type = TypeInCase(*node.pattern, sw->value->exptype);
+                if (!type.Null()) CheckFlowTypeIdOrDot(*sw->value, type);
+                for (auto c : node.pattern->children) c->TypeCheck(ASTChecker(), 0, {});
                 if (node.withtype) {
                     // The parser resolved the fields the body names, and only allows :: on a
                     // switch value that is a variable or field path. Methods of the value the body

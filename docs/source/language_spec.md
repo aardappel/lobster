@@ -1245,7 +1245,8 @@ condition or index increment). Both pass through any enclosing `switch` or
 ### switch
 
     switchstmt = `switch` expr `:` INDENT (case NL)+ DEDENT
-    case   = `case` pattern (`,` pattern)* (`:` body | `::` body)
+    case   = `case` pattern (`,` pattern)* `:` body
+           | `case` tname `::` body
            | `case` tname `(` (ident (`,` ident)*)? `)` `:` body
            | `default` `:` body
            | `out_of_range` `:` body
@@ -1272,13 +1273,19 @@ exhaustiveness requirement. Inside an `out_of_range` body, the switch value
 (if a variable or field path) has type `int`.
 
 Types: on a class or family struct value, every pattern is a type name (a
-class or struct); one type per case. The case whose type is the closest
-supertype (or the type itself) of the value's dynamic type runs; `default`
-covers the rest. Without `default`, every concrete (non-abstract) subtype of
-the value's static type, as declared anywhere in the program, must be covered
-(error "no case applies"); two cases equally close for some type is an error.
-Inside the case, the switch value (if a variable or field path) has the case's
-type. `case T:: body` additionally brings the fields of `T` into scope by
+class or struct), and a case may list several (but not types and values
+together). Order does not matter: the case that names the closest supertype (or
+the type itself) of the value's dynamic type runs; `default` covers the rest.
+Without `default`, every concrete (non-abstract) subtype of the value's static
+type, as declared anywhere in the program, must be covered (error "no case
+applies"). Naming a type twice, in one case or in two, is an error ("used twice
+in switch"). Inside the case, the switch value (if a variable or field path) has
+the case's type. With several types that is their nearest common supertype,
+unless there is none or the value's static type is that or a subtype of it
+already, in which case it stays as it is.
+
+The following two forms name the fields of the value, so take a single type.
+`case T:: body` additionally brings the fields of `T` into scope by
 their names, and `T`'s methods callable without receiver, referring to the
 switch value, which must then be a variable or a field path from one (`x`,
 `x.a.b`). `case T(n1, n2): body` declares pattern variables `n1`, `n2` for the

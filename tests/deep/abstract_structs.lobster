@@ -291,6 +291,21 @@ def abstract_structs_tests():
             case ASVec: "vec {v.tag}"
             default: ""
     test_seq(vecs, [ "", "", "", "", "", "", "", "vec 9", "named", "", "" ])
+    // Several types in a case promote to the closest type above all of them, whose fields can
+    // be read and written in place.
+    let several = map(vals) v:
+        var w = v
+        switch w:
+            case ASCircle, ASSquare:
+                let id = w.id
+                w.id += 100
+                "id {id} {w}"
+            case ASVecN, ASVec: "vec {w.tag}"
+            case ASStr, ASMix2: "{w}"
+            default: ""
+    test_seq(several, [ "", "", "ASStr\{\"hello\"\}", "", "", "ASMix2\{6, [7, 8], \"t\"\}", "",
+                        "vec 9", "vec 10", "id 11 ASCircle\{111, 1.5\}",
+                        "id 12 ASSquare\{112, 2.0\}" ])
     // switch on a mid-family type only needs its own subtypes.
     def shape_name(s:ASShape) -> string:
         switch s:

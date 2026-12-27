@@ -887,13 +887,27 @@ most specific case will always be used. It is a good idea to make superclasses
 `abstract` for use with `switch`, that way you may omit a case for them,
 causing all their subclasses to need their own case.
 
+A case may also list several types that are to be handled the same:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+switch x:
+    case A, B: print "nothing to do"
+    case C: print x.field_in_c
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each type counts as if it had a case of its own. Inside such a case, `x` is only
+"upgraded" to the closest superclass the types have in common, so just the fields
+and methods of that are available, even if `A` and `B` happen to both have a field
+of the same name.
+
 The actual implementation use vtables much like the above dynamic dispatch,
 so is similar in speed too.
 
 You can write `::` after the typename to be able to access all fields in the case's
 body without dereferencing, e.g. the above first case becomes `case A:: print field_in_a`.
 Or, you can use a pattern matching style syntax and write `case A(f): print f` if
-you want to be able to give your own names to fields. All 3 forms are equivalent.
+you want to be able to give your own names to fields. All 3 forms are equivalent, though
+only the first can list several types.
 Pattern variables name the fields in declaration order (inherited ones first), you may
 give fewer names than there are fields, and `_` skips a field you don't need.
 
