@@ -878,8 +878,9 @@ under these rules; "with coercion" marks conversions that change the value's
 representation and are only applied where stated:
 
 1. S and T are the same type.
-2. T is `float` and S is `int` (with coercion; an integer literal converted
-   this way gets a warning). Not any enum type.
+2. T is `float` and S is `int` (with coercion). Not any enum type. An integer
+   literal converts at compile time, so wherever this conversion applies `2` is
+   the same as `2.0`.
 3. T is plain `int` and S is an enum type (an enum converts to `int`, not the
    reverse, and not to another enum). T is `int` and S is a typeid (with
    coercion).

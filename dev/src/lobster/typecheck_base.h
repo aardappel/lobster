@@ -88,7 +88,6 @@ struct TypeCheckBase {
     vector<List *> arglists;
     vector<SpecIdent *> preferfreestack;
     vector<Define *> definestack;
-    set<pair<Line, int64_t>> integer_literal_warnings;
     Query *query;
     bool full_error;
     // Typechecking unreached functions at the end, purely for their errors:
@@ -690,10 +689,17 @@ struct TypeCheckBase {
     }
 
     void MakeFloat(Node *&a) {
-        auto tf = new ToFloat(a->line, a);
-        tf->exptype = type_float;
-        tf->lt = a->lt;
-        a = tf;
+        auto lt = a->lt;
+        if (auto ic = Is<IntConstant>(a)) {
+            // Not left to the optimizer, since what a variable is initialized with has to be a
+            // constant already for its uses to be replaced by it, see Node::IsConstProp.
+            a = new FloatConstant(ic->line, (double)ic->integer);
+            delete ic;
+        } else {
+            a = new ToFloat(a->line, a);
+        }
+        a->exptype = type_float;
+        a->lt = lt;
     }
 
     void MakeLifetime(Node *&n, Lifetime lt, uint64_t incref, uint64_t decref) {
@@ -813,13 +819,6 @@ struct TypeCheckBase {
         switch (bound->t) {
             case V_FLOAT:
                 if (a->exptype->t == V_INT) {
-                    if (auto ic = Is<IntConstant>(a)) {
-                        auto this_warn = std::make_pair(ic->line, ic->integer);
-                        if (integer_literal_warnings.insert(this_warn).second) {
-                            parser.WarnAt(a, "integer literal (", ic->integer,
-                                          ") where float expected");
-                        }
-                    }
                     MakeFloat(a);
                     return;
                 }

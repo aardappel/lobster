@@ -150,8 +150,7 @@ def operators_tests():
     test_eq(-6 % 3, 0)
     test_eq(-(-5), 5)
 
-    // Float arithmetic, and int->float coercion in mixed expressions
-    // (via variables: literals in float context give a warning instead).
+    // Float arithmetic, and int->float coercion in mixed expressions.
     let i1, i7 = 1, 7
     test_eq(2.5 + 0.5, 3.0)
     test_eq(7.0 / 2.0, 3.5)
@@ -159,6 +158,40 @@ def operators_tests():
     test_eq(i7 / 2.0, 3.5)
     test_true(1.5 is float)
     test_true((i1 + 1.5) is float)
+    // An integer literal is a float constant wherever a float is expected.
+    let two:float = 2
+    test_true(two is float)
+    test_eq("{two}", "2.0")
+    test_eq(7 / two, 3.5)
+    test_eq(1 + 0.5, 1.5)
+    test_eq(two / 4, 0.5)
+    test_true(two == 2 and two > 1 and 3 > two)
+    let mone:float = -1
+    test_eq(mone, -1.0)
+    let intdiv:float = 1 / 2  // The division is done on ints.
+    test_eq(intdiv, 0.0)
+    var facc:float = 1
+    facc += 2
+    facc *= 3
+    test_eq(facc, 9.0)
+    facc = 4
+    test_eq(facc, 4.0)
+    let fv = float2 { 1, 2 }
+    test_eq(fv, float2 { 1.0, 2.0 })
+    test_eq(fv * 2 + 1, float2 { 3.0, 5.0 })
+    test_seq([ 0, 1.5, 2 ], [ 0.0, 1.5, 2.0 ])
+    test_seq([ 1, 2 ]::float, [ 1.0, 2.0 ])
+    let nested:[[float]] = [ [ 1, 2 ], [ 3 ] ]
+    test_seq(nested, [ [ 1.0, 2.0 ], [ 3.0 ] ])
+    def takes_float(x:float, y:float = 3) -> float: return if x > y: x else: 0
+    test_eq(takes_float(4), 4.0)
+    test_eq(takes_float(2), 0.0)
+    test_eq(max(1, 0.5), 1.0)
+    test_eq(if two > 1: 1 else: 0.5, 1.0)
+    // An int constant that does not fit a double exactly rounds like any int does.
+    let inexact = 9007199254740993
+    let inexactf:float = 9007199254740993
+    test_eq(inexactf, float(inexact))
     test_approx(4.0 % 1.5, 1.0)
     test_approx(-4.0 % 1.5, -1.0)  // fmod semantics: sign of the dividend.
 

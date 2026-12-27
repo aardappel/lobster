@@ -149,7 +149,14 @@ a value of one of the following types:
 
         -   default boolean values `true` and `false` (same as `1` and `0`)
 
-    -   `float` : an IEEE floating point number
+    -   `float` : an IEEE floating point number. Constructed using:
+
+        -   floating point constants : `1.5`
+
+        -   anything of type `int`, where a `float` is expected. So a whole number
+            needs no `.0`: `let x:float = 1`, `float3 { 0, 1, 0.5 }`, `v * 2`. But
+            without anything to say otherwise `let x = 1` is an `int`, and `1 / 2`
+            is an integer division.
 
     -   a function value, can be called just like normal functions. See below.
 
