@@ -30,6 +30,13 @@ Grammar fragments use an informal EBNF: `x*` zero or more, `x+` one or more,
 `x?` optional, `|` alternatives, terminals in backticks, and the token names
 `NL`, `INDENT`, `DEDENT` from the lexical section.
 
+These lists may have a comma after their last element, which the grammar
+fragments leave out: the arguments of a call or conversion (`f(a, b,)`),
+parameters and `for` loop variables in parentheses, the elements of a vector
+literal, the initializers of a constructor, the fields of a `union` member, and
+the names in a `case T(names)`. A comma without an element before it is an
+error, as is one that ends any other list.
+
 
 Lexical structure
 -----------------

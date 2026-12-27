@@ -188,6 +188,43 @@ line2""", "line1\nline2")
     // Also inside call argument lists.
     test_eq(max(1,
                 2), 2)
+    // Arguments and parameters in parentheses may end in a comma, like the elements of a
+    // vector or constructor.
+    def trailing(
+        a:int,
+        b = 10,
+    ):
+        return a + b
+    test_eq(trailing(1, 2,), 3)
+    test_eq(trailing(1,), 11)
+    test_eq(1.trailing(2,), 3)
+    test_eq(trailing(
+        1,
+        trailing(2, 3,),
+    ), 6)
+    def one_param(x,): return x * 2
+    test_eq(one_param(4,), 8)
+    test_eq(one_param<int>(4,), 8)
+    test_eq(int(4.5,), 4)
+    test_eq(bool(1,), true)
+    test_eq(max(1, 2,), 2)
+    // Function values can follow it, or come before it.
+    def apply2(a, b, f): return f(a, b)
+    test_eq(apply2(1, 2,): _a + _b, 3)
+    test_eq(apply2(1, 2,) x, y: x - y, -1)
+    test_eq(apply2(1, 2,) (x:int, y:int,): x * y, 2)
+    test_eq(apply2(1, 2, fn(x, y,): x + y,), 3)
+    let dyn = fn(x:int,): x + 1
+    test_eq(dyn(1,), 2)
+    var trailing_sum = 0
+    for([ 1, 2 ]) (e:int, i,): trailing_sum += e * i
+    for(3) i: trailing_sum += i
+    if one_param(1,) == 2: trailing_sum++
+    test_eq(trailing_sum, 6)
+    class TrailingMethod:
+        v = 5
+        def add(x, y,): return v + x + y
+    test_eq(TrailingMethod {}.add(1, 2,), 8)
     // A leading . on the next line continues the expression (builder style).
     let built = [ 1, 2 ]
         .map(): _ + 1

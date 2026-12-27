@@ -1198,7 +1198,7 @@ struct Parser {
                     Error("missing default argument");
                     default_args.push_back(ErrorExp());
                 }
-                if (!IsNext(T_COMMA)) break;
+                if (!IsNext(T_COMMA) || (parens && lex.token == T_RIGHTPAREN)) break;
                 if (nargs == maxargs)
                     Error("too many arguments for ", name ? Q(*name) : "anonymous function");
             }
@@ -1811,9 +1811,10 @@ struct Parser {
                     }
                     break;
                 }
-                if (needscomma && !ListSep(T_COMMA, T_RIGHTPAREN)) {
+                if (needscomma) {
+                    auto more = ListSep(T_COMMA, T_RIGHTPAREN);
                     if (lex.token == T_RIGHTPAREN) continue;
-                    break;
+                    if (!more) break;
                 }
                 list.push_back(ParseExp(noparenscall));
                 if (noparenscall) {
@@ -2306,7 +2307,7 @@ struct Parser {
                 id->cursid->withtype = withtype;
                 ForLoopVar(for_args, id->cursid, type, block->children);
                 for_args++;
-                if (!IsNext(T_COMMA)) break;
+                if (!IsNext(T_COMMA) || (parens && lex.token == T_RIGHTPAREN)) break;
             }
             if (parens) ExpectClosing(T_RIGHTPAREN);
         }
@@ -2419,6 +2420,7 @@ struct Parser {
             if (e && !f && !nf) {
                 lex.Next();
                 auto ec = new EnumCoercion(lex, ParseExp(), e);
+                IsNext(T_COMMA);
                 ExpectClosing(T_RIGHTPAREN);
                 return ec;
             }

@@ -519,6 +519,16 @@ def errors_tests():
     expect_error("let a = nil::string\nlet b = nil::string\nlet c:string = a or b and \"c\"\n" +
                  "return c", "requires type")
 
+    // A trailing comma needs an argument or parameter before it, and brackets around it.
+    expect_error("def f(x): return x\nreturn f(,)", "illegal start of expression: `,`")
+    expect_error("def f(x): return x\nreturn f(1,,)", "illegal start of expression: `,`")
+    expect_error("def f(x, y): return x\nreturn f(1,, 2)", "illegal start of expression: `,`")
+    expect_error("def f(,): return 1\nreturn f()", "`identifier` expected, found `,`")
+    expect_error("def f(x,,): return x\nreturn f(1)", "`identifier` expected, found `,`")
+    expect_error("def f(x): return x()\nreturn f() x,: 1", "`identifier` expected, found `:`")
+    expect_error("def f(x): return x\nreturn f 1,", "illegal start of expression")
+    // It is not an argument.
+    expect_error("def f(x, y): return x\nreturn f(1,)", "takes 1 argument")
     // There are no octal escapes, of which "\0" would be the start.
     for([ "\"\\033[0m\"", "\"a\\00\"", "\'\\01\'" ]) constant:
         expect_error("return " + constant, "illegal octal escape code in string constant, use \\x")

@@ -537,12 +537,14 @@ general type.
 ### Function calls
 
 Functions can be called as part of an expression with a similar syntax to its
-definition, e.g. `name(1, 2)`. Alternatively, you may use the `.` notation to
-place the first argument ahead of the call, for example `1.name(2)`. If you are
-using the `.` notation with a function that has just one argument, the `()` may
-be omitted, `v.length` being a common example. You are encouraged to only do
-this for simple functions that return a property of the argument, and don't
-modify the argument.
+definition, e.g. `name(1, 2)`. When arguments (or the parameters of a
+definition) are spread over multiple lines, the last one may be followed by a
+`,` too, just like in a vector or object constructor. Alternatively, you may
+use the `.` notation to place the first argument ahead of the call, for example
+`1.name(2)`. If you are using the `.` notation with a function that has just
+one argument, the `()` may be omitted, `v.length` being a common example. You
+are encouraged to only do this for simple functions that return a property of
+the argument, and don't modify the argument.
 
 Optionally, you may also call functions without any parentheses at all, e.g.
 `print "hi!"`. This is only allowed for known functions (that are not ambiguous
