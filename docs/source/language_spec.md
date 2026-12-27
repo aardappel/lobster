@@ -99,7 +99,13 @@ denotes field access, even if a variable of that name exists.
 
 ### Integer literals
 
-    intlit = digit+ | (`0x` | `0X`) hexdigit+
+    intlit    = digits | (`0x` | `0X`) hexdigits
+    digits    = digit (`_`? digit)*
+    hexdigits = hexdigit (`_`? hexdigit)*
+
+A `_` between two digits separates them for readability, and is not part of the
+value: `1_000_000`, `0xFFFF_0000`. One that is not between two digits, like in
+`1__0`, `1_` and `0x_1`, is an error.
 
 A decimal literal must fit in a signed 64-bit integer; otherwise it is an
 error ("int constant overflow"). Unary minus is a separate operator, so
@@ -107,7 +113,7 @@ error ("int constant overflow"). Unary minus is a separate operator, so
 `-9223372036854775807 - 1` or `0x8000000000000000`. A hex literal is parsed as
 an unsigned 64-bit value and reinterpreted as signed, so `0xFFFFFFFFFFFFFFFF`
 is `-1`; more than 64 bits is an error. There are no octal or binary
-literals, digit separators or suffixes.
+literals, or suffixes.
 
 ### Character literals
 
@@ -120,12 +126,12 @@ is an error.
 
 ### Float literals
 
-    floatlit = digit+ `.` digit* exponent?
-             | `.` digit+ exponent?
+    floatlit = digits `.` digits? exponent?
+             | `.` digits exponent?
              | `inf` | `infinity` | `nan`
-    exponent = (`e` | `E`) (`+` | `-`)? digit+
+    exponent = (`e` | `E`) (`+` | `-`)? digits
 
-`digit+ .` is only a float when the character after the `.` is neither `.`
+`digits .` is only a float when the character after the `.` is neither `.`
 nor the start of an identifier: `1..2` is `1` `..` `2`, and `1.abs` is
 `1` `.` `abs`. An
 exponent is only part of the literal after a form containing `.`: `1e5` lexes

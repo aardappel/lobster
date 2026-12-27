@@ -15,6 +15,24 @@ def lexical_tests():
     test_eq(0X10, 16)  // The prefix may be upper case as well.
     test_eq(0x7FFFFFFFFFFFFFFF, 9223372036854775807)
     test_eq(0xFFFFFFFFFFFFFFFF, -1)
+    // A `_` between two digits is not part of the value.
+    test_eq(1_000_000, 1000000)
+    test_eq(1_2_3, 123)
+    test_eq(-1_000, -1000)
+    test_eq(9_223_372_036_854_775_807, 9223372036854775807)
+    test_eq(0xFF_AA, 65450)
+    test_eq(0Xffff_ffff_ffff_ffff, -1)
+    test_eq(1_000.abs, 1000)
+    test_eq(1_234.5, 1234.5)
+    test_eq(1_000., 1000.0)
+    test_eq(3.141_592, 3.141592)
+    test_eq(.000_5, 0.0005)
+    test_eq(1_000.000_5e1_0, 10000005000000.0)
+    test_eq("{1_000}", "1000")
+    let separated_in_range = switch 15:
+        case 1_0..2_0: "in"
+        default: "out"
+    test_eq(separated_in_range, "in")
     test_eq('A', 65)
     test_eq('0', 48)
     test_eq(' ', 32)
@@ -69,11 +87,17 @@ def lexical_tests():
     test_eq(box.x.x, 5)
     test_eq(box.bits, 42)
     test_true(box.bits>=box.x.x)
+    // A field width is an integer literal like any other, as is an attribute's value.
+    class LexSerializable:
+        attribute serializable = 4_321
+        x:int<1_6>
+    test_eq(LexSerializable { 5 }.x, 5)
     test_eq(box.bits>>1, 21)
     // "1.e2" is NOT a float literal: a "." followed by an identifier start is
     // parsed as a field/method dereference on the int 1 instead.
     def _inc_int(x:int): return x + 1
     test_eq(1._inc_int(), 2)
+    test_eq(1_0._inc_int(), 11)
     // UTF-8 identifiers.
     let ⺆ = 19
     test_eq(⺆ + 1, 20)

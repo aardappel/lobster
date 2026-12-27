@@ -268,6 +268,14 @@ def errors_tests():
     expect_error("return 9223372036854775808", "int constant overflow")
     expect_error("return 0x10000000000000000", "hex constant overflow")
     expect_error("return 0x", "hex constant has no digits")
+    // A digit separator that does not separate two digits.
+    for([ "1_", "1__0", "0x_1", "0xF_", "0xF__F", "0_x1", "1_.5", "1.5_", "1.5__0", ".5_",
+          "1.5_e3", "1.0e5_", "1.0e5__0" ]) number:
+        expect_error("return " + number, "`_` in a number must be between two digits")
+    // These don't have the first digit that would make the `_` part of a number.
+    expect_error("return _1", "cannot add implicit argument `_1` at top level")
+    expect_error("return 1._5", "_5")
+    expect_error("return 1.0e_5", "float exponent has no digits")
     // Exponents require a "." in the literal; 1e5 lexes as 1 then e5.
     expect_error("return 1e5", "found `e5`")
     // Strings are immutable: indexed writes don't compile.

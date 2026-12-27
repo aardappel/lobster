@@ -712,9 +712,12 @@ struct Parser {
         string_view value;
         if (IsNext(T_ASSIGN)) {
             switch (lex.token) {
+                case T_INT:
+                    value = st.StoreName(Lex::StripSeparators(lex.sattr));
+                    lex.Next();
+                    break;
                 case T_IDENT:
                 case T_STR:
-                case T_INT:
                 case T_FLOAT:
                     value = lex.sattr;
                     lex.Next();

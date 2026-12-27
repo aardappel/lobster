@@ -30,7 +30,8 @@ Lexical definition
 -   Numbers consisting of a series of digits to indicate an integer constant
     (e.g. `123`) or hex digits with a leading `0x` (e.g. `0xABADCAFE`) or digits
     with a single `.` (e.g. `.1` or `1.` or `1.1`) to indicate a floating point
-    constant.
+    constant. A `_` between two digits makes long numbers easier to read:
+    `1_000_000`, `0xFFFF_0000`.
 
 -   Identifiers made from alpha-numeric characters and the `_` (except no digits
     for the first character).

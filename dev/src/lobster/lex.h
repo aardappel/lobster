@@ -562,31 +562,31 @@ struct Lex : LoadedFile {
                     std::errc ec;
                     if (c == '0' && (*p == 'x' || *p == 'X')) {
                         p++;
-                        while (IsXDigit(*p)) p++;
+                        ScanDigits(IsXDigit);
                         sattr = string_view(tokenstart, p - tokenstart);
                         // Note: unsigned, we allow hex constants to poke into the sign bit.
-                        ival = parse_int<uint64_t>(sattr.substr(2), 16, &ec);
+                        ival = parse_int<uint64_t>(StripSeparators(sattr).substr(2), 16, &ec);
                         if (ec == std::errc::result_out_of_range) Report("hex constant overflow");
                         else if (ec != std::errc()) Report("hex constant has no digits");
                         return T_INT;
                     } else {
-                        while (IsDigit(*p)) p++;
+                        ScanDigits(IsDigit);
                         if (!isfloat && *p == '.' && *(p + 1) != '.' && !IsIdentStart(*(p + 1))) {
                             p++;
                             isfloat = true;
-                            while (IsDigit(*p)) p++;
+                            ScanDigits(IsDigit);
                         }
                         if (isfloat && (*p == 'e' || *p == 'E')) {
                             p++;
                             if (*p == '+' || *p == '-') p++;
                             if (!IsDigit(*p)) Report("float exponent has no digits");
-                            while (IsDigit(*p)) p++;
+                            ScanDigits(IsDigit);
                         }
                         sattr = string_view(tokenstart, p - tokenstart);
                         if (isfloat) {
                             return Float();
                         } else {
-                            ival = parse_int<int64_t>(sattr, 10, &ec);
+                            ival = parse_int<int64_t>(StripSeparators(sattr), 10, &ec);
                             if (ec != std::errc()) Report("int constant overflow");
                             return T_INT;
                         }
@@ -607,8 +607,23 @@ struct Lex : LoadedFile {
         }
     }
 
+    // Scans the rest of a run of digits, whose first may have been scanned already. A `_` is
+    // part of the run, but only allowed between two of its digits.
+    void ScanDigits(bool (*is_digit)(char)) {
+        for (; is_digit(*p) || *p == '_'; p++) {
+            if (*p == '_' && (!is_digit(p[-1]) || !is_digit(p[1])))
+                Report("`_` in a number must be between two digits");
+        }
+    }
+
+    static string StripSeparators(string_view number) {
+        string digits;
+        for (auto c : number) if (c != '_') digits += c;
+        return digits;
+    }
+
     TType Float() {
-        fval = parse_float<double>(sattr, nullptr);
+        fval = parse_float<double>(StripSeparators(sattr), nullptr);
         return T_FLOAT;
     }
 

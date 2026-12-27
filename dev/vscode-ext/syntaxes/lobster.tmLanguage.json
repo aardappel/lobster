@@ -204,15 +204,15 @@
       "patterns": [
         {
           "name": "constant.numeric.hex.lobster",
-          "match": "(?<![\\w\\d.])0x\\h+"
+          "match": "(?<![\\w\\d.])0[xX][\\h_]+"
         },
         {
           "name": "constant.numeric.integer.lobster",
-          "match": "(?<![\\w\\d.])\\d+(?![.])"
+          "match": "(?<![\\w\\d.])\\d[\\d_]*(?![\\w.])"
         },
         {
           "name": "constant.numeric.float.lobster",
-          "match": "(\\d+)?\\.(\\d+)?"
+          "match": "(\\d[\\d_]*)?\\.(\\d[\\d_]*)?"
         }
       ]
     },
