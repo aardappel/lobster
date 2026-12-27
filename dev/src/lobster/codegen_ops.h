@@ -231,10 +231,11 @@ struct CodeGenOps : virtual CodeGenBase {
     void GenMathOp(const BinOp *n, size_t retval, MathOp op) {
         if (retval && (op == MOP_EQ || op == MOP_NE) && GenStringConstCompare(n, op)) return;
         // The final tree already contains folded constants. Derive this here so cloning
-        // and substitution need no separate proof to preserve or invalidate. DivCheck
-        // can only fail on zero or minus one.
+        // and substitution need no separate proof to preserve or invalidate. A modulo
+        // can only fail on zero, a division on minus one as well, see DivCheck.
         auto divisor = op == MOP_DIV || op == MOP_MOD ? Is<IntConstant>(n->right) : nullptr;
-        auto divisor_safe = divisor && divisor->integer != 0 && divisor->integer != -1;
+        auto divisor_safe = divisor && divisor->integer != 0 &&
+                            (op == MOP_MOD || divisor->integer != -1);
         auto ltype = n->left->exptype;
         auto rtype = n->right->exptype;
         auto vectype = ltype->t == V_STRUCT_S ? ltype : (rtype->t == V_STRUCT_S ? rtype : TypeRef());

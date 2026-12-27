@@ -855,13 +855,22 @@ For `+ - * / %` with both operands numeric: if either is `float`, the other
 is converted and the result is `float`; otherwise the result is `int`. Enum
 operands convert to `int` (any enum, or two different enums, may be mixed)
 and the result is plain `int`. Integer `+`, `-`, `*` wrap modulo 2^64 (two's
-complement). Integer `/` truncates toward
-zero and `%` has the sign of the dividend, with `a == (a / b) * b + a % b`; a
-divisor of `0` is a runtime error ("division by zero"), and `INT_MIN / -1` and
-`INT_MIN % -1` are runtime errors ("integer overflow"). Float `/` by zero gives
-`inf`, `-inf` or `nan` per IEEE 754; float `%` is C `fmod` (result has the
-sign of the dividend). Unary `-` negates (integer `-INT_MIN` is `INT_MIN`; on
-an enum the result is `int`).
+complement). Integer `/` truncates toward zero. Integer `%` is the Euclidean
+remainder: `a % b` is the one value in `0 <= r < |b|` that differs from `a` by
+a multiple of `b`, so it is never negative, whatever the sign of either operand
+(`-7 % 3 == 2`, `-7 % -3 == 2`). A divisor of `0` is a runtime error for both
+("division by zero"), and `INT_MIN / -1` is a runtime error ("integer
+overflow"), where `INT_MIN % -1` is `0`. The two round differently, so
+`(a / b) * b + a % b` is `a` only when `a` is not negative or `b` divides it.
+The builtins `rem(a, b)`, the remainder with the sign of `a`, and
+`div_euclid(a, b)`, the quotient rounded down for a positive `b` and up for a
+negative one, complete each of them: `a == (a / b) * b + rem(a, b)` and
+`a == div_euclid(a, b) * b + a % b`. They take two `int`s, or an `int` struct
+and either a struct of the same type or an `int`, and have the runtime errors
+of `%` and `/` respectively. Float `/` by zero gives `inf`, `-inf` or `nan` per
+IEEE 754; float `%` is C `fmod`, whose result has the sign of the dividend,
+unlike that of integer `%` (`-7.0 % 3.0 == -1.0`). Unary `-` negates (integer
+`-INT_MIN` is `INT_MIN`; on an enum the result is `int`).
 
 Bitwise `& | ^` and `~` require `int` operands (enums convert) and produce
 `int`, except that `& | ^` on two operands of the same `enum_flags` type, and
@@ -1598,7 +1607,7 @@ deep recursion is unspecified (a crash).
 ### Runtime errors defined by the language
 
 - integer division or modulo by zero: "division by zero";
-- `INT_MIN / -1`, `INT_MIN % -1`: "integer overflow";
+- `INT_MIN / -1`: "integer overflow";
 - vector, string or struct index out of range;
 - an enum `switch` value matching no case, without `out_of_range`;
 - a failed `assert`;

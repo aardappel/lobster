@@ -913,6 +913,56 @@ BUILTIN(rndm_seed, "seed", "I", "",
 BUILTIN_CODEGEN(BCG_DIV, div, "a,b", "II", "F",
     "forces two ints to be divided as floats");
 
+// The two that complete the integer / and %, which round differently: `/` pairs with rem(), and
+// `%` with div_euclid(). Both fail on a zero divisor the way the operators do.
+static iint Rem(VM &vm, iint a, iint b) {
+    if (!b) vm.DivErr(b);
+    // C leaves the smallest int % -1 undefined.
+    return b == -1 ? 0 : a % b;
+}
+
+static iint DivEuclid(VM &vm, iint a, iint b) {
+    if (!b || (b == -1 && a == LLONG_MIN)) vm.DivErr(b);
+    auto q = a / b;
+    return a % b >= 0 ? q : b < 0 ? q + 1 : q - 1;
+}
+
+#define INTDIVW(sym, name, fun, W, help) \
+    BUILTIN_OVERLOAD(sym##_ivec##W, name, "a,b", "I}:" #W "I}:" #W "1", "I}:" #W, help) \
+    (VM &vm, vec<iint, W> a, vec<iint, W> b) { \
+        vec<iint, W> r((iint)0); \
+        for (int i = 0; i < W; i++) r[i] = fun(vm, a[i], b[i]); \
+        return r; \
+    } \
+    BUILTIN_OVERLOAD(sym##_ivec_int##W, name, "a,b", "I}:" #W "I", "I}:" #W, help) \
+    (VM &vm, vec<iint, W> a, iint b) { \
+        vec<iint, W> r((iint)0); \
+        for (int i = 0; i < W; i++) r[i] = fun(vm, a[i], b); \
+        return r; \
+    }
+#define INTDIV1234(sym, name, fun, help, vechelp) \
+    BUILTIN_OVERLOAD(sym##_int, name, "a,b", "II", "I", help) \
+    (VM &vm, iint a, iint b) { return fun(vm, a, b); } \
+    INTDIVW(sym, name, fun, 1, vechelp) \
+    INTDIVW(sym, name, fun, 2, vechelp) \
+    INTDIVW(sym, name, fun, 3, vechelp) \
+    INTDIVW(sym, name, fun, 4, vechelp)
+
+INTDIV1234(rem, "rem", Rem,
+    "the remainder of a / b, which has the sign of a, where a % b is never negative:"
+    " a == (a / b) * b + rem(a, b)",
+    "the remainders of a / b per element, which have the sign of the element of a, where"
+    " a % b is never negative")
+
+INTDIV1234(div_euclid, "div_euclid", DivEuclid,
+    "the integer division that goes with a % b, which rounds down for a positive b where"
+    " a / b rounds towards 0: a == div_euclid(a, b) * b + a % b",
+    "the integer divisions per element that go with a % b, which round down for a positive"
+    " divisor where a / b rounds towards 0")
+
+#undef INTDIV1234
+#undef INTDIVW
+
 BUILTIN_CODEGEN_OVERLOAD(BCG_CLAMP, clamp_int, "clamp", "x,min,max", "III", "I",
     "forces an integer to be in the range between min and max (inclusive)");
 

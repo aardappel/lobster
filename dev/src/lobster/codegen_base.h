@@ -173,6 +173,8 @@ struct CodeGenBase {
     vector<int> f_slot_kinds;
     // What each temporary that keeps a reference alive holds, see EmitKeep.
     Types f_keeps;
+    // How many locals the function has for the C remainder of a modulo, see ModExpr.
+    int f_num_rems = 0;
     // What the lvalues of the function need declared, which is only known at the end of its
     // codegen, see DefineFunction: the lv, lo and lvec/lidx locals, and how wide the arrays
     // struct locals are staged in have to be, per numeric type one can be of, see f_writeback.
@@ -536,21 +538,43 @@ struct CodeGenBase {
         return end != s && IntLiteral(val) == q.expr;
     }
 
+    // An integer modulo by a constant other than 0, which needs no check on it. The result is
+    // never negative (see EuclidMod), so the sign of the divisor makes no difference to it, and
+    // for a power of two it is the low bits of the dividend. For any other, the remainder C
+    // gives goes in a local, since a negative one still has the divisor added to it. Nothing
+    // writes that local again, so the result can wait to be used like any other expression.
+    Expr ModExpr(const Place &a, int64_t divisor) {
+        auto d = divisor < 0 ? 0 - (uint64_t)divisor : (uint64_t)divisor;
+        if (!(d & (d - 1))) {
+            auto x = Operand(a, 8);
+            return { cat(x.text, " & ", IntLiteral((int64_t)(d - 1))), x.vars, x.pure, 8 };
+        }
+        auto x = Operand(a, 3);
+        auto lit = IntLiteral((int64_t)d);
+        auto rem = RemVar(f_num_rems++).s;
+        append(cb, "    ", rem, " = ", x.text, " % ", lit, ";\n");
+        return { cat(rem, " + (", rem, " >> 63 & ", lit, ")"), {}, true, 4 };
+    }
+
     // A binary operator on scalars is the C operator, except for integer division and modulo,
     // which check their divisor and so have to run where they are, float modulo, which is
     // fmod, and a float division by a literal zero: Lobster wants the infinity or nan that
     // produces, but C rejects the constant expression it would otherwise be written as (MSVC
     // C2124), and a call is not a constant expression.
-    // An integer division or modulo whose divisor the optimizer proved safe skips the check and
-    // is the operator like the rest, which also keeps it a pending expression rather than
-    // forcing it through a slot.
+    // An integer division whose divisor is known to be safe skips the check and is the operator
+    // like the rest, which also keeps it a pending expression rather than forcing it through a
+    // slot, as does a modulo by a constant, see ModExpr.
     Expr BinExpr(bool isfloat, MathOp op, const Place &a, const Place &b,
                  bool divisor_safe = false) {
         static const char *cops[] = { "+", "-", "*", "/", "%",
                                       "<", ">", "<=", ">=", "==", "!=" };
         static const int precs[] = { 4, 4, 3, 3, 3, 6, 6, 6, 6, 7, 7 };
+        int64_t divisor;
+        if (op == MOP_MOD && !isfloat && IsIntLiteral(b, divisor) && divisor) {
+            return ModExpr(a, divisor);
+        }
         auto fdivzero = op == MOP_DIV && isfloat && IsFloatZeroLiteral(b);
-        auto unchecked = divisor_safe && !isfloat && (op == MOP_DIV || op == MOP_MOD);
+        auto unchecked = divisor_safe && !isfloat && op == MOP_DIV;
         if (!unchecked && (op == MOP_MOD || (op == MOP_DIV && !isfloat) || fdivzero)) {
             auto x = Operand(a, 15), y = Operand(b, 15);
             // The only helper without an argument the C++ backend could find it thru.
@@ -972,6 +996,7 @@ struct CodeGenBase {
     }
 
     Place KeepVar(int i) { return Var(cat("keep", i), f_keeps[i]); }
+    static Place RemVar(int i) { return Var(cat("_rem", i), VK_INT); }
 
     void comment(string_view c) { append(cb, " // ", c, "\n"); }
 

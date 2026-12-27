@@ -1546,6 +1546,17 @@ VM_INLINE iint MaskedShiftRight(iint a, iint b) {
     return a >> (b & 63);
 }
 
+// Lobster integer modulo semantics: the Euclidean remainder, in [0, |b|) whatever the signs,
+// where C gives the remainder the sign of the dividend. The divisor may not be 0. That -1
+// goes its own way is because C leaves LLONG_MIN % -1 undefined, and x86-64 traps on it.
+// NOTE: Mod::ConstVal in constval.h folds with this same function, and CodeGen::ModExpr
+// writes out what it comes down to for a constant divisor.
+VM_INLINE iint EuclidMod(iint a, iint b) {
+    if (b == -1) return 0;
+    auto r = a % b;
+    return r >= 0 ? r : b < 0 ? r - b : r + b;
+}
+
 inline const TypeInfo &DynAlloc::ti(VM &vm) const { return vm.GetTypeInfo(tti); }
 
 inline bool TypeInfo::IsRefSlot(const VM &vm, int slot) const {

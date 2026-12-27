@@ -307,15 +307,16 @@ struct CodeGenFunctions : virtual CodeGenBase {
         Types argtypes;
         for (auto &p : f_arg_places) argtypes.push_back(p.rtt);
         append(sd, FunSignature(FunName(sf_idx), argtypes, f_ret_types, &f_arg_places), " {\n");
-        // NOTE: f_keeps, f_slot_kinds, f_stage_max and which locals are named are not known
-        // until the end of codegen of the function!
-        vector<Place> slots, keeps, locals;
+        // NOTE: f_keeps, f_num_rems, f_slot_kinds, f_stage_max and which locals are named are
+        // not known until the end of codegen of the function!
+        vector<Place> slots, keeps, rems, locals;
         for (auto [i, kinds] : enumerate(f_slot_kinds)) {
             for (int k = 0; k < VK_COUNT; k++) {
                 if (kinds & (1 << k)) slots.push_back(SlotVar((int)i, VKind(k)));
             }
         }
         for (int i = 0; i < (int)f_keeps.size(); i++) keeps.push_back(KeepVar(i));
+        for (int i = 0; i < f_num_rems; i++) rems.push_back(RemVar(i));
         // The arguments are the parameters, so only the locals after them are declared here.
         int nargs_local = 0;
         for (auto varidx : f_args) if (!sids[varidx].used_as_freevar) nargs_local++;
@@ -328,6 +329,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         }
         if (f_uses_pctx) append(sd, "    ", cpp ? "" : "struct ", "___tracy_c_zone_context pctx;\n");
         GenPlaceDecls(sd, keeps);
+        GenPlaceDecls(sd, rems);
         GenPlaceDecls(sd, locals);
         if (ShadowLocals() && !local_places.empty())
             append(sd, "    Value locals[", local_places.size(), "];\n");
@@ -343,6 +345,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
         sd += "}\n";
         ownedvars.clear();
         f_keeps.clear();
+        f_num_rems = 0;
         f_slot_kinds.clear();
         f_stage_max[VK_INT] = 0;
         f_stage_max[VK_FLOAT] = 0;

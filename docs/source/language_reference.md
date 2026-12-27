@@ -428,6 +428,22 @@ another struct or a single int or float. These structs must be the same type.
 int2 { 1, 2 } * int2 { 4, 5 }  // results in int2 { 4, 10 }
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+On two ints, `/` rounds towards zero, and `%` never gives a negative number: the
+result is always from `0` up to (not including) the divisor. So `i % xs.length`
+is a valid index into `xs` for any `i`, and `pos % size` a valid grid position
+for any `pos`:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
+-1 % 10                     // 9
+int2 { -1, 12 } % 10        // int2 { 9, 2 }
+div_euclid(-1, 10)          // -1, the division that goes with %: position 9 in tile -1.
+-1 / 10                     // 0
+rem(-1, 10)                 // -1, the remainder that goes with /, which is what % is in C.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If either side is a `float`, the result of `%` has the sign of the left side
+instead (`-1.0 % 10.0` is `-1.0`), like `fmod` in C.
+
 All 5 also have have a combined assignment operator version, `+= -= *= /= %=`,
 which are implemented to have exactly the same effect as their expanded form,
 e.g. `a += 1` is always exactly the same as `a = a + 1`.

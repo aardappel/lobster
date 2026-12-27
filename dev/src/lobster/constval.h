@@ -16,7 +16,7 @@ namespace lobster {
 
 // BINOP_WRAP marks an integer operation that wraps (two's complement), which is computed
 // unsigned, signed overflow being undefined in C++ as well.
-enum { BINOP_DIVMOD = 1, BINOP_CMP = 2, BINOP_INTONLY = 4, BINOP_WRAP = 8 };
+enum { BINOP_DIV = 1, BINOP_CMP = 2, BINOP_INTONLY = 4, BINOP_WRAP = 8, BINOP_MOD = 16 };
 
 template<int FL, typename F> ValueType BinOpConst(TypeCheckBase *tc, VTValue &val, const BinOp *b, F f) {
     VTValue lv;
@@ -26,8 +26,12 @@ template<int FL, typename F> ValueType BinOpConst(TypeCheckBase *tc, VTValue &va
     if (tl == V_INT && tr == V_INT) {
         auto li = lv.i;
         auto ri = rv.i;
-        if constexpr ((FL & BINOP_DIVMOD) != 0) {
+        // What is an error at runtime is left to be one.
+        if constexpr ((FL & BINOP_DIV) != 0) {
             if (ri <= 0 && ri >= -1 && (!ri || li == LLONG_MIN)) return V_VOID;
+        }
+        if constexpr ((FL & BINOP_MOD) != 0) {
+            if (!ri) return V_VOID;
         }
         if constexpr ((FL & BINOP_WRAP) != 0) {
             val = VTValue((iint)f((uint64_t)li, (uint64_t)ri));
@@ -229,13 +233,15 @@ ValueType Multiply::ConstVal(TypeCheckBase *tc, VTValue &val) const {
 }
 
 ValueType Divide::ConstVal(TypeCheckBase *tc, VTValue &val) const {
-    return BinOpConst<BINOP_DIVMOD>(tc, val, this, [](auto l, auto r) { return l / r; });
+    return BinOpConst<BINOP_DIV>(tc, val, this, [](auto l, auto r) { return l / r; });
 }
 
 ValueType Mod::ConstVal(TypeCheckBase *tc, VTValue &val) const {
     // This is also defined for floats, but since that needs fmod, we for now
     // simply don't constant fold it.
-    return BinOpConst<BINOP_INTONLY|BINOP_DIVMOD>(tc, val, this, [](auto l, auto r) { return l % r; });
+    return BinOpConst<BINOP_INTONLY|BINOP_MOD>(tc, val, this, [](auto l, auto r) {
+        return EuclidMod(l, r);
+    });
 }
 
 ValueType Equal::ConstVal(TypeCheckBase *tc, VTValue &val) const {

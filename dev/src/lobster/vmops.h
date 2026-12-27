@@ -144,6 +144,7 @@ VM_INLINE LString *RtStrConcatN(VM &vm, LString **strs, int len) {
 // https://en.cppreference.com/w/cpp/language/operator_arithmetic#Multiplicative_operators
 // We do the same for https://en.cppreference.com/w/c/numeric/math/fmod
 // Integer div by zero is still a language level runtime error, as is INT_MIN / -1.
+// Integer modulo by zero is too, but INT_MIN % -1 is simply 0, see EuclidMod.
 static_assert(std::numeric_limits<double>::is_iec559, "IEEE754 floats required");
 
 // Division and modulo are the only arithmetic that stays a call, for the check on the divisor.
@@ -158,8 +159,8 @@ VM_INLINE iint RtIDiv(VM &vm, iint a, iint b) {
 }
 
 VM_INLINE iint RtIMod(VM &vm, iint a, iint b) {
-    DivCheck(vm, a, b);
-    return a % b;
+    if (!b) vm.DivErr(b);
+    return EuclidMod(a, b);
 }
 
 VM_INLINE double RtFMod(double a, double b) {

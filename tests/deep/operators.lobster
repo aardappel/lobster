@@ -3,8 +3,137 @@
 // Built-in operators on scalars: arithmetic, bitwise, comparison, logical,
 // precedence, increment/decrement, assignment forms.
 
+enum ModConst:
+    mod_const_a = -7 % 4
+
+struct ModRgba:
+    r:int<8>
+    g:int<8>
+    b:int<8>
+    a:int<8>
+
+// Integer `%` against its definition. Assigning to the parameters keeps them from being
+// constants in the specialization, so this always tests the version that checks its divisor.
+def check_mod(a:int, b:int, m:int, r:int, q:int):
+    a += 0
+    b += 0
+    test_eq(a % b, m)
+    test_eq(rem(a, b), r)
+    test_eq(div_euclid(a, b), q)
+    test_eq(q * b + m, a)
+    test_eq(a / b * b + r, a)
+    test_true(m >= 0 and (m < abs(b) or abs(b) < 0))
+    var c = a
+    c %= b
+    test_eq(c, m)
+    test_eq(int3 { a, b, a } % b, int3 { m, 0, m })
+    test_eq(int2 { a, a } % int2 { b, b }, int2 { m, m })
+    test_eq(a % int2 { b, b }, int2 { m, m })
+    var v = int2 { a, b }
+    v %= b
+    test_eq(v, int2 { m, 0 })
+    v = int2 { a, b }
+    v %= int2 { b, b }
+    test_eq(v, int2 { m, 0 })
+    test_eq(rem(int2 { a, b }, b), int2 { r, 0 })
+    test_eq(rem(int3 { a, b, a }, int3 { b, b, b }), int3 { r, 0, r })
+    test_eq(div_euclid(int2 { a, b }, b), int2 { q, 1 })
+    test_eq(div_euclid(int3 { a, b, a }, int3 { b, b, b }), int3 { q, 1, q })
+
+def modulo_tests():
+    check_mod(7, 3, 1, 1, 2)
+    check_mod(-7, 3, 2, -1, -3)
+    check_mod(7, -3, 1, 1, -2)
+    check_mod(-7, -3, 2, -1, 3)
+    check_mod(-6, 3, 0, 0, -2)
+    check_mod(-6, -3, 0, 0, 2)
+    check_mod(0, 5, 0, 0, 0)
+    check_mod(-1, 8, 7, -1, -1)
+    check_mod(-1, -8, 7, -1, 1)
+    check_mod(-5, 1, 0, 0, -5)
+    check_mod(-5, -1, 0, 0, 5)
+    // The ends of the range, where -min does not fit in an int.
+    let maxi = 0x7FFFFFFFFFFFFFFF
+    let mini = 1 << 63
+    check_mod(maxi, 10, 7, 7, 922337203685477580)
+    check_mod(mini, 10, 2, -8, -922337203685477581)
+    check_mod(mini, maxi, maxi - 1, -1, -2)
+    check_mod(-1, mini, maxi, -1, 1)
+    check_mod(maxi, mini, maxi, maxi, 0)
+    check_mod(mini, mini, 0, 0, 1)
+    // The one case where the quotient does not fit still has a remainder.
+    var minv, one = mini, -1
+    minv += 0
+    one += 0
+    test_eq(minv % one, 0)
+    test_eq(mini % -1, 0)
+    test_eq(rem(minv, one), 0)
+
+    // Constant divisors are written out in the generated code as whatever is cheapest, which
+    // must all be the same function. `d` is assigned to keep it from being one.
+    for(41) i:
+        let a = i - 20
+        var d = 1
+        test_eq(a % 1, a % d)
+        d = -1
+        test_eq(a % -1, a % d)
+        d = 2
+        test_eq(a % 2, a % d)
+        d = 3
+        test_eq(a % 3, a % d)
+        test_eq(int2 { a, -a } % 3, int2 { a % d, -a % d })
+        d = -3
+        test_eq(a % -3, a % d)
+        d = 8
+        test_eq(a % 8, a % d)
+        test_eq(int2 { a, -a } % int2 { 8, 3 }, int2 { a % d, -a % 3 })
+        test_eq(a % int2 { 8, 3 }, int2 { a % d, a % 3 })
+        d = -8
+        test_eq(a % -8, a % d)
+        var e = a
+        e %= 8
+        test_eq(e, a % d)
+        e = a
+        e %= -3
+        test_eq(e, a % 3)
+        // As part of a bigger expression.
+        test_eq(1 + a % 8 * 2, 1 + (a % d) * 2)
+        test_eq(a % 8 == 3, (a % d) == 3)
+        test_eq(-(a % 8) - 1, 0 - (a % d) - 1)
+        test_eq((a + 1) % 8 % 3, ((a + 1) % d) % 3)
+        test_eq(a % 8 & 3 | 16, ((a % d) & 3) | 16)
+    // The same function again in the constant folder.
+    test_seq([ -9 % 8, -8 % 8, -7 % 3, -7 % -3, 7 % -3, -7 % 1 ], [ 7, 0, 2, 2, 1, 0 ])
+    test_eq(int(mod_const_a), 1)
+
+    // Any int is an index.
+    let ring = [ 10, 20, 30 ]
+    test_seq(map(7): ring[(_ - 3) % ring.length], [ 10, 20, 30, 10, 20, 30, 10 ])
+
+    // Fields stored in part of a slot.
+    var rgba = ModRgba { -7, 100, 0, -128 }
+    rgba.r %= 3
+    rgba.a %= 100
+    test_eq(rgba, ModRgba { 2, 100, 0, 72 })
+
+    // The left side is evaluated even when the result can only be 0, or is not used.
+    var count = 0
+    def next():
+        count++
+        return count
+    test_eq(next() % 1, 0)
+    test_eq(next() % -1, 0)
+    test_eq(count, 2)
+
+    // Float modulo is fmod, for either operand a float.
+    let im7 = -7
+    test_eq(-7.0 % 3.0, -1.0)
+    test_eq(im7 % 3.0, -1.0)
+    test_eq(float2 { -7.0, 7.0 } % 3.0, float2 { -1.0, 1.0 })
+
 def operators_tests():
     suite("operators")
+    modulo_tests()
 
     // Integer arithmetic.
     test_eq(2 + 3, 5)
@@ -12,11 +141,13 @@ def operators_tests():
     test_eq(2 * 3, 6)
     test_eq(7 / 2, 3)
     test_eq(7 % 2, 1)
-    // Division / modulo truncate towards zero (C semantics).
+    // Division truncates towards zero, modulo is never negative.
     test_eq(-7 / 2, -3)
     test_eq(7 / -2, -3)
-    test_eq(-7 % 3, -1)
+    test_eq(-7 % 3, 2)
     test_eq(7 % -3, 1)
+    test_eq(-7 % -3, 2)
+    test_eq(-6 % 3, 0)
     test_eq(-(-5), 5)
 
     // Float arithmetic, and int->float coercion in mixed expressions
@@ -340,6 +471,9 @@ def operators_tests():
     test_eq(acc, 24)
     acc /= 5
     test_eq(acc, 4)
+    acc %= 3
+    test_eq(acc, 1)
+    acc -= 3
     acc %= 3
     test_eq(acc, 1)
     // Bitwise assignment forms; assignments are expressions yielding the lvalue.
