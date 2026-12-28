@@ -113,12 +113,12 @@ ValueType Negate::ConstVal(TypeCheckBase *tc, VTValue &val) const {
 
 ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val) const {
     if (child->MustEvaluate()) return V_VOID;
-    bool unknown;
-    return ConstVal(tc, val, unknown);
+    RuntimeTest test;
+    return ConstVal(tc, val, test);
 }
 
-ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const {
-    unknown = false;
+ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, RuntimeTest &test) const {
+    test = TYPE;
     if (!tc) {
         // This may be called from the parser, where we do not support this as a constant.
         return V_VOID;
@@ -159,12 +159,19 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
                                        resolvedtype->t == V_NIL ? V_NIL : V_UNDEFINED,
                                        ctype->t == V_NIL ? V_NIL : V_UNDEFINED);
     if (converts && binds) {
-        unknown = true;
+        test = UNBOUND;
         return V_VOID;
     }
     // Where the tested type can match nothing but the nil a possibly nil value may be, the
     // test is a nil check at run time.
-    auto nil_check = AcceptsNil() && ctype->t == V_NIL;
+    auto disjoint = [&]() {
+        if (AcceptsNil() && ctype->t == V_NIL) {
+            test = NIL_ONLY;
+            return V_VOID;
+        }
+        val = VTValue(false);
+        return V_INT;
+    };
     // Structs have no runtime type, so their static relation decides, except in an abstract
     // struct family, where a value of a supertype may hold the tested type.
     if (IsStruct(ce->t) || IsStruct(te->t)) {
@@ -173,9 +180,7 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
             SuperDistance(ce->udt, te->udt) >= 0) {
             return V_VOID;
         }
-        if (nil_check) return V_VOID;
-        val = VTValue(false);
-        return V_INT;
+        return disjoint();
     }
     // Scalars and function values have no runtime type either, and are of their static type
     // only, which is not the tested type here: an enum converts to `int`, but an `int` is not
@@ -185,11 +190,7 @@ ValueType IsType::ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const
         return V_INT;
     }
     // If no runtime type could ever match the tested type, this is compile-time false.
-    if (!converts) {
-        if (nil_check) return V_VOID;
-        val = VTValue(false);
-        return V_INT;
-    }
+    if (!converts) return disjoint();
     // Only a reference type is left, whose runtime type decides.
     assert(IsRefNil(ctype->t));
     return V_VOID;

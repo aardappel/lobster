@@ -444,6 +444,12 @@ struct CodeGenTypeTable : virtual CodeGenBase {
                 return;
             }
             TakeTemp(1, false);
+            if (node.runtime_test == IsType::NIL_ONLY) {
+                // Distinct static types, including resources, can share a runtime type index.
+                TrackUseDef(1, 1);
+                WriteExpr(Slot(1, VK_INT), Unary("!", Slot(1, node.child->exptype)));
+                return;
+            }
             // Whether a nil value matches is resolved at compile time, so both ops
             // only ever compare against the non-nil type.
             int nilres = node.AcceptsNil();

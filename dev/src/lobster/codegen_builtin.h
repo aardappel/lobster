@@ -932,8 +932,7 @@ struct CodeGenBuiltin : virtual CodeGenBase {
         }
         call += ")";
         if (rets.empty()) {
-            append(cb, "    ", call, ";");
-            comment(ef.symbol);
+            append(cb, "    ", call, ";\n");
             return;
         }
         auto ret = SlotVar(base, rets[0]);
@@ -953,11 +952,14 @@ struct CodeGenBuiltin : virtual CodeGenBase {
                 call = cat(ns, "RtFromCString(vm, ", call);
                 non_nil();
                 break;
-            case V_RESOURCE:
+            case V_RESOURCE: {
                 call = cat(ns, "RtFromCPointer(vm, ", call, ", ");
-                EscapeAndQuote(type->rt->name, call, true);
+                auto name = string(type->rt->name);
+                if (IsPrivate(type->rt)) append(name, "@", type->rt->private_file);
+                EscapeAndQuote(name, call, true);
                 non_nil();
                 break;
+            }
             case V_INT:
                 // Any value but 0 is true in C.
                 if (type->e && type->e == st.default_bool_type) append(call, " != 0");
@@ -968,8 +970,7 @@ struct CodeGenBuiltin : virtual CodeGenBase {
             default:
                 break;
         }
-        Write(cb, ret, call, "");
-        comment(ef.symbol);
+        Write(cb, ret, call);
         rettypes.push_back({ ef.ret.type, IsRefNil(ef.ret.type->t) ? LT_KEEP : LT_ANY });
         if (!retval) {
             GenPop(rettypes.back());

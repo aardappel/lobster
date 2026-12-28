@@ -991,6 +991,7 @@ template<typename T> void UnregisterT(const T *x, unordered_map<string_view, T *
 
 template<typename T> bool IsPrivate(const T *n) { return n->isprivate; }
 inline bool IsPrivate(const UDT *n) { return n->g.isprivate; }
+inline bool IsPrivate(const ResourceType *r) { return r->private_file >= 0; }
 
 template<typename T> void HidePrivate(unordered_map<string_view, T *> &dict,
                                       vector<T *> *saved = nullptr) {
@@ -1542,7 +1543,7 @@ struct SymbolTable {
             return;
         }
         auto rt = new ResourceType(name, true);
-        rt->isprivate = isprivate;
+        if (isprivate) rt->private_file = lex.fileidx;
         cpointers[name] = rt;
         cpointertable.push_back(rt);
     }

@@ -119,6 +119,17 @@ def extern_run_tests():
         "needle here1 nil nil")
     // The same pointer is the same resource, however often it is returned, until nothing
     // refers to it.
+    extern_test("", """
+        import tests.deep.relimport.extern_private
+        private extern "ucrtbase", "libc.so.6", "libSystem.B.dylib":
+            resource locale_info
+            resource unrelated
+            def local_locale() -> resource<locale_info> = "localeconv"
+        def is_unrelated(x:resource<locale_info>?): return x is resource<unrelated>?
+        let here = local_locale()
+        return "{here == local_locale()} {equal(here, imported_locale())} {here} " +
+               "{is_unrelated(here)} {is_unrelated(nil)}" """,
+        "true false (resource:locale_info) false true")
     extern_test(extern_libc, """
         let p = malloc(100)
         assert p
@@ -225,8 +236,15 @@ def extern_runtime_error_tests():
         if atoi("0"): no_such_function()
         return 1""", " has no function no_such_function")
     expect_extern_error(extern_libc, """
-        return getenv_non_nil("NO_SUCH_VARIABLE_IS_SET")""",
+        import tests.deep.relimport.extern_private
+        let live = imported_locale()
+        return [ string(live), getenv_non_nil("NO_SUCH_VARIABLE_IS_SET"), string(live) ]""",
         "getenv returned a null pointer")
+    expect_extern_error(extern_libc, """
+        extern "ucrtbase", "libc.so.6", "libSystem.B.dylib":
+            def absent() = "absent\nsymbol"
+        absent()
+        return 1""", "has no function absent\nsymbol")
 
 def expect_extern_error(decls:string, code:string, expect:string):
     let ret, err = compile_run_code(decls + code, [])
@@ -235,6 +253,19 @@ def expect_extern_error(decls:string, code:string, expect:string):
     test_true(err and err.find_string(expect) >= 0, "expected \"{expect}\", got: {err}")
 
 def extern_compile_error_tests():
+    expect_errors("""
+        extern "a\0b":
+            def first()
+        extern "a\nb":
+            def second()
+        extern "x":
+            def third() = "a\0b"
+            def fourth() = ""
+        """, [
+        "library name cannot contain a zero byte or a newline",
+        "library name cannot contain a zero byte or a newline",
+        "C symbol name must be nonempty and cannot contain a zero byte",
+        "C symbol name must be nonempty and cannot contain a zero byte" ])
     expect_errors("""
         extern "x":
             def a(x)

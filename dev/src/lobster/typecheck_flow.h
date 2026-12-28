@@ -723,9 +723,8 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         // Check for constness early, to be able to lift out side effects, which
         // makes downstream if-then optimisations easier.
         VTValue cval;
-        bool unknown;
-        auto t = node.ConstVal(this, cval, unknown);
-        if (unknown) {
+        auto t = node.ConstVal(this, cval, node.runtime_test);
+        if (node.runtime_test == IsType::UNBOUND) {
             // Whatever the test decided now, later code could bind that type to something
             // that contradicts it.
             auto ctype = node.child->exptype;
@@ -757,10 +756,10 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         } else {
             // ConstVal is always const for a struct that is not in an abstract struct family,
             // since only those carry a dynamic type, unless the test is a nil check of a
-            // reference (see the nil_check there), or nothing is known about the value since an
+            // reference, or nothing is known about the value since an
             // error was reported for it.
             assert(!IsStruct(node.resolvedtype->t) || node.resolvedtype->udt->family_root ||
-                   (node.accepts_nil && node.child->exptype->t == V_NIL) || node.child->exptype->IsError());
+                   node.runtime_test == IsType::NIL_ONLY || node.child->exptype->IsError());
         }
         return &node;
     }

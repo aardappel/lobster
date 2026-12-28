@@ -811,6 +811,8 @@ struct IsType : Unary {
     // The `?` of `is T?` for a T that cannot be nilable, which has no type to carry it: a
     // nil value matches, as it does a nilable tested type.
     bool accepts_nil = false;
+    enum RuntimeTest { TYPE, NIL_ONLY, UNBOUND };
+    RuntimeTest runtime_test = TYPE;
     IsType(const Line &ln, Node *_a, UnTypeRef _type) : Unary(ln, _a), giventype(_type) {}
     bool AcceptsNil() const { return accepts_nil || resolvedtype->t == V_NIL; }
     void Dump(string &sd) const {
@@ -823,8 +825,7 @@ struct IsType : Unary {
     SHARED_SIGNATURE(IsType, TName(T_IS), false)
     OPTMETHOD
     CONSTMETHOD
-    // Also says whether the result is left undecided since it depends on a type not known yet.
-    ValueType ConstVal(TypeCheckBase *tc, VTValue &val, bool &unknown) const;
+    ValueType ConstVal(TypeCheckBase *tc, VTValue &val, RuntimeTest &test) const;
 };
 
 struct EnumCoercion : Unary {

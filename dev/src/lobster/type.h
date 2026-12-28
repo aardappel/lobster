@@ -349,7 +349,7 @@ struct ResourceType {
     // Declared by an `extern` block for a pointer that C hands out, see CPointer, so it belongs
     // to the program that has the block and is not in the list, which holds those of the host.
     const bool c_pointer;
-    bool isprivate = false;
+    int private_file = -1;
 
     ResourceType(string_view n, bool c_pointer = false)
         : name(n), next(nullptr), thistype(this),

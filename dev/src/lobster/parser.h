@@ -894,6 +894,8 @@ struct Parser {
         do {
             if (lex.token == T_STR) {
                 if (lex.sval.empty()) Error("library name can\'t be empty");
+                if (lex.sval.find('\0') != string::npos || lex.sval.find('\n') != string::npos)
+                    Error("library name cannot contain a zero byte or a newline");
                 if (!libraries.empty()) libraries += '\n';
                 libraries += lex.sval;
             }
@@ -1440,7 +1442,11 @@ struct Parser {
         if (ef) {
             sf->returngiventype = ef->ret.type;
             if (IsNext(T_ASSIGN)) {
-                if (lex.token == T_STR) ef->symbol = lex.sval;
+                if (lex.token == T_STR) {
+                    ef->symbol = lex.sval;
+                    if (ef->symbol.empty() || ef->symbol.find('\0') != string::npos)
+                        Error("C symbol name must be nonempty and cannot contain a zero byte");
+                }
                 Expect(T_STR);
             }
             if (lex.token == T_COLON)

@@ -85,6 +85,9 @@ VM::VM(VMArgs &&vmargs)
 
 VM::~VM() {
     TerminateWorkers();
+    // A runtime error can leave live C pointer wrappers. Their Resource objects are
+    // allocated outside the VM pool, and each destructor removes its own map entry.
+    while (!cpointers.empty()) cpointers.begin()->second->DeleteSelf(*this);
 
     #if LOBSTER_FRAME_PROFILER == 2
         // FIXME: this is not ideal, because there may be multiple VMs.
@@ -1101,8 +1104,7 @@ void *RtBindExtern(VM &vm, const char *libraries, const char *symbol, int line, 
     return nullptr;
 }
 
-// What a `resource` declared in an `extern` block holds. The program has at most one resource
-// for a pointer, since resources are compared by identity.
+// Resource equality is by identity. Each declaration interns its live C pointers in the VM.
 struct CPointer : Resource {
     VM &vm;
     const pair<const ResourceType *, void *> key;
@@ -1129,10 +1131,20 @@ RefObj *RtFromCPointer(VM &vm, void *p, const char *type, const char *fun) {
     CheckNonNull(vm, p, fun);
     if (!p) return nullptr;
     auto &rt = vm.cpointer_types[type];
-    if (!rt) rt = make_unique<ResourceType>(type, true);
-    auto &r = vm.cpointers[{ rt.get(), p }];
-    if (r) r->Inc();
-    else r = vm.NewResource(rt.get(), new CPointer(vm, rt.get(), p));
+    if (!rt) {
+        // Private declarations have their file index after an @ in the key. Display the
+        // name the program declared, which cannot itself contain an @.
+        string_view key = type;
+        rt = make_unique<ResourceType>(key.substr(0, key.find('@')), true);
+    }
+    pair<const ResourceType *, void *> key(rt.get(), p);
+    auto it = vm.cpointers.find(key);
+    if (it != vm.cpointers.end()) {
+        it->second->Inc();
+        return it->second;
+    }
+    auto r = vm.NewResource(rt.get(), new CPointer(vm, rt.get(), p));
+    vm.cpointers.emplace(key, r);
     return r;
 }
 

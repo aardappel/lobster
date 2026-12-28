@@ -601,6 +601,21 @@ static void *OpenSharedLibrary(const std::filesystem::path &path, string &error)
         auto lib = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!lib) error = dlerror();
     #endif
+    if (lib) {
+        // Generated code may outlive the VM that bound it. Keep one loader reference per
+        // library across functions, worker VMs and repeated compilations.
+        static mutex libraries_mutex;
+        static set<void *> libraries;
+        {
+            std::lock_guard lock(libraries_mutex);
+            if (libraries.insert((void *)lib).second) return (void *)lib;
+        }
+        #ifdef _WIN32
+            FreeLibrary(lib);
+        #else
+            dlclose(lib);
+        #endif
+    }
     return (void *)lib;
 }
 

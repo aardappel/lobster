@@ -224,8 +224,7 @@ Node *IdentRef::Optimize(Optimizer &) {
 Node *IsType::Optimize(Optimizer &opt) {
     child = child->Optimize(opt);
     VTValue cval;
-    bool unknown;
-    if (ConstVal(&opt.tc, cval, unknown) != V_INT || unknown) return this;
+    if (ConstVal(&opt.tc, cval, runtime_test) != V_INT) return this;
     auto ic = new IntConstant(line, cval.i);
     ic->from = opt.st.default_bool_type->Lookup(cval.i);
     Node *r = opt.Typed(exptype, LT_ANY, ic);
