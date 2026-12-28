@@ -117,6 +117,14 @@ def fa_replace_global():
 def fa_count(v:[FAPre[5]]):
     return v.length
 
+class FAConst:
+    vs:[int][2] = { [ 1 ] }
+
+def fa_const_sum(c:const FAConst):
+    var t = c.vs[1][0]
+    for(c.vs) v: t += v.length
+    return t
+
 def fixed_arrays_tests():
     suite("fixed_arrays")
 
@@ -235,6 +243,7 @@ def fixed_arrays_tests():
     test_eq(sum, 138.0)
     for(3) i: m[i] = m[i] * 0.0 + i
     test_eq(m[1][3] + m[2][0], 3.0)
+    test_eq(fa_const_sum(FAConst {}), 3)
 
     // Elements of any other type.
     var ms = FAMixed[4] { fa_mixed(0), fa_mixed(1), fa_mixed(2), fa_mixed(3) }
@@ -374,5 +383,24 @@ def fixed_arrays_tests():
     expect_error("let a = int[3] \{\}\nlet i = \"abc\".length\nreturn a[i]", "index 3 out of range 3 of struct")
     expect_error("var a = string[2] \{\}\nlet i = \"abc\".length\na[i - 4] = \"\"\nreturn a", "index -1 out of range 2 of struct")
     expect_error("def f(): return int[3] \{\}\nlet i = \"abc\".length\nreturn f()[i]", "index 3 out of range 3 of struct")
+    // An array is part of the object it is a field of, so the vectors in it are as const.
+    expect_errors("""
+        class C:
+            w:float[2] = { 0.5 }
+            vs:[int][2] = { [ 1 ] }
+            grid:[int][2][2] = { { [ 1 ] } }
+        def f(c:const C):
+            c.w[0] = 1.0
+            c.vs[0].push(1)
+            c.vs[1][0] = 1
+            c.grid[1][0].push(1)
+            for(c.vs) v: v.push(1)
+            return c.vs[1][0] + c.vs[0].length
+        return f(C {})
+        """, [ "cannot modify contents of `c`: its type is `const C`",
+               "`push` may modify its 1st argument, but got `const [int]`",
+               "cannot modify contents of `c.vs[1]`: its type is `const [int]`",
+               "`push` may modify its 1st argument, but got `const [int]`",
+               "`push` may modify its 1st argument, but got `const [int]`" ])
 
 fixed_arrays_tests()

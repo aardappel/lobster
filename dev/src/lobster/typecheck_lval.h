@@ -322,6 +322,10 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         } else if (auto n = ArrayLen(vtype); n && itype->t == V_INT) {
             EnsureUDTChecked(*vtype->udt, node);
             node.exptype = ArrayElement(vtype);
+            // An array is part of what it is stored in, as with the field of a struct in Dot.
+            TypeRef holder_type;
+            if (node.exptype->ConstWithHolder() && ReadOnlyHolder(node, holder_type))
+                node.exptype = st.AddConst(node.exptype);
             if (vtype->t == V_STRUCT_R && node.index->SideEffectRec()) {
                 // The array is a value that was evaluated before the index, which may overwrite
                 // what it was read from, so it has to keep its elements alive by itself.

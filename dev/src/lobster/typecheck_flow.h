@@ -320,9 +320,13 @@ struct TypeCheckFlow : virtual TypeCheckLocations {
         else if (itertype->t == V_VECTOR)
             itertype = itertype->Element();
         else if (ArrayLen(itertype)) {
+            TypeRef holder_type;
+            auto held_by_const = ReadOnlyHolder(*node.iter, holder_type) != nullptr;
             // The loop is over the array as it was at the start, so it keeps what that holds.
             if (itertype->t == V_STRUCT_R) AdjustLifetime(node.iter, LT_KEEP);
             itertype = ArrayElement(itertype);
+            // As when indexing it, see Indexing.
+            if (held_by_const && itertype->ConstWithHolder()) itertype = st.AddConst(itertype);
         } else {
             Error(node, Q("for"), " can only iterate over int / string / vector / array, not ",
                             Q(TypeName(itertype)), DemotionNote(*node.iter));

@@ -727,7 +727,8 @@ also name `let` variables declared at file scope and initialized with such an
 expression, and must be from 1 to 256. The suffixes apply left to right:
 `T?[N]` is an array of nilable values, and `T[N][M]` an array of `M` values of
 type `T[N]`. A `const` in front applies before them: `const T[N]` is an array
-of `const T` values. A `[` directly behind a type is always a size, so indexing a
+of `const T` values, a type that `T[N]` does not convert to. A `[` directly
+behind a type is always a size, so indexing a
 typed vector literal takes parentheses: `([ a, b ]::int)[i]`.
 
 ### Kinds of types
