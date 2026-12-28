@@ -38,7 +38,7 @@ Lexical definition
 
 -   Keywords: `nil return class struct import int float string any void
     def fn is from program private resource extern enum enum_flags typeof typeid
-    var let pakfile switch case default out_of_range namespace not and or attribute
+    var let const pakfile switch case default out_of_range namespace not and or
     if for while super constructor guard defer abstract union member member_frame
     static static_frame attribute operator`
 
@@ -65,7 +65,7 @@ stats = topexp … linefeed
 
 topexp = `namespace` ident
       \|`import` [ `from` ] ( string\_constant \| ( [ `.` ] ident ... `.` ) )
-      \| [ `private` ] ( functiondef \| class \| vardef \| enumdef )
+      \| [ `private` ] ( functiondef \| class \| vardef \| enumdef \| externdecl )
       \| `guard` condexp [ `:` body ]
       \| `defer` `:` body
       \| expstat \| attrdef
@@ -84,6 +84,14 @@ vardef = ( `var` \| `let` \| `const` ) list( ident [ `:` type ] ) `=` opexp
 enumdef = ( `enum` | `enum_flags` ) ident `:` indlist( ident [ `=` integer\_constant ] )
 
 functiondef = ( `def` | `constructor` ) ident [ generics ] functionargsbody
+
+externdecl = `extern` list( string\_constant ) `:` indlist( externmember )
+
+externmember = `resource` ident \| `def` ident `(` [ list( externparam ) [ `,` ] ] `)` [ `->` externtype ] [ `=` string\_constant ]
+
+externparam = ident `:` externtype [ `=` exp ]
+
+externtype = type [ `<` integer\_constant `>` ] \| `uint` `<` integer\_constant `>`
 
 functionargsbody = `(` args `)` `:` body
 
@@ -509,10 +517,10 @@ another struct or a single int or float. These structs must be the same type.
 int2 { 1, 2 } * int2 { 4, 5 }  // results in int2 { 4, 10 }
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-On two ints, `/` rounds towards zero, and `%` never gives a negative number: the
-result is always from `0` up to (not including) the divisor. So `i % xs.length`
-is a valid index into `xs` for any `i`, and `pos % size` a valid grid position
-for any `pos`:
+On two ints, `/` rounds towards zero. For a nonzero divisor `b`, `a % b` is
+nonnegative and strictly smaller than the magnitude of `b`. So `i % xs.length`
+is a valid index for any `i` when `xs` is nonempty. Likewise, `pos % size` wraps
+a position into a grid with positive dimensions.
 
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ lobster
 -1 % 10                     // 9
@@ -1746,6 +1754,10 @@ Since the body of a `defer` may be running because of a `return`, it cannot itse
 `return`, `break` or `continue`, nor call anything that throws an exception it doesn't catch.
 And since it runs later than where it is written, a variable that was tested to be non-nil before
 the `defer` needs to be tested again inside of it, unless it is one that is never assigned.
+
+The `protect(body, finally)` helper in `exception.lobster` runs `finally` in a `defer`.
+It runs even when `body` returns from an enclosing function. A `finally` callback that
+calls `throw` must catch that exception inside the callback.
 
 ### assert
 

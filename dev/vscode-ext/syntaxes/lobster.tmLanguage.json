@@ -72,7 +72,7 @@
           "match": "\\b(xy_0|xy_1|xy_h|xy_x|xy_y|xy_z|xy_w|xy_xy|xy_0i|xy_1i|xy_xi|xy_yi|xy_zi|xy_wi|color_black|color_white|color_red|color_green|color_blue|color_yellow|color_cyan|color_pink|color_grey|color_dark_grey|color_light_grey|color_lightest_grey|color_darkest_grey|color_dark_red|color_dark_green|color_dark_blue|color_light_red|color_light_green|color_light_blue|color_olive|color_teal|color_purple|color_orange|color_chartreuse|color_springgreen|color_dodgerblue|color_pink_violet|color_blue_violet)\\b"
         },
         {
-          "match": "(?<![+])\\+{1,2}|(?<![-])\\-{1,2}|\\+=|-=|%|%\\=|\\*|\\*\\=|\\/|\\/\\=|\\^|==?|\\!=|<=?|>=?|(?<!\\.)\\.{2}(?!\\.)",
+          "match": "(?<![+])\\+{1,2}|(?<![-])\\-{1,2}|\\+=|-=|%|%\\=|\\*|\\*\\=|\\/|\\/\\=|\\^|==?|\\!=|<=?|>=?|\\.\\.",
           "name": "keyword.operator.lobster"
         }
       ]
@@ -204,15 +204,15 @@
       "patterns": [
         {
           "name": "constant.numeric.hex.lobster",
-          "match": "(?<![\\w\\d.])0[xX][\\h_]+"
-        },
-        {
-          "name": "constant.numeric.integer.lobster",
-          "match": "(?<![\\w\\d.])\\d[\\d_]*(?![\\w.])"
+          "match": "\\b0[xX]\\h(?:_?\\h)*"
         },
         {
           "name": "constant.numeric.float.lobster",
-          "match": "(\\d[\\d_]*)?\\.(\\d[\\d_]*([eE][+-]?\\d[\\d_]*)?)?|(?<![\\w\\d.])\\d[\\d_]*[eE][+-]?\\d[\\d_]*"
+          "match": "(?:\\b\\d(?:_?\\d)*\\.(?![.A-Za-z_]|[^\\x00-\\x7F])(?:\\d(?:_?\\d)*)?|\\.\\d(?:_?\\d)*)(?:[eE][+-]?\\d(?:_?\\d)*)?|\\b\\d(?:_?\\d)*[eE][+-]?\\d(?:_?\\d)*"
+        },
+        {
+          "name": "constant.numeric.integer.lobster",
+          "match": "\\b\\d(?:_?\\d)*"
         }
       ]
     },

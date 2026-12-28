@@ -658,15 +658,18 @@ contexts:
         #  scope: constant.numeric.integer.binary.lobster
 
         # Hex:
-        - match: \b((0x){1}[0-9a-fA-F]+)\b
+        - match: '\b0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*'
           scope: constant.numeric.integer.hexadecimal.lobster
 
+        - match: '\.\.'
+          scope: keyword.operator.lobster
+
         # Float:
-        - match: ((((?<![a-zA-Z\d])\d*)|((?<![a-zA-Z\d])-\d*))(((?<![a-zA-Z\d])-\d{1}\.{1})|((?<![\d])-\.{1}\d{1})|(\d{1}\.{1})|(\.{1}\d{1})){1}\d*)
+        - match: '(?:\b\d(?:_?\d)*\.(?![.A-Za-z_]|[^\x00-\x7F])(?:\d(?:_?\d)*)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?|\b\d(?:_?\d)*[eE][+-]?\d(?:_?\d)*'
           scope: constant.numeric.float.lobster
 
         # Integer:
-        - match: ((\b((?![a-zA-Z])\d*)\b)|((?<![a-zA-Z\d])-\d{1}\d*))
+        - match: '\b\d(?:_?\d)*'
           scope: constant.numeric.integer.lobster
 
 

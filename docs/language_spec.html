@@ -506,7 +506,7 @@ also accepts, is an error at the declaration.</p>
 <h3 id="extern-blocks">extern blocks</h3>
 <pre><code>externdecl   = `extern` strlit (`,` strlit)* `:` INDENT (externmember NL)+ DEDENT
 externmember = `resource` ident
-             | `def` ident `(` (externparam (`,` externparam)*)? `)`
+             | `def` ident `(` (externparam (`,` externparam)* `,`?)? `)`
                (`-&gt;` externtype)? (`=` strlit)?
 externparam  = ident `:` externtype (`=` opexpr)?
 externtype   = type (`&lt;` intlit `&gt;`)? | `uint` `&lt;` intlit `&gt;`</code></pre>
@@ -514,11 +514,13 @@ externtype   = type (`&lt;` intlit `&gt;`)? | `uint` `&lt;` intlit `&gt;`</code>
 another language with C linkage) by a shared library, and that the
 program calls without any C++ code of its own. The function calls the
 symbol given after <code>=</code>, or without it the one with the name
-of the function, without its namespace. Otherwise it is like any other
-function: calls of it are resolved the same way, it may have default
-arguments, and it may have overloads, inside or outside of the block. It
-cannot be generic, and it returns nothing without a <code>-&gt;</code>.
-Several functions may call the same symbol with different types.</p>
+of the function, without its namespace. Library and symbol names must be
+nonempty and cannot contain a zero byte. A library name also cannot
+contain a newline. Calls are resolved like calls to other functions. An
+extern function may have default arguments and overloads inside or
+outside the block. It cannot be generic, and it returns nothing without
+a <code>-&gt;</code>. Several functions may call the same symbol with
+different types.</p>
 <p>The types that can cross, and what they are in C:</p>
 <ul>
 <li><code>int&lt;8&gt;</code>, <code>int&lt;16&gt;</code>,
@@ -561,11 +563,12 @@ reference to it goes away.</p>
 as usual, <code>nil</code> being the null pointer. A null pointer
 returned as a type without the <code>?</code> is a runtime error. A
 returned string is a copy of what the pointer points to up to its NUL.
-An argument is only valid in C for the duration of the call. C may write
-to a string only if the program got it from one of the byte-writing
-builtins (see Operators on strings), and only within its length, which
-is visible thru every reference to it. This is how a function is given a
-buffer, or the address of something it sets.</p>
+The pointer passed for a string argument is only valid in C for the
+duration of the call. C may write to a string only if the program got it
+from one of the byte-writing builtins (see Operators on strings), and
+only within its length, which is visible thru every reference to it.
+This is how a function is given a buffer, or the address of something it
+sets.</p>
 <p>The string after <code>extern</code> names the library:</p>
 <ul>
 <li>without a <code>.</code> or <code>/</code> in it, as in
@@ -589,9 +592,8 @@ unloaded.</p>
 does not match the C function is not diagnosed, and what calling it does
 is unspecified (it can corrupt the memory of the program). A function
 that takes a variable number of arguments, a function pointer or a
-struct by value cannot be declared. A program that calls any function of
-an <code>extern</code> block cannot be built for a platform without
-shared libraries (Wasm, iOS, Android).</p>
+struct by value cannot be declared. Lobster supports these calls on
+Windows, Linux and macOS desktop builds.</p>
 <h3 id="class-and-struct-declarations">Class and struct
 declarations</h3>
 <pre><code>typedecl = `abstract`? (`class` | `struct`) tname generics? `:` super?
@@ -770,14 +772,16 @@ the builtin function <code>any</code>).</p>
 <code>T</code> (see Fixed-size arrays). <code>N</code> is a compile-time
 integer constant expression, as for an enum value, that may also name
 <code>let</code> variables declared at file scope and initialized with
-such an expression, and must be from 1 to 256. The suffixes apply left
-to right: <code>T?[N]</code> is an array of nilable values, and
-<code>T[N][M]</code> an array of <code>M</code> values of type
-<code>T[N]</code>. A <code>const</code> in front applies before them:
-<code>const T[N]</code> is an array of <code>const T</code> values, a
-type that <code>T[N]</code> does not convert to. A <code>[</code>
-directly behind a type is always a size, so indexing a typed vector
-literal takes parentheses: <code>([ a, b ]::int)[i]</code>.</p>
+such an expression, and must be from 1 to 256. The flattened slot count
+and the indices of the resulting runtime type table must fit in signed
+32-bit integers. The suffixes apply left to right: <code>T?[N]</code> is
+an array of nilable values, and <code>T[N][M]</code> an array of
+<code>M</code> values of type <code>T[N]</code>. A <code>const</code> in
+front applies before them: <code>const T[N]</code> is an array of
+<code>const T</code> values, a type that <code>T[N]</code> does not
+convert to. A <code>[</code> directly behind a type is always a size, so
+indexing a typed vector literal takes parentheses:
+<code>([ a, b ]::int)[i]</code>.</p>
 <h3 id="kinds-of-types">Kinds of types</h3>
 <ul>
 <li><code>int</code>: 64-bit two's complement integer. Enum types are
@@ -954,10 +958,9 @@ is expected) under these rules; "with coercion" marks conversions that
 change the value's representation and are only applied where stated:</p>
 <ol type="1">
 <li>S and T are the same type.</li>
-<li>T is <code>float</code> and S is <code>int</code> (with coercion).
-Not any enum type. An integer literal converts at compile time, so
-wherever this conversion applies <code>2</code> is the same as
-<code>2.0</code>.</li>
+<li>T is <code>float</code> and S is <code>int</code> or an enum (with
+coercion). An integer literal converts at compile time, so wherever this
+conversion applies <code>2</code> is the same as <code>2.0</code>.</li>
 <li>T is plain <code>int</code> and S is an enum type (an enum converts
 to <code>int</code>, not the reverse, and not to another enum). T is
 <code>int</code> and S is a typeid (with coercion).</li>
@@ -1187,15 +1190,15 @@ builtins <code>rem(a, b)</code>, the remainder with the sign of
 down for a positive <code>b</code> and up for a negative one, complete
 each of them: <code>a == (a / b) * b + rem(a, b)</code> and
 <code>a == div_euclid(a, b) * b + a % b</code>. They take two
-<code>int</code>s, or an <code>int</code> struct and either a struct of
-the same type or an <code>int</code>, and have the runtime errors of
-<code>%</code> and <code>/</code> respectively. Float <code>/</code> by
-zero gives <code>inf</code>, <code>-inf</code> or <code>nan</code> per
-IEEE 754; float <code>%</code> is C <code>fmod</code>, whose result has
-the sign of the dividend, unlike that of integer <code>%</code>
-(<code>-7.0 % 3.0 == -1.0</code>). Unary <code>-</code> negates (integer
-<code>-INT_MIN</code> is <code>INT_MIN</code>; on an enum the result is
-<code>int</code>).</p>
+<code>int</code>s, or a numeric struct of one to four <code>int</code>
+slots and either a struct of the same type or an <code>int</code>. They
+have the runtime errors of <code>%</code> and <code>/</code>
+respectively. Float <code>/</code> by zero gives <code>inf</code>,
+<code>-inf</code> or <code>nan</code> per IEEE 754; float <code>%</code>
+is C <code>fmod</code>, whose result has the sign of the dividend,
+unlike that of integer <code>%</code> (<code>-7.0 % 3.0 == -1.0</code>).
+Unary <code>-</code> negates (integer <code>-INT_MIN</code> is
+<code>INT_MIN</code>; on an enum the result is <code>int</code>).</p>
 <p>Bitwise <code>&amp; | ^</code> and <code>~</code> require
 <code>int</code> operands (enums convert) and produce <code>int</code>,
 except that <code>&amp; | ^</code> on two operands of the same
@@ -1453,6 +1456,12 @@ is a variable (and no function or builtin takes precedence, see Call
 resolution); calling any other expression (<code>f()()</code>,
 <code>v[0]()</code>) is an error. Named functions are not values ("can't
 use named function as value").</p>
+<p>A lambda passed directly to a declared callback type can take its
+parameter's <code>const</code> qualifier from that type. If the same
+lambda has already been checked by a direct call with a mutable
+argument, its parameter type is fixed for the callback conversion.
+Declare the lambda's parameter <code>const</code> explicitly when it
+must accept read-only arguments in either call order.</p>
 <p>Functions as environments: a named function declared inside a
 function <code>g</code> may also be called by name from code outside
 <code>g</code> while an activation of <code>g</code> is on the call

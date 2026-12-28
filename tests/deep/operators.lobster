@@ -105,6 +105,8 @@ def modulo_tests():
     // The same function again in the constant folder.
     test_seq([ -9 % 8, -8 % 8, -7 % 3, -7 % -3, 7 % -3, -7 % 1 ], [ 7, 0, 2, 2, 1, 0 ])
     test_eq(int(mod_const_a), 1)
+    let as_float:float = mod_const_a
+    test_eq(as_float, 1.0)
 
     // Any int is an index.
     let ring = [ 10, 20, 30 ]

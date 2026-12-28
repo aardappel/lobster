@@ -474,7 +474,7 @@ accepts, is an error at the declaration.
 
     externdecl   = `extern` strlit (`,` strlit)* `:` INDENT (externmember NL)+ DEDENT
     externmember = `resource` ident
-                 | `def` ident `(` (externparam (`,` externparam)*)? `)`
+                 | `def` ident `(` (externparam (`,` externparam)* `,`?)? `)`
                    (`->` externtype)? (`=` strlit)?
     externparam  = ident `:` externtype (`=` opexpr)?
     externtype   = type (`<` intlit `>`)? | `uint` `<` intlit `>`
@@ -483,10 +483,11 @@ Only at file scope. Declares functions that are implemented in C (or another
 language with C linkage) by a shared library, and that the program calls
 without any C++ code of its own. The function calls the symbol given after
 `=`, or without it the one with the name of the function, without its
-namespace. Otherwise it is like any other function: calls of it are resolved
-the same way, it may have default arguments, and it may have overloads, inside
-or outside of the block. It cannot be generic, and it returns nothing without a
-`->`. Several functions may call the same symbol with different types.
+namespace. Library and symbol names must be nonempty and cannot contain a zero
+byte. A library name also cannot contain a newline. Calls are resolved like
+calls to other functions. An extern function may have default arguments and
+overloads inside or outside the block. It cannot be generic, and it returns
+nothing without a `->`. Several functions may call the same symbol with different types.
 
 The types that can cross, and what they are in C:
 
@@ -518,9 +519,9 @@ is done to what it points to when the last reference to it goes away.
 
 `string?` and `resource<R>?` are nilable as usual, `nil` being the null
 pointer. A null pointer returned as a type without the `?` is a runtime error. A
-returned string is a copy of what the pointer points to up to its NUL. An
-argument is only valid in C for the duration of the call. C may write to a
-string only if the program got it from one of the byte-writing builtins (see
+returned string is a copy of what the pointer points to up to its NUL. The
+pointer passed for a string argument is only valid in C for the duration of the
+call. C may write to a string only if the program got it from one of the byte-writing builtins (see
 Operators on strings), and only within its length, which is visible thru every
 reference to it. This is how a function is given a buffer, or the address of
 something it sets.
@@ -544,8 +545,7 @@ The compiler cannot see what the library has, so a declaration that does not
 match the C function is not diagnosed, and what calling it does is unspecified
 (it can corrupt the memory of the program). A function that takes a variable
 number of arguments, a function pointer or a struct by value cannot be
-declared. A program that calls any function of an `extern` block cannot be
-built for a platform without shared libraries (Wasm, iOS, Android).
+declared. Lobster supports these calls on Windows, Linux and macOS desktop builds.
 
 ### Class and struct declarations
 
@@ -724,7 +724,9 @@ function `any`).
 `T[N]` is an array of `N` values of any type `T` (see Fixed-size arrays). `N`
 is a compile-time integer constant expression, as for an enum value, that may
 also name `let` variables declared at file scope and initialized with such an
-expression, and must be from 1 to 256. The suffixes apply left to right:
+expression, and must be from 1 to 256. The flattened slot count and the indices
+of the resulting runtime type table must fit in signed 32-bit integers.
+The suffixes apply left to right:
 `T?[N]` is an array of nilable values, and `T[N][M]` an array of `M` values of
 type `T[N]`. A `const` in front applies before them: `const T[N]` is an array
 of `const T` values, a type that `T[N]` does not convert to. A `[` directly
@@ -882,7 +884,7 @@ under these rules; "with coercion" marks conversions that change the value's
 representation and are only applied where stated:
 
 1. S and T are the same type.
-2. T is `float` and S is `int` (with coercion). Not any enum type. An integer
+2. T is `float` and S is `int` or an enum (with coercion). An integer
    literal converts at compile time, so wherever this conversion applies `2` is
    the same as `2.0`.
 3. T is plain `int` and S is an enum type (an enum converts to `int`, not the
@@ -1090,11 +1092,11 @@ overflow"), where `INT_MIN % -1` is `0`. The two round differently, so
 The builtins `rem(a, b)`, the remainder with the sign of `a`, and
 `div_euclid(a, b)`, the quotient rounded down for a positive `b` and up for a
 negative one, complete each of them: `a == (a / b) * b + rem(a, b)` and
-`a == div_euclid(a, b) * b + a % b`. They take two `int`s, or an `int` struct
-and either a struct of the same type or an `int`, and have the runtime errors
-of `%` and `/` respectively. Float `/` by zero gives `inf`, `-inf` or `nan` per
-IEEE 754; float `%` is C `fmod`, whose result has the sign of the dividend,
-unlike that of integer `%` (`-7.0 % 3.0 == -1.0`). Unary `-` negates (integer
+`a == div_euclid(a, b) * b + a % b`. They take two `int`s, or a numeric struct
+of one to four `int` slots and either a struct of the same type or an `int`.
+They have the runtime errors of `%` and `/` respectively. Float `/` by zero gives
+`inf`, `-inf` or `nan` per IEEE 754; float `%` is C `fmod`, whose result has
+the sign of the dividend, unlike that of integer `%` (`-7.0 % 3.0 == -1.0`). Unary `-` negates (integer
 `-INT_MIN` is `INT_MIN`; on an enum the result is `int`).
 
 Bitwise `& | ^` and `~` require `int` operands (enums convert) and produce
@@ -1320,6 +1322,12 @@ function value held by `x` only when `x` is a variable (and no function or
 builtin takes precedence, see Call resolution); calling any other expression
 (`f()()`, `v[0]()`) is an error. Named functions are not values ("can't use
 named function as value").
+
+A lambda passed directly to a declared callback type can take its parameter's
+`const` qualifier from that type. If the same lambda has already been checked
+by a direct call with a mutable argument, its parameter type is fixed for the
+callback conversion. Declare the lambda's parameter `const` explicitly when it
+must accept read-only arguments in either call order.
 
 Functions as environments: a named function declared inside a function `g`
 may also be called by name from code outside `g` while an activation of `g` is

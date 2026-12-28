@@ -791,10 +791,12 @@
         <keyword attribute="Data Type" context="#stay" String="types"/>
         <keyword attribute="Constant" context="#stay" String="constants"/>
         <keyword attribute="Built-in" context="#stay" String="builtins"/>
-        <RegExpr attribute="BaseN" context="#stay" String="\b0[xX][0-9A-Fa-f_]+\b"/>
-        <RegExpr attribute="Float" context="#stay" String="\b[0-9][0-9_]*(\.[0-9_]*([eE][+-]?[0-9_]+)?|[eE][+-]?[0-9_]+)"/>
-        <RegExpr attribute="Float" context="#stay" String="\.[0-9][0-9_]*([eE][+-]?[0-9_]+)?"/>
-        <RegExpr attribute="Decimal" context="#stay" String="\b[0-9][0-9_]*\b"/>
+        <RegExpr attribute="BaseN" context="#stay" String="\b0[xX][0-9A-Fa-f](_?[0-9A-Fa-f])*"/>
+        <RegExpr attribute="Float" context="#stay" String="\b[0-9](_?[0-9])*\.(?![.A-Za-z_]|[^\x00-\x7F])([0-9](_?[0-9])*)?([eE][+-]?[0-9](_?[0-9])*)?"/>
+        <RegExpr attribute="Float" context="#stay" String="\b[0-9](_?[0-9])*[eE][+-]?[0-9](_?[0-9])*"/>
+        <StringDetect attribute="Operator" context="#stay" String=".."/>
+        <RegExpr attribute="Float" context="#stay" String="\.[0-9](_?[0-9])*([eE][+-]?[0-9](_?[0-9])*)?"/>
+        <RegExpr attribute="Decimal" context="#stay" String="\b[0-9](_?[0-9])*"/>
         <RegExpr attribute="Normal Text" context="#stay" String="[A-Za-z_][A-Za-z0-9_.]*"/>
         <AnyChar attribute="Operator" context="#stay" String="+-*/%=!&lt;&gt;^|&amp;"/>
       </context>

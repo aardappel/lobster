@@ -134,7 +134,7 @@ constant (e.g. <code>123</code>) or hex digits with a leading
 <li><p>Identifiers made from alpha-numeric characters and the
 <code>_</code> (except no digits for the first character).</p></li>
 <li><p>Keywords:
-<code>nil return class struct import int float string any void def fn is from program private resource extern enum enum_flags typeof typeid var let pakfile switch case default out_of_range namespace not and or attribute if for while super constructor guard defer abstract union member member_frame static static_frame attribute operator</code></p></li>
+<code>nil return class struct import int float string any void def fn is from program private resource extern enum enum_flags typeof typeid var let const pakfile switch case default out_of_range namespace not and or if for while super constructor guard defer abstract union member member_frame static static_frame attribute operator</code></p></li>
 <li><p>Linefeed is whitespace if it follows a token that indicates an
 incomplete expression (such as <code>+</code> or <code>,</code>) and an
 actual token otherwise (used to separate lists of expressions inside a
@@ -157,8 +157,9 @@ level difference. <code>[rule]</code> Means optional.</p>
 <p>topexp = <code>namespace</code> ident |<code>import</code> [
 <code>from</code> ] ( string_constant | ( [ <code>.</code> ] ident ...
 <code>.</code> ) ) | [ <code>private</code> ] ( functiondef | class |
-vardef | enumdef ) | <code>guard</code> condexp [ <code>:</code> body ]
-| <code>defer</code> <code>:</code> body | expstat | attrdef</p>
+vardef | enumdef | externdecl ) | <code>guard</code> condexp [
+<code>:</code> body ] | <code>defer</code> <code>:</code> body | expstat
+| attrdef</p>
 <p>class = ( <code>class</code> | <code>struct</code> ) ident (
 <code>=</code> ident specializers | [ generics ] <code>:</code> [ ident
 [ specializers ] ] indlist( ident [ <code>:</code> type ] [
@@ -171,6 +172,16 @@ list( ident [ <code>:</code> type ] ) <code>=</code> opexp</p>
 <code>:</code> indlist( ident [ <code>=</code> integer_constant ] )</p>
 <p>functiondef = ( <code>def</code> | <code>constructor</code> ) ident [
 generics ] functionargsbody</p>
+<p>externdecl = <code>extern</code> list( string_constant )
+<code>:</code> indlist( externmember )</p>
+<p>externmember = <code>resource</code> ident | <code>def</code> ident
+<code>(</code> [ list( externparam ) [ <code>,</code> ] ] <code>)</code>
+[ <code>-&gt;</code> externtype ] [ <code>=</code> string_constant ]</p>
+<p>externparam = ident <code>:</code> externtype [ <code>=</code> exp
+]</p>
+<p>externtype = type [ <code>&lt;</code> integer_constant
+<code>&gt;</code> ] | <code>uint</code> <code>&lt;</code>
+integer_constant <code>&gt;</code></p>
 <p>functionargsbody = <code>(</code> args <code>)</code> <code>:</code>
 body</p>
 <p>block = [ args ] <code>:</code> body | functionargsbody</p>
@@ -541,12 +552,12 @@ struct or a single int or float. These structs must be the same
 type.</p>
 <div class="sourceCode" id="cb18"><pre
 class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">2</span> } <span class="op">*</span> <span class="dt">int2</span> { <span class="dv">4</span>, <span class="dv">5</span> }  <span class="co">// results in int2 { 4, 10 }</span></span></code></pre></div>
-<p>On two ints, <code>/</code> rounds towards zero, and <code>%</code>
-never gives a negative number: the result is always from <code>0</code>
-up to (not including) the divisor. So <code>i % xs.length</code> is a
-valid index into <code>xs</code> for any <code>i</code>, and
-<code>pos % size</code> a valid grid position for any
-<code>pos</code>:</p>
+<p>On two ints, <code>/</code> rounds towards zero. For a nonzero
+divisor <code>b</code>, <code>a % b</code> is nonnegative and strictly
+smaller than the magnitude of <code>b</code>. So
+<code>i % xs.length</code> is a valid index for any <code>i</code> when
+<code>xs</code> is nonempty. Likewise, <code>pos % size</code> wraps a
+position into a grid with positive dimensions.</p>
 <div class="sourceCode" id="cb19"><pre
 class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="op">-</span><span class="dv">1</span> <span class="op">%</span> <span class="dv">10</span>                     <span class="co">// 9</span></span>
 <span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="dt">int2</span> { <span class="op">-</span><span class="dv">1</span>, <span class="dv">12</span> } <span class="op">%</span> <span class="dv">10</span>        <span class="co">// int2 { 9, 2 }</span></span>
@@ -1521,7 +1532,7 @@ class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb67-1"><a
 <span id="cb67-3"><a href="#cb67-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">2</span>, <span class="dv">3</span>:</span>
 <span id="cb67-4"><a href="#cb67-4" aria-hidden="true" tabindex="-1"></a>            <span class="kw">var</span> x <span class="op">=</span> i</span>
 <span id="cb67-5"><a href="#cb67-5" aria-hidden="true" tabindex="-1"></a>            <span class="st">&quot;yes{x}&quot;</span></span>
-<span id="cb67-6"><a href="#cb67-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="fl">4..6</span>, <span class="dv">8</span>: <span class="st">&quot;maybe&quot;</span></span>
+<span id="cb67-6"><a href="#cb67-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">4</span><span class="op">..</span><span class="dv">6</span>, <span class="dv">8</span>: <span class="st">&quot;maybe&quot;</span></span>
 <span id="cb67-7"><a href="#cb67-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">default</span>: <span class="st">&quot;what?&quot;</span></span></code></pre></div>
 <p>The value you switch on may be int, enum, float, string or class
 instance. Cases may test for multiple values, even ranges (which are
@@ -1630,6 +1641,11 @@ throws an exception it doesn't catch. And since it runs later than where
 it is written, a variable that was tested to be non-nil before the
 <code>defer</code> needs to be tested again inside of it, unless it is
 one that is never assigned.</p>
+<p>The <code>protect(body, finally)</code> helper in
+<code>exception.lobster</code> runs <code>finally</code> in a
+<code>defer</code>. It runs even when <code>body</code> returns from an
+enclosing function. A <code>finally</code> callback that calls
+<code>throw</code> must catch that exception inside the callback.</p>
 <h3 id="assert">assert</h3>
 <p><code>assert</code> simply passes thru any expression, excepts halts
 the program with an error if the value is <code>nil</code> (or
