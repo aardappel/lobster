@@ -34,7 +34,13 @@ struct Parser {
     int serializable_id_last = -1;
     // Where the program names a type, other than to declare it or as a `case` (which a switch
     // may need to be exhaustive), see WarnDeprecatedTypes().
-    vector<pair<GUDT *, Line>> type_uses;
+    struct NamedTypeUse { GUDT *gudt; Line line; size_t scope; };
+    vector<NamedTypeUse> type_uses;
+    // Defaults are evaluated outside the declaration in which their type names are written.
+    // Remember the declaration until its attributes and its constructor's type are known.
+    struct TypeUseScope { size_t parent; GUDT *gudt; SubFunction *sf; bool deprecated = false; };
+    vector<TypeUseScope> type_use_scopes { { 0, nullptr, nullptr } };
+    size_t type_use_scope = 0;
 
     Parser(NativeRegistry &natreg, Lex &lex, SymbolTable &st)
         : natreg(natreg), lex(lex), st(st) {}
@@ -244,15 +250,28 @@ struct Parser {
     // Only once everything is parsed, since a type can be named before its attribute has been
     // seen: in its own fields, or when it is pre-declared.
     void WarnDeprecatedTypes() {
-        for (auto &[gudt, line] : type_uses) {
-            if (auto msg = Deprecated(gudt->attributes))
-                lex.Warn(DeprecatedWarning(gudt->name, *msg), &line);
+        for (auto &s : type_use_scopes) {
+            auto owner = s.sf && s.sf->parent ? s.sf->parent->is_constructor_of : s.gudt;
+            s.deprecated = type_use_scopes[s.parent].deprecated ||
+                           (s.sf && Deprecated(s.sf->attributes)) ||
+                           (owner && Deprecated(owner->attributes));
         }
+        for (auto &[gudt, line, scope] : type_uses) WarnTypeUse(*gudt, line, scope);
     }
 
-    pair<GUDT *, UDT *> TypeUse(string_view name) {
+    void WarnTypeUse(const GUDT &gudt, const Line &line, size_t scope) {
+        if (type_use_scopes[scope].deprecated) return;
+        if (auto msg = Deprecated(gudt.attributes))
+            lex.Warn(DeprecatedWarning(gudt.name, *msg), &line);
+    }
+
+    void WarnConstructorType(const GenericCall &call, const GUDT *owner) {
+        if (owner) WarnTypeUse(*owner, call.line, call.type_use_scope);
+    }
+
+    pair<GUDT *, UDT *> TypeUse(string_view name, const Line &line) {
         auto p = st.StructOrSpecializationUse(name);
-        type_uses.push_back({ p.first, lex });
+        type_uses.push_back({ p.first, line, type_use_scope });
         return p;
     }
 
@@ -965,7 +984,7 @@ struct Parser {
 
     pair<GUDT *, UDT *> ParseSup(bool is_struct) {
         ExpectId();
-        auto p = TypeUse(lastid);
+        auto p = TypeUse(lastid, lex);
         if (is_struct != p.first->is_struct) Error("class/struct must match parent");
         return p;
     }
@@ -1023,7 +1042,8 @@ struct Parser {
                 });
             }
             Expect(T_COLON);
-            auto outside_uses = type_uses.size();
+            type_use_scopes.push_back({ type_use_scope, gudt, nullptr });
+            DS<size_t> scope(type_use_scope, type_use_scopes.size() - 1);
             if (!gudt->IsGeneric()) {
                 // We create a specialization since there will be no explicit specializations.
                 // Create it early since the superclass specializers below may refer to it.
@@ -1102,8 +1122,6 @@ struct Parser {
                         }
                     }
                 });
-                if (Deprecated(gudt->attributes))
-                    type_uses.erase(type_uses.begin() + outside_uses, type_uses.end());
             }
             // A superclass supplies at least one field (the type field for an abstract
             // struct), even if it is only pre-declared here.
@@ -1297,8 +1315,9 @@ struct Parser {
                           bool parseargs, GUDT *self, size_t maxargs = 1024,
                           ExternFun *ef = nullptr) {
         bool in_class = !!self;
-        auto outside_uses = type_uses.size();
         auto sf = st.FunctionScopeStart();
+        type_use_scopes.push_back({ type_use_scope, nullptr, sf });
+        DS<size_t> scope(type_use_scope, type_use_scopes.size() - 1);
         auto ov = new Overload{ lex, isprivate };
         if (name) {
             // Parse generic params if any.
@@ -1526,9 +1545,6 @@ struct Parser {
             ov->gbody = new Block(ef->line);
             ov->gbody->Add(new Return(ef->line, call, sf, is_void));
         }
-        if (Deprecated(sf->attributes) ||
-            (is_constructor_of && Deprecated(is_constructor_of->attributes)))
-            type_uses.erase(type_uses.begin() + outside_uses, type_uses.end());
         if (self_withtype) gudtstack.pop_back();
         if (name) namedfunctionstack.pop_back();
         st.FunctionScopeCleanup(ov->gbody ? ov->gbody->Count() : 0);
@@ -1713,7 +1729,7 @@ struct Parser {
                 }
                 // Not a structured binding, since those can't be captured by the lambdas
                 // below in C++17.
-                auto gudt_udt = TypeUse(lex.sattr);
+                auto gudt_udt = TypeUse(lex.sattr, Line(lex.tokline, lex.fileidx));
                 auto gudt = gudt_udt.first;
                 auto udt = gudt_udt.second;
                 lex.Next();
@@ -2065,9 +2081,6 @@ struct Parser {
     // to be here, for an error about how a constructor is called.
     GenericCall *ParseFunctionCall(Line line, Function *f, string_view idname, Node *dotarg,
                                    bool noparenscall, vector<UnTypeRef> *specializers) {
-        // A constructor function is called by the name of its type.
-        if (auto gudt = st.LookupStruct(idname); gudt && !dotarg && !st.Lookup(idname))
-            type_uses.push_back({ gudt, line });
         node_small_vector list;
         bool parens_parsed = false;
         [&]() {
@@ -2150,6 +2163,7 @@ struct Parser {
         }();
         auto call = new GenericCall(line, idname, st.current_namespace, dotarg != nullptr,
                                     !parens_parsed, false, specializers);
+        call->type_use_scope = type_use_scope;
         call->children = list;
         if (!dotarg) {
             // A variable of this name is a candidate for what is called, see
@@ -2175,10 +2189,12 @@ struct Parser {
             case T_DOT: {
                 lex.Next();
                 auto idname = ExpectId();
+                Line line = lex;
                 auto fld = st.FieldUse(idname);
                 if (fld && lex.token != T_LEFTPAREN) {
                     auto dot = new GenericCall(lex, idname, st.current_namespace,
                                                true, true, false, nullptr);
+                    dot->type_use_scope = type_use_scope;
                     dot->Add(n);
                     n = dot;
                 } else {
@@ -2187,7 +2203,7 @@ struct Parser {
                     // Any function the type of `n` may turn out to select counts.
                     auto specializers = ParseSpecializers(
                         (f || st.namespaced_functions.count(idname)) && !nf);
-                    n = ParseFunctionCall(lex, f, idname, n, false, &specializers);
+                    n = ParseFunctionCall(line, f, idname, n, false, &specializers);
                 }
                 break;
             }
@@ -2294,7 +2310,7 @@ struct Parser {
             }
             case T_LEFTCURLY: {
                 lex.Next();
-                return ParseAutoConstructor();
+                return ParseAutoConstructor(lex);
             }
             case T_LAMBDA: {
                 lex.Next();
@@ -2311,8 +2327,9 @@ struct Parser {
                 auto idname = lex.sattr;
                 lex.Next();
                 if (AtArraySize() && tok != T_ANYTYPE) {
+                    Line line = lex;
                     lex.Undo(tok, idname);
-                    return ParseTypeConstructor(ParseType(false));
+                    return ParseTypeConstructor(ParseType(false), line);
                 }
                 if (lex.token != T_LEFTPAREN) return ErrorExp("type used as expression");
                 return IdentFactor(idname);
@@ -2628,8 +2645,7 @@ struct Parser {
         return specializers;
     }
 
-    Node *ParseAutoConstructor() {
-        Line line = lex;
+    Node *ParseAutoConstructor(Line line) {
         auto constructor = new AutoConstructor(line);
         ParseVector(
             [&]() {
@@ -2651,7 +2667,7 @@ struct Parser {
     }
 
     // The initializers `{ .. }` of a constructor of a type that was written out.
-    Node *ParseTypeConstructor(UnTypeRef type) {
+    Node *ParseTypeConstructor(UnTypeRef type, Line line) {
         if (!IsNext(T_LEFTCURLY)) {
             Expected(T_LEFTCURLY);
             return ErrorExp();
@@ -2663,12 +2679,13 @@ struct Parser {
             Error("type ", Q(TypeName(type)), " does not have a {} constructor");
         // AutoConstructor::TypeCheck resolves tags, defaults and the argument count
         // once pre-declarations are complete and type variables are bound.
-        auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor());
+        auto constructor = AssertIs<AutoConstructor>(ParseAutoConstructor(line));
         constructor->giventype = type;
         return constructor;
     }
 
     Node *IdentFactor(string_view idname) {
+        Line line = lex;
         // First see if this a type constructor.
         auto udt = st.LookupSpecialization(idname);
         auto gudt = udt ? &udt->g : st.LookupStruct(idname);
@@ -2684,7 +2701,7 @@ struct Parser {
             if (!tv.Null()) {
                 type = { tv };
             } else {
-                auto [gu, su] = TypeUse(idname);
+                auto [gu, su] = TypeUse(idname, line);
                 if (su) {
                     type = { &su->thistype };
                 } else {
@@ -2698,7 +2715,7 @@ struct Parser {
             lex.Undo(T_IDENT, idname);
             type = ParseType(false);
         }
-        if (!type.Null()) return ParseTypeConstructor(type);
+        if (!type.Null()) return ParseTypeConstructor(type, line);
         // If we see "f(" the "(" is the start of an argument list, but for "f (", "(" is
         // part of an expression of a single argument with no extra "()".
         // This avoids things like "f (1 + 2) * 3" ("* 3" part of the single arg) being
@@ -2721,7 +2738,7 @@ struct Parser {
         }
         auto specializers = ParseSpecializers(f && !nf && !e);
         if (!specializers.empty())
-            return ParseFunctionCall(lex, f, idname, nullptr, false, &specializers);
+            return ParseFunctionCall(line, f, idname, nullptr, false, &specializers);
         // Check for implicit variable.
         if (idname[0] == '_') {
             if (block_stack.empty())

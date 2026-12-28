@@ -329,7 +329,7 @@ string Compile(NativeRegistry &nfr, string_view fn, string_view stringsource,
     // Each pass recovers from its errors and collects them (see Lex::Report), and assumes
     // the ones before it had none.
     if (lex.num_errors) return lex.errors;
-    DeclChecker dc(st, nfr);
+    DeclChecker dc(parser);
     dc.Check();
     if (opts.query) {
         auto err = PrepQuery(*opts.query, filenames);

@@ -910,29 +910,6 @@
   create) already get constant propagated away, but other variables don't.
   This can reduce function usage as well, if they're in initializers.
 
-- jacob: something to allow HOFs that need to undo state, i.e. a non-local return thru
-    var state = 0.0
-    def translate(dx, body):
-        state += dx
-        body()
-        state -= dx
-  Is going to produce hard to understand bugs, yet also natural to write code this way.
-  Built-ins like gl.translate also suffer from this issue.
-  https://github.com/aardappel/lobster/issues/93
-  Solutions:
-  - a "defer" statement. Simple, but requires the programmer to remember to use it, does not
-    stop the above natural code being written.
-  - Some form of RAII. That is even more complicated, and still requires the programmer to
-    be smart about it.
-  - A way to annotate the body() call as not allowed to be returned out of. This is really
-    simple since this can all be detected statically, doesn't require any runtime support.
-    At least it stops the user of this code making mistakes, but still requires the
-    programmer to know when to use it.
-    Also it would be a bit weird if some global error function can't be called from within
-    a translate.. (actually could still allow `return from program`)
-  - Just leave it as is. Prefer not to write HOFs that modify state, and if they do, well,
-    the user needs to be aware changes don't get undone with non-local returns.
-
 - A possible interesting way to optimize our AST storage:
   https://www.youtube.com/watch?v=ZI198eFghJk
   A summary of most of the talk is: do it like the FlexBuffers serializer, build a stack

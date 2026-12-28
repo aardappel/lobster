@@ -31,6 +31,8 @@ def deprecated_tests():
         let text, _ = compile_warnings("def old_name(x):\n    attribute deprecated" + value +
                                        "\n    return x\nreturn old_name(1)")
         test_eq(text, "string(4): warning: `old_name` is deprecated\n")
+    expect_warnings("def old():\n    attribute deprecated = \"a\\nb\\rc\\0d\"\n    return 0\nreturn old()",
+                    [ "`old` is deprecated: a\\nb\\rc\\0d" ])
 
     // Nothing warns about a declaration that isn't used, wherever the attribute is in it.
     expect_warnings("""
@@ -287,11 +289,35 @@ def deprecated_tests():
         class old:
             attribute deprecated
             x:int
+        def old(i:int): return i
         class T:
             old:int
         let t = T { 1 }
-        return t.old
+        return old(t.old)
         """, [])
+    expect_warnings("""
+        def make(): return Old(2)
+        class Old:
+            attribute deprecated
+            x:int
+        constructor Old(n:int): return Old { n }
+        def get(x:
+            Old): return x.x
+        return get(make())
+        """, [ "(7): warning: `Old` is deprecated", "(1): warning: `Old` is deprecated" ])
+    expect_warnings("""
+        class Old
+        constructor Old(n:int): return Old { n }
+        constructor Old(a:int, b:int): return Old { a + b }
+        class Old:
+            attribute deprecated
+            x:int
+        def dead(x): return Old(x)
+        def outside(p:Old):
+            return Old(p.x)
+        return outside(Old(1)).x
+        """, [ "(8): warning: `Old` is deprecated", "(7): warning: `Old` is deprecated",
+               "(9): warning: `Old` is deprecated", "(10): warning: `Old` is deprecated" ])
 
     // What it computes does not change.
     let ret, runerr = compile_run_code("""

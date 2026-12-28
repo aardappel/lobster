@@ -282,7 +282,16 @@ inline const string_view *Deprecated(const map<string_view, string_view> &attrib
 }
 
 inline string DeprecatedWarning(string_view name, string_view msg) {
-    return cat(Q(name), " is deprecated", msg.empty() ? "" : ": ", msg);
+    auto warning = cat(Q(name), " is deprecated");
+    if (!msg.empty()) warning += ": ";
+    // A warning occupies one line, including when the message is a multiline string.
+    for (auto c : msg) switch (c) {
+        case '\n': warning += "\\n"; break;
+        case '\r': warning += "\\r"; break;
+        case '\0': warning += "\\0"; break;
+        default: warning += c;
+    }
+    return warning;
 }
 
 // This contains the declaration-side stuff for any UDT, and may contain

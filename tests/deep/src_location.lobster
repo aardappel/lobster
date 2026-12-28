@@ -10,6 +10,13 @@ def where(file = src_file(), line = src_line()): return "{file}:{line}"
 
 def where_line(line = src_line()): return line
 
+def generic_line<T>(line = src_line()): return line
+def method_line<T>(x:int, line = src_line()): return line
+
+struct GenericSite<T>:
+    x:T
+    line = src_line()
+
 // The location a default is evaluated for carries over to the defaults that leaves out.
 def chained(line = where_line()): return line
 def chained_twice(line = chained() + 0): return line
@@ -85,6 +92,14 @@ def src_location_tests():
     test_eq(c2, "b:{c + 5}")
     let c3 = "c".tagged()
     test_eq(c3, "c:{c + 7}")
+    let generic_at = src_line()
+    test_eq(generic_line<
+        int>(), generic_at + 1)
+    test_eq(0.method_line<
+        int>(), generic_at + 3)
+    let site = GenericSite<
+        int> { 1 }
+    test_eq(site.line, generic_at + 5)
 
     // Chained defaults.
     let d = src_line()

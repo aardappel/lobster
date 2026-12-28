@@ -23,6 +23,7 @@ namespace lobster {
 struct DeclChecker {
     SymbolTable &st;
     NativeRegistry &natreg;
+    Parser &parser;
     set<GUDT *> fields_completed;
     unordered_map<string_view, vector<Function *>> function_scopes;
     vector<Function *> function_stack;
@@ -30,7 +31,7 @@ struct DeclChecker {
     set<Function *> default_args_walked;
     set<GUDT *> field_defaults_walked;
 
-    DeclChecker(SymbolTable &st, NativeRegistry &natreg) : st(st), natreg(natreg) {}
+    DeclChecker(Parser &parser) : st(parser.st), natreg(parser.natreg), parser(parser) {}
 
     // Errors don't stop this pass: they get collected (see Lex::Report), and every check
     // below is one whose failure leaves the declarations usable as they are. The typechecker
@@ -277,6 +278,18 @@ struct DeclChecker {
         call.cand_function = FindLexical(call.name, call.ns);
         call.cand_native = FindNativeNS(call.name, call.ns);
         call.cand_field = st.FieldUse(call.name);
+        // A plain call that can only be a constructor names its type even in a body that
+        // never gets typechecked. The typechecker handles calls that still have a choice.
+        if (auto f = call.cand_function; f && f->is_constructor_of && !call.fromdot &&
+            !call.cand_native && !call.CallsVariable()) {
+            auto owner = f->is_constructor_of;
+            bool accepts_args = false;
+            for (; f; f = f->sibf) {
+                if (f->is_constructor_of != owner) break;
+                accepts_args |= f->TakesArgs(call.Arity());
+            }
+            if (!f && accepts_args) parser.WarnConstructorType(call, owner);
+        }
         if (call.fromdot) {
             auto global = FindLexical(call.name, {});
             if (global != call.cand_function) call.cand_hidden = global;

@@ -517,6 +517,7 @@ struct GenericCall : List {
     bool fromdot;
     bool noparens;
     bool super;
+    size_t type_use_scope = 0;  // For the type a constructor call names, see WarnConstructorType.
     vector<UnTypeRef> specializers;
     // What `name` can possibly refer to, resolved by the declchecker: the
     // lexically visible function with this name (its sibf chain holds the

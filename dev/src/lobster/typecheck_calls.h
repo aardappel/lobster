@@ -1466,6 +1466,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 r = nc->TypeCheck(ASTChecker(), reqret, {});
             } else if (sel) {
                 auto f = sel->f;
+                parser.WarnConstructorType(node, f->is_constructor_of);
                 SubFunction *usf = sel->rsf;
                 if (sel->needs_self) {
                     auto [wse, wsf] = find_self_arg(f);
