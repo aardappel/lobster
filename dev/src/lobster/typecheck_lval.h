@@ -228,7 +228,10 @@ struct TypeCheckLval : virtual TypeCheckLocations {
         }
         nn->TypeCheck(ASTChecker(), reqret, parent_bound);
         auto &bound = node.fvd->spec.bound;
-        if (!bound.Null() && bound->ReadOnly()) nn->exptype = st.AddConst(nn->exptype);
+        // The annotation qualifies reads. A store must fit the caller's actual variable.
+        if (!node.written && !bound.Null() && bound->ReadOnly()) nn->exptype = st.AddConst(nn->exptype);
+        if (node.written && !node.fvd->spec.field && node.fvd->spec.sid->id->constant)
+            Error(node, "variable ", node.fvd->name, " is constant");
         delete &node;
         return nn;
     }

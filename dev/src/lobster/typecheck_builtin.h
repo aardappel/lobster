@@ -268,14 +268,18 @@ struct TypeCheckBuiltin : virtual TypeCheckLocations {
                         SubType(node.children[sa], argtypes[sa], ArgName(sa), node.nf->name,
                                 variance(node.nf->args[sa]));
                     }
-                    SubType(c,
-                            bound_of(
-                               node.nf->args[sa].vttype->t == V_VECTOR && argtypes[sa]->t == V_VECTOR && argtype->t != V_VECTOR
-                                ? argtypes[sa]->sub
-                                : argtypes[sa]),
-                            ArgName(i),
-                            node.nf->name,
-                            variance(arg));
+                    auto target = argtypes[sa];
+                    if (node.nf->args[sa].vttype->t == V_VECTOR && target->t == V_VECTOR &&
+                        argtype->t != V_VECTOR) target = target->Element();
+                    if (arg.reads_only && !node.nf->args[sa].reads_only &&
+                        argtype->t == V_VECTOR && c->exptype->t == V_VECTOR &&
+                        target->t == V_VECTOR) {
+                        // append_into copies the elements to the writable destination. Each
+                        // element must fit that destination with its own const qualifiers.
+                        SubTypeT(c->exptype->Element(), target->Element(), *c, ArgName(i), node.nf->name);
+                    } else {
+                        SubType(c, bound_of(target), ArgName(i), node.nf->name, variance(arg));
+                    }
                     // Stop these generic params being turned into any by SubType below.
                     typed = true;
                 }

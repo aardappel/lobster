@@ -206,25 +206,26 @@ struct TypeCheckFunctions : virtual TypeCheckLocations {
     }
 
     void CheckExplicitFreeVarSid(ExplicitFreeVar *fvd, SpecIdent *sid, TypeRef type, bool checkfields, Node &context) {
+        auto check_type = [&](TypeRef actual) {
+            auto bound = fvd->spec.bound;
+            if (bound.Null()) return;
+            if (actual->ReadOnly()) bound = st.AddConst(bound);
+            if (!ConvertsTo(actual, bound, CF_NONE))
+                Error(context, "explicit free variable ", Q(fvd->name),
+                      " has type ", TypeName(actual));
+        };
         if (sid->id->name == fvd->name) {
             fvd->spec.sid = sid;
-            if (!fvd->spec.bound.Null()) {
-                if (!ConvertsTo(st.Unqualified(fvd->spec.sid->type), fvd->spec.bound, CF_NONE))
-                    Error(context, "explicit free variable ", Q(fvd->name),
-                        " has type ", TypeName(fvd->spec.sid->type));
-            }
+            check_type(sid->type);
         } else if (checkfields && IsUDT(type->t)) {
             auto udt = type->udt;
             for (auto [i, field] : enumerate(udt->g.fields)) {
                 if (field.id->name == fvd->name) {
                     fvd->spec.sid = sid;
                     fvd->spec.field = field.id;
-                    if (!fvd->spec.bound.Null()) {
-                        if (!ConvertsTo(st.Unqualified(udt->sfields[i].type), fvd->spec.bound,
-                                        CF_NONE))
-                            Error(context, "explicit free variable ", Q(fvd->name),
-                                " has type ", TypeName(udt->sfields[i].type));
-                    }
+                    auto actual = udt->sfields[i].type;
+                    if (type->ReadOnly() && actual->ConstWithHolder()) actual = st.AddConst(actual);
+                    check_type(actual);
                     return;
                 }
             }

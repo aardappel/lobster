@@ -579,6 +579,8 @@ struct CodeGenLval : virtual CodeGenBase {
                 append(cb, "    ", StageArray(k), "[", j, "] = ", Read(l), ";\n");
             }
             base = StageArray(k);
+        } else if (f_lval_kind == LVK_NUMPTR) {
+            base = cat("(", IType(), " *)lv");
         } else {
             base = LvalPtr();
         }

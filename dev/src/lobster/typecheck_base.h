@@ -754,9 +754,9 @@ struct TypeCheckBase {
                 goto error;
             for (auto [i, arg] : enumerate(sf->args)) {
                 // Specialize to the function type, if requested.
-                if (!sf->parent->istype) {
+                if (!sf->parent->istype && !sf->typechecked) {
                     auto given = sf->overload->givenargs[i];
-                    if (!sf->typechecked && st.IsGeneric(given)) {
+                    if (st.IsGeneric(given)) {
                         arg.spec_type = (*args)[i].spec_type;
                         if (given->ReadOnly()) arg.spec_type = st.AddConst(arg.spec_type);
                     } else {

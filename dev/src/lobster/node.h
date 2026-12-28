@@ -402,11 +402,13 @@ struct IdentRef : Node {
 
 struct FreeVarRef : Node {
     ExplicitFreeVar *fvd;
+    bool written = false;
     FreeVarRef(const Line &ln, ExplicitFreeVar *_fvd)
         : Node(ln), fvd(_fvd) {}
     void Dump(string &sd) const { sd += fvd->name; }
     bool EqAttr(const Node *o) const {
-        return fvd == ((FreeVarRef *)o)->fvd;
+        auto fv = (FreeVarRef *)o;
+        return fvd == fv->fvd && written == fv->written;
     }
     SHARED_SIGNATURE(FreeVarRef, "free variable", false)
 };

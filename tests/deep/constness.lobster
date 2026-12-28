@@ -105,6 +105,9 @@ def constness_tests():
     test_eq((ccall() xs: xs[1]), 6)
     test_eq((ccall() (xs:[int]): xs[0]), 5)
     test_eq(cfreevar_caller([ 1 ]), 2)
+    def nested_free() [items:[const CBase]]: return items[0].get()
+    def nested_caller(items:[const CBase]): return nested_free()
+    test_eq(nested_caller([ CBase { x: 8 } ]), 8)
 
     // What gets made from a const value is new, so isn't const.
     let copied = cglobal.copy()
@@ -175,6 +178,9 @@ def constness_tests():
     crows_copy.push([])
     test_eq(crows_copy.length + crows.length, 5)
     test_eq(cgrid([ cglobal ]), 6)
+    let saved = []::const [int]
+    saved.append_into(crows_const)
+    test_seq(saved[0], [ 1 ])
     test_eq(copt(holder), 1)
     let counts = dictionary<string, int>(8)
     counts.set("a", 5)
@@ -276,6 +282,21 @@ def constness_tests():
         "cannot modify contents of `b`")
 
     // What is const stays const.
+    err("const rows = [ [ 1 ] ]\nlet dst = []::[int]\ndst.append_into(rows)",
+        "requires type `[int]`, got `const [int]`")
+    err("def store() [xs:const [int]]: xs = g\ndef k():\n    var xs = [ 1 ]\n    store()\nk()",
+        "requires type `[int]`, got `const [int]`")
+    err("def store() [xs]: xs = [ 2 ]\ndef k():\n    const xs = [ 1 ]\n    store()\nk()",
+        "variable xs is constant")
+    err("""
+        def ft(xs:const [int]) -> int
+        def k(f:ft): return f(g)
+        let add = fn(xs:[int]):
+            xs.push(1)
+            xs.length
+        print add([ 1 ])
+        print k(add)
+        """, "requires type `ft(xs:const [int]) -> int`")
     err("let v:[int] = g", "`definition` (initializer argument) requires type `[int]`, got `const [int]`")
     err("H \{ v: g \}", "requires type `[int]`, got `const [int]`")
     err("let v = [ A \{\} ]\nv.push(a)", "requires type `A`, got `const A`")

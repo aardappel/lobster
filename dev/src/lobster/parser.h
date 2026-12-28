@@ -1571,17 +1571,35 @@ struct Parser {
         return dest;
     }
 
-    // Replaces the variables in the expression of an array size that are constants by the
-    // expressions they are initialized with.
-    static void InlineConstants(Node *&n) {
+    // Fold each file-scope constant mentioned in a size once, even when several other
+    // constants are defined in terms of it. A binding being visited has no value yet.
+    using SizeConstants = map<Ident *, pair<ValueType, VTValue>>;
+    static void InlineConstants(Node *&n, SizeConstants &constants) {
         if (auto idr = Is<IdentRef>(n)) {
             auto id = idr->sid->id;
             if (!id->constant || !id->toplevel_initializer) return;
-            auto init = id->toplevel_initializer->Clone(true);
+            auto [it, added] = constants.try_emplace(id, V_VOID, VTValue());
+            auto &[type, val] = it->second;
+            if (added) {
+                auto init = id->toplevel_initializer->Clone(true);
+                InlineConstants(init, constants);
+                type = init->ConstVal(nullptr, val);
+                delete init;
+                if (!id->giventype.Null() && id->giventype->t == V_FLOAT && type == V_INT) {
+                    val = VTValue((double)val.i);
+                    type = V_FLOAT;
+                }
+            }
+            Node *value;
+            if (type == V_INT) value = new IntConstant(n->line, val.i);
+            else if (type == V_FLOAT) value = new FloatConstant(n->line, val.f);
+            else if (type == V_NIL) value = new Nil(n->line, nullptr);
+            else return;
             delete n;
-            n = init;
+            n = value;
+            return;
         }
-        for (size_t i = 0; i < n->Arity(); i++) InlineConstants(n->Children()[i]);
+        for (size_t i = 0; i < n->Arity(); i++) InlineConstants(n->Children()[i], constants);
     }
 
     // The `[N]` behind an element type.
@@ -1596,7 +1614,8 @@ struct Parser {
         auto errors_before = lex.num_errors;
         auto size = ParseOpExp();
         ExpectClosing(T_RIGHTBRACKET);
-        InlineConstants(size);
+        SizeConstants constants;
+        InlineConstants(size, constants);
         VTValue val;
         auto t = size->ConstVal(nullptr, val);
         delete size;
@@ -1923,6 +1942,8 @@ struct Parser {
     Node *Modify(Node *e) {
         if (auto idr = Is<IdentRef>(e)) {
             idr->sid->id->Assign(lex);
+        } else if (auto fv = Is<FreeVarRef>(e)) {
+            fv->written = true;
         }
         return e;
     }

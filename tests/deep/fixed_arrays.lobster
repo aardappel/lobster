@@ -14,7 +14,8 @@ enum FASize:
     fa_size = 3
 
 let fa_n = 2
-let fa_table = int[fa_n * 2 + 1] { 1, 10, 100, 1000, 10000 }
+let fa_alias = fa_n
+let fa_table = int[fa_alias * 2 + 1] { 1, 10, 100, 1000, 10000 }
 
 struct FAStruct:
     id:int
@@ -244,6 +245,13 @@ def fixed_arrays_tests():
     for(3) i: m[i] = m[i] * 0.0 + i
     test_eq(m[1][3] + m[2][0], 3.0)
     test_eq(fa_const_sum(FAConst {}), 3)
+    let points = FAGrid<int2> { { int2 { 1, 2 } } }
+    let rows = [ points.cells ]
+    for(2) i:
+        points.cells[i][i] += 3
+        rows[0][i][i] += 4
+    test_eq(points.cells[0].x + points.cells[1].y, 9)
+    test_eq(rows[0][0].x + rows[0][1].y, 11)
 
     // Elements of any other type.
     var ms = FAMixed[4] { fa_mixed(0), fa_mixed(1), fa_mixed(2), fa_mixed(3) }
@@ -348,6 +356,7 @@ def fixed_arrays_tests():
     guard not vm_compiled_mode()
 
     // The size.
+    expect_errors("let n:float = 2\nreturn int[n] \{\}", [ "array size must be an integer constant" ])
     expect_errors("let a = int[0] \{\}\nreturn a.length", [ "array size must be from 1 to 256, not 0" ])
     expect_errors("let a = int[257] \{\}\nreturn a.length", [ "array size must be from 1 to 256, not 257" ])
     expect_errors("var n = 3\nn++\nlet a = int[n] \{\}\nreturn a.length", [ "array size must be an integer constant" ])
