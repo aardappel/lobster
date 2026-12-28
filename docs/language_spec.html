@@ -931,27 +931,33 @@ parameter's given type structurally against the argument's type: through
 <code>[..]</code>, <code>..?</code> and <code>..[N]</code> wrappers (the
 latter for the same <code>N</code> only), and through the type arguments
 of a generic type (where the argument may be a subtype whose superclass
-is the generic type instantiated). A type variable that no argument
-determines is an error ("cannot implicitly bind type variable"). Inside
-the specialization the variable is the bound type: usable in
-<code>nil::T</code>, <code>[]::T</code>, <code>T {}</code>,
-<code>x is T</code>, annotations and type arguments. A generic type's
-variables are in scope in its field types and defaults, its superclass
-arguments and its methods. <code>G&lt;A, B&gt;</code> written anywhere
-with the same arguments is one type; a named specialization
-<code>class N = G&lt;A, B&gt;</code> is that same type under a second
-name. A generic type may be subclassed with its type arguments passed on
-(<code>class S&lt;T&gt; : G&lt;T&gt;</code>) or fixed
-(<code>class S : G&lt;int&gt;</code>).</p>
+is the generic type instantiated). The first argument to give a type
+variable a type binds it, except that an integer literal (such as
+<code>0</code> or <code>-1</code>) does not bind one that a later
+argument binds to <code>float</code>, but converts to it: for
+<code>f&lt;T&gt;(a:T, b:T)</code>, <code>f(0, 1.5)</code> makes
+<code>T</code> a <code>float</code> just like <code>f(1.5, 0)</code>
+does. A type variable that no argument determines is an error ("cannot
+implicitly bind type variable"). Inside the specialization the variable
+is the bound type: usable in <code>nil::T</code>, <code>[]::T</code>,
+<code>T {}</code>, <code>x is T</code>, annotations and type arguments.
+A generic type's variables are in scope in its field types and defaults,
+its superclass arguments and its methods. <code>G&lt;A, B&gt;</code>
+written anywhere with the same arguments is one type; a named
+specialization <code>class N = G&lt;A, B&gt;</code> is that same type
+under a second name. A generic type may be subclassed with its type
+arguments passed on (<code>class S&lt;T&gt; : G&lt;T&gt;</code>) or
+fixed (<code>class S : G&lt;int&gt;</code>).</p>
 <h3 id="conversions">Conversions</h3>
 <p>A value of type S <em>converts</em> to a type T (is accepted where T
 is expected) under these rules; "with coercion" marks conversions that
 change the value's representation and are only applied where stated:</p>
 <ol type="1">
 <li>S and T are the same type.</li>
-<li>T is <code>float</code> and S is <code>int</code> (with coercion; an
-integer literal converted this way gets a warning). Not any enum
-type.</li>
+<li>T is <code>float</code> and S is <code>int</code> (with coercion).
+Not any enum type. An integer literal converts at compile time, so
+wherever this conversion applies <code>2</code> is the same as
+<code>2.0</code>.</li>
 <li>T is plain <code>int</code> and S is an enum type (an enum converts
 to <code>int</code>, not the reverse, and not to another enum). T is
 <code>int</code> and S is a typeid (with coercion).</li>

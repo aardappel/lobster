@@ -231,7 +231,17 @@ element can be a value of one of the following types:</p>
 <li><p>default boolean values <code>true</code> and <code>false</code>
 (same as <code>1</code> and <code>0</code>)</p></li>
 </ul></li>
-<li><p><code>float</code> : an IEEE floating point number</p></li>
+<li><p><code>float</code> : an IEEE floating point number. Constructed
+using:</p>
+<ul>
+<li><p>floating point constants : <code>1.5</code></p></li>
+<li><p>anything of type <code>int</code>, where a <code>float</code> is
+expected. So a whole number needs no <code>.0</code>:
+<code>let x:float = 1</code>, <code>float3 { 0, 1, 0.5 }</code>,
+<code>v * 2</code>. But without anything to say otherwise
+<code>let x = 1</code> is an <code>int</code>, and <code>1 / 2</code> is
+an integer division.</p></li>
+</ul></li>
 <li><p>a function value, can be called just like normal functions. See
 below.</p></li>
 </ul></li>

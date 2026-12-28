@@ -22,8 +22,9 @@
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
     /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
     pre > code.sourceCode { white-space: pre; position: relative; }
-    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
     pre > code.sourceCode > span:empty { height: 1.2em; }
     .sourceCode { overflow: visible; }
     code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -188,6 +189,9 @@ function call. In the untyped case above, it would specialize
 <code>add</code> for <code>(float, int)</code> arguments, and the
 coercion to <code>float</code> (required by <code>+</code>) would now
 happen inside the function.</p>
+<p>An integer literal does not insist on being an <code>int</code>:
+<code>add(1, 1.5)</code> makes <code>T</code> a <code>float</code> as
+well, even though the literal comes first.</p>
 <p>You can even specify the generic type explicitly, for example
 <code>add&lt;float&gt;(1, 1)</code> would actually coerce both arguments
 ahead of time. If the function has multiple generic arguments, you don't
