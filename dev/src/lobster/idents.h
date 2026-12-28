@@ -2125,7 +2125,9 @@ struct SymbolTable {
     }
 
     size_t CheckUDTSameTypeRec(UDT &cudt, TypeRef &sametype, size_t slot, size_t rec) {
-        for (size_t i = 0; i < cudt.sfields.size(); i++) {
+        // Every element of a fixed-size array has the same type, including nested arrays.
+        auto n = cudt.g.array_len && !cudt.sfields.empty() ? size_t(1) : cudt.sfields.size();
+        for (size_t i = 0; i < n; i++) {
             // Can't use Union here since it will bind variables, use simplified
             // alternative:
             auto ftype = cudt.sfields[i].type;
@@ -2484,12 +2486,12 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
     if (numslots >= 0) return true;
     if (depth > 16) return false;  // Simple protection against recursive references.
     if (family_root) return st.LayoutFamily(*family_root, depth);
-    int size = 0;
+    int64_t size = 0;
     // How many bits of the last slot the fields stored in part of it (see SField::bits) use
     // up, 64 when the last slot is a whole field, or when there is none yet.
     int lastbits = 64;
     for (auto &sfield : sfields) {
-        sfield.slot = size;
+        sfield.slot = (int)size;
         sfield.bitoff = 0;
         if (sfield.type.Null()) {
             // Field type still to be inferred, can only be reached in
@@ -2505,7 +2507,7 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
             // declaration order, so the program decides which of them get the bits
             // left over (a field never straddles two slots).
             if (lastbits + sfield.bits <= 64) {
-                sfield.slot = size - 1;
+                sfield.slot = (int)size - 1;
                 sfield.bitoff = lastbits;
                 lastbits += sfield.bits;
             } else {
@@ -2516,8 +2518,21 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
             size++;
             lastbits = 64;
         }
+        if (size > INT_MAX) {
+            st.lex.Report(cat("inline layout of ", Q(name), " exceeds ", INT_MAX, " slots"),
+                          &g.line);
+            // A width for typechecking to continue with. No code is generated after the error.
+            numslots = 1;
+            return true;
+        }
     }
-    numslots = size;
+    if (UDTTypeTableEntries(size) > INT_MAX) {
+        st.lex.Report(cat("runtime type table exceeds ", INT_MAX, " entries at ", Q(name)),
+                      &g.line);
+        numslots = 1;
+        return true;
+    }
+    numslots = (int)size;
     return true;
 }
 

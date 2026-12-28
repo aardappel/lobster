@@ -211,6 +211,11 @@ struct TypeInfo {
     bool IsAbstractFamilyStruct() const { return IsFamilyStruct() && !elemtypes[0].defval; }
 };
 
+inline int64_t UDTTypeTableEntries(int64_t slots) {
+    return (int64_t)(offsetof(TypeInfo, elemtypes) / sizeof(type_elem_t)) +
+           slots * (int64_t)(sizeof(TIField) / sizeof(type_elem_t));
+}
+
 struct Value;
 struct LString;
 struct LVector;

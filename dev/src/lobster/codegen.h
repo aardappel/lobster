@@ -52,6 +52,21 @@ struct CodeGen final : CodeGenBuiltin, CodeGenTypeTable, CodeGenOps, CodeGenRefC
             string &c_codegen)
         : CodeGenBase(*this, _p, _st, opts) {
         node_context.push_back(parser.root);
+        // A concrete type has one runtime descriptor even when nothing constructs it.
+        // Check the layouts together before expanding any of them into per-slot metadata.
+        int64_t udt_entries = 0;
+        for (auto udt : st.udttable) {
+            if (!udt->ComputeSizes(st))
+                Error(cat("struct ", Q(udt->name), " cannot be self-referential"), udt->g.line);
+            if (parser.lex.num_errors) return;
+            if (udt->g.is_abstract) continue;
+            udt_entries += UDTTypeTableEntries(udt->numslots);
+            if (udt_entries > INT_MAX) {
+                Error(cat("runtime type table exceeds ", INT_MAX, " entries at ", Q(udt->name)),
+                      udt->g.line);
+                return;
+            }
+        }
         udt_type_offsets.resize(st.udttable.size(), (type_elem_t)-1);
         udt_nil_type_offsets.resize(st.udttable.size(), (type_elem_t)-1);
         AssignSubtypeIDs();
@@ -144,7 +159,6 @@ struct CodeGen final : CodeGenBuiltin, CodeGenTypeTable, CodeGenOps, CodeGenRefC
         // being serialized, without carrying a separate maximum out of the parser.
         ser_ids.resize(1, (type_elem_t)-1);
         for (auto udt : st.udttable) {
-            udt->ComputeSizes(st);
             if (!udt->g.is_abstract) {
                 // We generate a type table for every UDT regardless of whether it is referred to
                 // anywhere, for example (sub)classes may be constructed by deserializing them and

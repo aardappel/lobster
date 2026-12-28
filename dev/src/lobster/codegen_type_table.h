@@ -25,9 +25,6 @@ struct CodeGenTypeTable : virtual CodeGenBase {
     map<small_vector<type_elem_t, 3>, type_elem_t> default_aggregate_lookup;
     map<vector<type_elem_t>, type_elem_t> packed_fields_lookup;
 
-    const int ti_num_udt_fields = 12;
-    const int ti_num_udt_per_field = 4;
-
     CodeGenTypeTable() {}
 
     // Where in the type table the entries from `begin` to `end` are, which go at its end the
@@ -301,16 +298,20 @@ struct CodeGenTypeTable : virtual CodeGenBase {
                                                  : udt_type_offsets)[udt->idx];
                 if (typeinfo >= 0)
                     return typeinfo;
-                typeinfo = (type_elem_t)type_table.size();
                 // Reserve space, so other types can be added afterwards safely.
                 assert(udt->numslots >= 0);
                 // The root of an abstract struct family also lists the family's members,
                 // by family index, see TypeInfo::FamilyMembers.
                 auto root = udt->family_root;
                 auto family_size = root == udt ? root->subtype_dfs_end - root->subtype_dfs + 1 : 0;
-                auto ttsize = (udt->numslots * ti_num_udt_per_field) + ti_num_udt_fields +
-                              family_size;
-                type_table.insert(type_table.end(), ttsize, (type_elem_t)0);
+                auto ttsize = UDTTypeTableEntries(udt->numslots) + family_size;
+                if (ttsize > INT_MAX - (int64_t)type_table.size()) {
+                    Error(cat("runtime type table exceeds ", INT_MAX, " entries at ", Q(udt->name)),
+                          udt->g.line);
+                    return typeinfo = TYPE_ELEM_ANY;
+                }
+                typeinfo = (type_elem_t)type_table.size();
+                type_table.insert(type_table.end(), (size_t)ttsize, (type_elem_t)0);
                 tt.push_back((type_elem_t)udt->idx);
                 tt.push_back((type_elem_t)udt->numslots);
                 // A vtable is only of use to a value that carries its dynamic type, which
