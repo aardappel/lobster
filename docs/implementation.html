@@ -22,8 +22,9 @@
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
     /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
     pre > code.sourceCode { white-space: pre; position: relative; }
-    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
     pre > code.sourceCode > span:empty { height: 1.2em; }
     .sourceCode { overflow: visible; }
     code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -330,6 +331,11 @@ replaced entirely by functions that use a different rendering system.
 You can turn Lobster into a console-only language in one step by simply
 removing the engine folder from the project.</p></li>
 </ul>
+<p>If all you want is to call an existing library that has a C interface
+and comes as a shared library, you may not need any C++: see functions
+of C libraries in the <a href="language_reference.html">language
+reference</a>. That does not work for functions that take callbacks, or
+structs by value.</p>
 <p>You can always run Lobster with the <code>--gen-builtins-html</code>
 option to get an overview of all functions currently added to the system
 (the current list is <a
@@ -382,6 +388,9 @@ all possible lobster types. If you specify specific types (such as
 been typechecked and guaranteed to be that type, such that you can
 directly access the component (e.g. <code>.ival()</code>) without
 checking the type (you'll get an assert if you get this wrong).</p>
+<p>If a function does not modify a vector or object it is passed, add a
+<code>c</code> to that argument's type (<code>A]*c</code>), which allows
+it to be called with a <code>const</code> one.</p>
 <p>As you can see, even the help text is included in the declaration, so
 everything related to the function is in one location.</p>
 <p>Important is dealing with memory management: by default, you

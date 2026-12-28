@@ -22,8 +22,9 @@
     }
     .display.math{display: block; text-align: center; margin: 0.5rem auto;}
     /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
     pre > code.sourceCode { white-space: pre; position: relative; }
-    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
     pre > code.sourceCode > span:empty { height: 1.2em; }
     .sourceCode { overflow: visible; }
     code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -115,9 +116,10 @@ starting with <code>//</code></p></li>
 <li><p>Operator tokens are
 <code>( ) [ ] { } : , &amp; | + ++ += - -- -= * *= / /= % %= == != &lt; &gt; &lt;= &gt;= &lt;- = ? . -&gt; ^ &lt;&lt; &gt;&gt;</code></p></li>
 <li><p>Strings delimited by <code>"</code> and character constants with
-<code>'</code> using escape codes <code>\n \t \r \" \' \ \x</code>
-(followed by 2 hex digits, e.g. <code>\xFF</code> is the character with
-value 255). Alternatively, strings can be enclosed in triple-quotes
+<code>'</code> using escape codes <code>\n \t \r \" \' \ \0 \x</code>
+(<code>\0</code> is a zero byte, <code>\x</code> is followed by 2 hex
+digits, e.g. <code>\xFF</code> is the character with value 255).
+Alternatively, strings can be enclosed in triple-quotes
 (<code>"""</code>) and may then contain any characters verbatim,
 including new-lines, quotes, and escape codes (which are all left
 untouched).</p></li>
@@ -125,11 +127,14 @@ untouched).</p></li>
 constant (e.g. <code>123</code>) or hex digits with a leading
 <code>0x</code> (e.g. <code>0xABADCAFE</code>) or digits with a single
 <code>.</code> (e.g. <code>.1</code> or <code>1.</code> or
-<code>1.1</code>) to indicate a floating point constant.</p></li>
+<code>1.1</code>) and/or an exponent (e.g. <code>1e6</code> or
+<code>2.5e-3</code>) to indicate a floating point constant. A
+<code>_</code> between two digits makes long numbers easier to read:
+<code>1_000_000</code>, <code>0xFFFF_0000</code>.</p></li>
 <li><p>Identifiers made from alpha-numeric characters and the
 <code>_</code> (except no digits for the first character).</p></li>
 <li><p>Keywords:
-<code>nil return class struct import int float string any void def fn is from program private resource enum enum_flags typeof var let pakfile switch case default out_of_range namespace not and or attribute if for while super constructor guard abstract union member member_frame static static_frame attribute operator</code></p></li>
+<code>nil return class struct import int float string any void def fn is from program private resource extern enum enum_flags typeof typeid var let pakfile switch case default out_of_range namespace not and or attribute if for while super constructor guard defer abstract union member member_frame static static_frame attribute operator</code></p></li>
 <li><p>Linefeed is whitespace if it follows a token that indicates an
 incomplete expression (such as <code>+</code> or <code>,</code>) and an
 actual token otherwise (used to separate lists of expressions inside a
@@ -153,15 +158,15 @@ level difference. <code>[rule]</code> Means optional.</p>
 <code>from</code> ] ( string_constant | ( [ <code>.</code> ] ident ...
 <code>.</code> ) ) | [ <code>private</code> ] ( functiondef | class |
 vardef | enumdef ) | <code>guard</code> condexp [ <code>:</code> body ]
-| expstat | attrdef</p>
+| <code>defer</code> <code>:</code> body | expstat | attrdef</p>
 <p>class = ( <code>class</code> | <code>struct</code> ) ident (
 <code>=</code> ident specializers | [ generics ] <code>:</code> [ ident
 [ specializers ] ] indlist( ident [ <code>:</code> type ] [
 <code>=</code> exp ] | functiondef ) )</p>
 <p>specializers = <code>&lt;</code> list( type ) <code>&gt;</code></p>
 <p>generics = <code>&lt;</code> list( ident ) <code>&gt;</code></p>
-<p>vardef = ( <code>var</code> | <code>let</code> ) list( ident [
-<code>:</code> type ] ) <code>=</code> opexp</p>
+<p>vardef = ( <code>var</code> | <code>let</code> | <code>const</code> )
+list( ident [ <code>:</code> type ] ) <code>=</code> opexp</p>
 <p>enumdef = ( <code>enum</code> | <code>enum_flags</code> ) ident
 <code>:</code> indlist( ident [ <code>=</code> integer_constant ] )</p>
 <p>functiondef = ( <code>def</code> | <code>constructor</code> ) ident [
@@ -172,10 +177,11 @@ body</p>
 <p>args = [ list( ident [ ( <code>:</code> | <code>::</code> ) type ] [
 <code>=</code> exp ] ) ]</p>
 <p>body = ( expstat | indent stats dedent )</p>
-<p>type = <code>int</code> | <code>float</code> | <code>string</code> |
-<code>[</code> type <code>]</code> | <code>resource</code>
-<code>&lt;</code> ident <code>&gt;</code> | <code>void</code> | ident [
-specializers ]</p>
+<p>type = [ <code>const</code> ] ( <code>int</code> | <code>float</code>
+| <code>string</code> | <code>[</code> type <code>]</code> |
+<code>resource</code> <code>&lt;</code> ident <code>&gt;</code> |
+<code>void</code> | ident [ specializers ] ) | type <code>[</code> opexp
+<code>]</code></p>
 <p>call = [ specializers ] <code>(</code> [ list( exp ) ] <code>)</code>
 [ block [ <code>fn</code> block … ] ]</p>
 <p>expstat = exp | <code>return</code> ( [ list( opexp ) ] ) [
@@ -185,11 +191,11 @@ exp <code>:</code> body | <code>while</code> exp <code>:</code> body</p>
 <p>exp = opexp [ ( <code>=</code> | <code>+=</code> | <code>-=</code> |
 <code>*=</code> | <code>/=</code> | <code>%=</code> ) exp ]</p>
 <p>opexp = unary [ ( <code>*</code> | <code>/</code> | <code>%</code> ||
-<code>+</code> | <code>-</code> || <code>&lt;</code> | <code>&gt;</code>
-| <code>&gt;=</code> | <code>&lt;=</code> || <code>==</code> |
-<code>!=</code> || <code>&amp;</code> | <code>|</code> |
-<code>and</code> | <code>or</code> | ^ | <code>&lt;&lt;</code> |
-<code>&gt;&gt;</code>) unary ]</p>
+<code>+</code> | <code>-</code> || <code>&lt;&lt;</code> |
+<code>&gt;&gt;</code> || <code>&amp;</code> || ^ || <code>|</code> ||
+<code>&lt;</code> | <code>&gt;</code> | <code>&gt;=</code> |
+<code>&lt;=</code> || <code>==</code> | <code>!=</code> ||
+<code>and</code> || <code>or</code> ) unary ]</p>
 <p>unary = ( <code>-</code> | <code>++</code> | <code>--</code> | ~ |
 <code>not</code> ) unary | deref</p>
 <p>deref = factor [ <code>[</code> exp <code>]</code> | <code>.</code>
@@ -263,7 +269,8 @@ or <code>mesh</code>, the availability of these depends on what engine
 functionality is linked in to Lobster, see
 <code>builtin_functions_reference.html</code> for what functions create
 and use these resources. Their lifetime is managed by the language much
-like other reference types above.</p></li>
+like other reference types above. You can declare your own for the
+pointers of a C library, see functions of C libraries below.</p></li>
 </ul></li>
 </ul>
 <p>Lobster does not have a built-in boolean type, though it does have a
@@ -277,7 +284,9 @@ are true.</p>
 <p>The vector and <code>class</code> types are the only mutable objects
 (can change after creation), and have reference semantics (multiple
 values can refer to the same object in memory, and thus changes can be
-observed from each).</p>
+observed from each). A type may be prefixed with <code>const</code> to
+say they won't be changed thru this value, see <a
+href="#const">below</a>.</p>
 <h2 id="user-defined-types">User Defined Types</h2>
 <p>The <code>class</code> and <code>struct</code> keywords allow you to
 define a user defined type. For example:</p>
@@ -328,34 +337,66 @@ struct with such fields is what treats all fields as one numeric type:
 vector math (<code>pixel + pixel</code>), indexing it like a vector
 (<code>p[i]</code>), and passing it to builtins that take a numeric
 struct.</p>
+<h3 id="fixed-size-arrays">Fixed-size arrays</h3>
+<p><code>T[N]</code> is an array of <code>N</code> values of type
+<code>T</code>. Unlike a vector (<code>[T]</code>), which is an object
+of its own that can grow, it is like a <code>struct</code> with
+<code>N</code> fields that you access by index: stored in-line in
+whatever it is part of, and copied by value.</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> creature:</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    resist <span class="op">=</span> <span class="dt">float</span>[<span class="dv">4</span>] { <span class="fl">1.0</span> }     <span class="co">// All 4 elements are 1.0</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    counts <span class="op">=</span> <span class="dt">int</span>[<span class="dv">3</span>] {}            <span class="co">// All 0</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    parts:<span class="dt">string</span>?[<span class="dv">2</span>] <span class="op">=</span> {}         <span class="co">// All nil</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    lod:<span class="dt">float</span>[<span class="dv">3</span>]                  <span class="co">// To be given when constructing one</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> c <span class="op">=</span> creature { lod: { <span class="fl">10.0</span>, <span class="fl">20.0</span>, <span class="fl">40.0</span> } }</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>c.resist[<span class="dv">2</span>] <span class="op">=</span> <span class="fl">0.5</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>c.resist <span class="op">*=</span> <span class="fl">0.9</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span>(c.lod) dist, i: <span class="bu">print</span> <span class="st">&quot;{i}: {dist}&quot;</span></span></code></pre></div>
+<p>You construct one with a value per element, a single value for all of
+them, or nothing for the default value of the type. The size is part of
+the type, and has to be a constant (a number, an enum value or a
+<code>let</code> variable that is one, or an expression with those). A
+function that should work for any size leaves out the type of its
+argument, and uses <code>a.length</code>.</p>
+<p>An array of numbers does what other structs of numbers do: math (with
+another array of the same type, or a single number), comparisons, and
+being passed to builtins that take 1 to 4 numbers. The type of the
+elements can be anything though, including other arrays:
+<code>float[4][3]</code> is an array of 3 <code>float[4]</code>, whose
+elements are <code>m[row][column]</code>.</p>
+<p>Since it is copied by value, an array is best kept small when passed
+to functions (each element is an argument), and a function that is to
+modify one needs to return it, or be given the object it is in.</p>
 <h3 id="generic-udts">Generic UDTs</h3>
 <p>The above example uses ints directly, but you can also define types
 more generically, and then define named specializations of them:</p>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> vec2<span class="op">&lt;</span>T<span class="op">&gt;</span>:</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    x:T</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    y:T</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">int2</span> <span class="op">=</span> vec2<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">float2</span> <span class="op">=</span> vec2<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> vec2<span class="op">&lt;</span>T<span class="op">&gt;</span>:</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    x:T</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    y:T</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">int2</span> <span class="op">=</span> vec2<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">float2</span> <span class="op">=</span> vec2<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span></span></code></pre></div>
 <h3 id="constructors">Constructors</h3>
 <p>You construct values of these types you use a similar syntax:</p>
-<div class="sourceCode" id="cb4"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> v <span class="op">=</span> <span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">0</span> }</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> v <span class="op">=</span> <span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">0</span> }</span></code></pre></div>
 <p>(Or use <code>float2 { 1, 0 }</code> /
 <code>vec2&lt;bool&gt; { true, false }</code> to explicitly pick a
 different specialization).</p>
-<div class="sourceCode" id="cb5"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">float2</span>:</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="fl">0.0</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    y <span class="op">=</span> <span class="fl">0.0</span></span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="dt">float2</span>:</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="fl">0.0</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    y <span class="op">=</span> <span class="fl">0.0</span></span></code></pre></div>
 <p>Additionally, you may specify default values, if these are given,
 then these values are not arguments to the constructor, e.g.
 <code>float2 {}</code>.</p>
 <p>For more complex structs, you can use field names as "tags" in a
 constructor call, for example:</p>
-<div class="sourceCode" id="cb6"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">float2</span> { x: <span class="fl">1.0</span>, y: <span class="fl">2.0</span> }</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">float2</span> { x: <span class="fl">1.0</span>, y: <span class="fl">2.0</span> }</span></code></pre></div>
 <p>Besides being more readable, it allows you to specify the fields in
 any order, and to override fields that have defaults.</p>
 <p>The constructor type may also be omitted, in contexts where that type
@@ -375,15 +416,15 @@ unions</h3>
 <p>To declare a type whose only purpose is to serve as a superclass for
 other types and is not to be instantiated, declare it with
 <code>abstract</code>:</p>
-<div class="sourceCode" id="cb7"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">class</span> Node</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">class</span> Node</span></code></pre></div>
 <p>These are great for the "discriminated union" use cases: if you
 <code>switch</code> on a type like this you'll get errors if not all
 sub-classes are covered.</p>
 <p>Similarly, you can do the same with structs, if you want an in-line
 copied discriminated union:</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">struct</span> Value</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">struct</span> Value</span></code></pre></div>
 <p>This kind of <code>struct</code> automatically includes a type field
 that is inaccessible to the programmer but allows it to participate in
 <code>switch</code> and <code>is</code> constructs, and function dynamic
@@ -399,17 +440,17 @@ treat it like a class with sub-classes
 (<code>attribute serializable</code> is allowed on the sub-structs).</p>
 <p><code>union class</code> is syntactic sugar for a compact declaration
 of this discriminated union use case, instead of writing:</p>
-<div class="sourceCode" id="cb9"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">class</span> Foo</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Bar : Foo</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    b:<span class="dt">int</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Baz : Foo</span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    f:<span class="dt">float</span></span></code></pre></div>
-<p>You can also write the equivalent:</p>
 <div class="sourceCode" id="cb10"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">union</span> <span class="kw">class</span> Foo:</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    Bar(b:<span class="dt">int</span>)</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    Baz(f:<span class="dt">float</span>)</span></code></pre></div>
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">abstract</span> <span class="kw">class</span> Foo</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Bar : Foo</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    b:<span class="dt">int</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Baz : Foo</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    f:<span class="dt">float</span></span></code></pre></div>
+<p>You can also write the equivalent:</p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">union</span> <span class="kw">class</span> Foo:</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    Bar(b:<span class="dt">int</span>)</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    Baz(f:<span class="dt">float</span>)</span></code></pre></div>
 <p>Similarly, <code>union struct</code> declares an
 <code>abstract struct</code> with its sub-structs.</p>
 <h2 id="operators">Operators</h2>
@@ -421,32 +462,62 @@ fast.</p>
 <h3 id="assignment-and-definition">Assignment and Definition</h3>
 <p>The assignment operators simply copies the value on the right hand
 side into the variable or vector index on the left hand side:</p>
-<div class="sourceCode" id="cb11"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>v[<span class="dv">0</span>] <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>v.x <span class="op">=</span> <span class="dv">1</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>v[<span class="dv">0</span>] <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>v.x <span class="op">=</span> <span class="dv">1</span></span></code></pre></div>
 <p>All variables must already have been declared, or this will result in
 an error. <code>var</code> defines and assigns in one go, and requires
 the variable to not have been declared yet in this scope.
 <code>let</code> does the same for variables which cannot be modified
 afterwards:</p>
-<div class="sourceCode" id="cb12"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> b <span class="op">=</span> <span class="dv">1</span></span></code></pre></div>
 <div class="sourceCode" id="cb13"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> d, e <span class="op">=</span> <span class="dv">1</span>, <span class="dv">2</span></span></code></pre></div>
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> b <span class="op">=</span> <span class="dv">1</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> d, e <span class="op">=</span> <span class="dv">1</span>, <span class="dv">2</span></span></code></pre></div>
 <p>As you can see in the last 2 lines, all of these operators also allow
 multiple values to be assigned at once (see also multiple return values
 below).</p>
+<h3 id="const">const</h3>
+<p><code>let</code> says a variable will always refer to the same vector
+or object, but the contents of that can still be changed.
+<code>const</code> says those will not be changed either, or at least
+not thru this variable:</p>
+<div class="sourceCode" id="cb15"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> [ <span class="dv">1</span>, <span class="dv">2</span> ]</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>a.push(<span class="dv">3</span>)      <span class="co">// ok</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="kw">const</span> b <span class="op">=</span> a</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>b.push(<span class="dv">4</span>)      <span class="co">// error</span></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> b[<span class="dv">2</span>]     <span class="co">// 3</span></span></code></pre></div>
+<p>It is also part of types, which is most useful for the arguments of a
+function, to say (and have checked) that it only reads them:</p>
+<div class="sourceCode" id="cb16"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">total_hp</span>(monsters:<span class="kw">const</span> [Monster]):</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">sum</span>(<span class="cf">map</span>(monsters): _.hp)</span></code></pre></div>
+<p>A function that doesn't say so can be called with a
+<code>const</code> value just the same, as long as it doesn't change it:
+like for generic types, the compiler checks this for each kind of
+argument the function is actually called with. So there is no need to
+sprinkle <code>const</code> thru all your code before you can use it
+anywhere. What you do need it for is wherever you want to store such a
+value, like in a field (<code>names:const [string]</code>).</p>
+<p>A <code>const</code> object also doesn't allow its vectors to be
+modified, since those are usually part of what the object is (you can't
+add something to a <code>const</code> dictionary, for example). Other
+objects it refers to can be, unless those have a <code>const</code> type
+themselves.</p>
+<p>A bonus of not being able to add elements is that a
+<code>const [Super]</code> can also be a <code>[Sub]</code>.</p>
 <h3 id="indexing">Indexing</h3>
 <p>As indicated, square brackets can be used to index into vectors, and
 similarly <code>.</code> can dereference fields of a <code>class</code>
 or <code>struct</code>. These may be chained arbitrarily.</p>
 <p>You may even use a vector as index, e.g.</p>
-<div class="sourceCode" id="cb14"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> mat <span class="op">=</span> [ [ <span class="dv">1</span>, <span class="dv">2</span> ],  [ <span class="dv">3</span>, <span class="dv">4</span> ] ]</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> pos <span class="op">=</span> <span class="dt">int2</span> { <span class="dv">0</span>, <span class="dv">1</span> }</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> mat[pos]</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> mat <span class="op">=</span> [ [ <span class="dv">1</span>, <span class="dv">2</span> ],  [ <span class="dv">3</span>, <span class="dv">4</span> ] ]</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> pos <span class="op">=</span> <span class="dt">int2</span> { <span class="dv">0</span>, <span class="dv">1</span> }</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> mat[pos]</span></code></pre></div>
 <p>This prints <code>3</code>, and is a convenient shortcut for
 <code>mat[pos.y][pos.x]</code>. Note how it uses the last element to
 index with first, this is because in code and other places 2d arrays are
@@ -458,8 +529,23 @@ usually most naturally thought of as row-major.</p>
 They also work on structs containing ints or floats with either another
 struct or a single int or float. These structs must be the same
 type.</p>
-<div class="sourceCode" id="cb15"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">2</span> } <span class="op">*</span> <span class="dt">int2</span> { <span class="dv">4</span>, <span class="dv">5</span> }  <span class="co">// results in int2 { 4, 10 }</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">2</span> } <span class="op">*</span> <span class="dt">int2</span> { <span class="dv">4</span>, <span class="dv">5</span> }  <span class="co">// results in int2 { 4, 10 }</span></span></code></pre></div>
+<p>On two ints, <code>/</code> rounds towards zero, and <code>%</code>
+never gives a negative number: the result is always from <code>0</code>
+up to (not including) the divisor. So <code>i % xs.length</code> is a
+valid index into <code>xs</code> for any <code>i</code>, and
+<code>pos % size</code> a valid grid position for any
+<code>pos</code>:</p>
+<div class="sourceCode" id="cb19"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="op">-</span><span class="dv">1</span> <span class="op">%</span> <span class="dv">10</span>                     <span class="co">// 9</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="dt">int2</span> { <span class="op">-</span><span class="dv">1</span>, <span class="dv">12</span> } <span class="op">%</span> <span class="dv">10</span>        <span class="co">// int2 { 9, 2 }</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>div_euclid(<span class="op">-</span><span class="dv">1</span>, <span class="dv">10</span>)          <span class="co">// -1, the division that goes with %: position 9 in tile -1.</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="op">-</span><span class="dv">1</span> <span class="op">/</span> <span class="dv">10</span>                     <span class="co">// 0</span></span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>rem(<span class="op">-</span><span class="dv">1</span>, <span class="dv">10</span>)                 <span class="co">// -1, the remainder that goes with /, which is what % is in C.</span></span></code></pre></div>
+<p>If either side is a <code>float</code>, the result of <code>%</code>
+has the sign of the left side instead (<code>-1.0 % 10.0</code> is
+<code>-1.0</code>), like <code>fmod</code> in C.</p>
 <p>All 5 also have have a combined assignment operator version,
 <code>+= -= *= /= %=</code>, which are implemented to have exactly the
 same effect as their expanded form, e.g. <code>a += 1</code> is always
@@ -475,7 +561,11 @@ as the binary version.</p>
 <code>--</code> work either as prefix (increment, return new value) and
 as postfix (increment, return old value) on any lvalues.</p>
 <p>Bitwise operators <code>&amp; | ^ ~ &lt;&lt; &gt;&gt;</code> behave
-like they do in any other language.</p>
+like they do in any other language. From higher to lower precedence they
+are <code>&lt;&lt; &gt;&gt;</code>, <code>&amp;</code>, <code>^</code>
+and <code>|</code>, all below <code>+ -</code> but, unlike in C, above
+the comparison operators, so <code>flags &amp; mask == mask</code> needs
+no parentheses.</p>
 <h3 id="comparison-and-logical-operators">Comparison and Logical
 Operators</h3>
 <p>The next lower level of precedence are the comparison operators
@@ -489,13 +579,16 @@ compare <em>by reference</em>, i.e they will give true only if both
 sides refer to the same object (<em>object identity</em>). To test for
 <em>structural identity</em> instead, use the built-in function
 <code>equal</code>.</p>
-<p>The logical operators <code>and</code> and <code>or</code> are the
-next lower level of precedence, and both short-circuit:
-<code>a or b</code> returns <code>a</code> if it is not a false value
-(one of <code>0 0.0 nil</code>), and <code>b</code> otherwise.
+<p>The logical operators <code>and</code> and, below it, <code>or</code>
+have the lowest precedence, so <code>a or b and c</code> means
+<code>a or (b and c)</code>. Both short-circuit: <code>a or b</code>
+returns <code>a</code> if it is not a false value (one of
+<code>0 0.0 nil</code>), and <code>b</code> otherwise.
 <code>a and b</code> returns <code>a</code> if it is a false value,
 <code>b</code> otherwise. The unary operator <code>not</code> turns
-false values into <code>1</code> and others into <code>0</code>.</p>
+false values into <code>1</code> and others into <code>0</code>. It
+binds tighter than <code>and</code> and <code>or</code>, but looser than
+all others: <code>not a == b</code> means <code>not (a == b)</code>.</p>
 <p>The <code>is</code> operator returns true if the left hand side value
 is of the type specified on the right, e.g. <code>x is float</code>. For
 a class, a value of any of its subclasses also matches, consistent with
@@ -509,8 +602,8 @@ values</em>.</p>
 <h3 id="named-functions">Named Functions</h3>
 <p>Named functions can be declared at any scope level (may be local),
 like so:</p>
-<div class="sourceCode" id="cb16"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">name</span>(arg1, arg2): body</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">name</span>(arg1, arg2): body</span></code></pre></div>
 <p><code>body</code> can either be a single expression, or, most
 commonly, an indentation (start of code on the next line further than
 the previous line, in this case the <code>def</code> keyword), and then
@@ -518,10 +611,10 @@ any number of expressions on their own line separated by linefeeds,
 until a de-dedentation occurs (return to the indentation level of the
 parent, in this case again the <code>def</code> keyword). It is an error
 to de-dedent less than the parent level. For example:</p>
-<div class="sourceCode" id="cb17"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">name</span>(arg1, arg2):</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    exp1</span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>    exp2</span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">name</span>(arg1, arg2):</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    exp1</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>    exp2</span></code></pre></div>
 <p>The return value of a function is determined by its
 <code>return</code> statements (see below) or <code>void</code> (no
 return value) otherwise, except for anonymous functions, which don't
@@ -539,26 +632,39 @@ system</a>).</p>
 <p>You can use :: instead of : for typed class/struct arguments, which
 allows you to access all fields / functions of that object directly,
 without having to prefix them with the argument name, e.g.:</p>
-<div class="sourceCode" id="cb18"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">magnitude</span>(v::<span class="dt">float2</span>): <span class="cf">return</span> <span class="bu">sqrt</span>(x <span class="op">*</span> x <span class="op">+</span> y <span class="op">*</span> y)</span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">magnitude</span>(v::<span class="dt">float2</span>): <span class="cf">return</span> <span class="bu">sqrt</span>(x <span class="op">*</span> x <span class="op">+</span> y <span class="op">*</span> y)</span></code></pre></div>
 <p>You can also leave out the <code>v::float2</code> entirely if you
 define this function as part of a <code>class</code> /
 <code>struct</code> definition of type <code>float2</code> (see above).
 Both types of definition are equivalent.</p>
 <p>You can specify an explicit return type, like so:</p>
-<div class="sourceCode" id="cb19"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(a:<span class="dt">int</span>, b:<span class="dt">int</span>) <span class="op">-&gt;</span> <span class="dt">float</span>: <span class="cf">return</span> a <span class="op">+</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(a:<span class="dt">int</span>, b:<span class="dt">int</span>) <span class="op">-&gt;</span> <span class="dt">float</span>: <span class="cf">return</span> a <span class="op">+</span> b</span></code></pre></div>
 <p>This is typically not necessary, but may be helpful when coercing to
 a more general type.</p>
+<p>A function that is only still there for existing code to call can be
+marked as such, with an optional message:</p>
+<div class="sourceCode" id="cb24"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">old_name</span>(x):</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">attribute</span> deprecated <span class="op">=</span> <span class="st">&quot;use new_name&quot;</span></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> new_name(x)</span></code></pre></div>
+<p>It works like before, but each place that calls it now gets a
+warning: <code>`old_name` is deprecated: use new_name</code>. The same
+attribute in the body of a <code>class</code> or <code>struct</code>
+warns about each place that names the type.</p>
 <h3 id="function-calls">Function calls</h3>
 <p>Functions can be called as part of an expression with a similar
-syntax to its definition, e.g. <code>name(1, 2)</code>. Alternatively,
-you may use the <code>.</code> notation to place the first argument
-ahead of the call, for example <code>1.name(2)</code>. If you are using
-the <code>.</code> notation with a function that has just one argument,
-the <code>()</code> may be omitted, <code>v.length</code> being a common
-example. You are encouraged to only do this for simple functions that
-return a property of the argument, and don't modify the argument.</p>
+syntax to its definition, e.g. <code>name(1, 2)</code>. When arguments
+(or the parameters of a definition) are spread over multiple lines, the
+last one may be followed by a <code>,</code> too, just like in a vector
+or object constructor. Alternatively, you may use the <code>.</code>
+notation to place the first argument ahead of the call, for example
+<code>1.name(2)</code>. If you are using the <code>.</code> notation
+with a function that has just one argument, the <code>()</code> may be
+omitted, <code>v.length</code> being a common example. You are
+encouraged to only do this for simple functions that return a property
+of the argument, and don't modify the argument.</p>
 <p>Optionally, you may also call functions without any parentheses at
 all, e.g. <code>print "hi!"</code>. This is only allowed for known
 functions (that are not ambiguous with variables) that have 1 expression
@@ -571,11 +677,11 @@ call syntax.</p>
 <h3 id="function-values">Function Values</h3>
 <p>You can also create anonymous (nameless) functions as values. In the
 most general case, this has the syntax:</p>
-<div class="sourceCode" id="cb20"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> f <span class="op">=</span> <span class="kw">fn</span>(a:type, n:type): body</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> f <span class="op">=</span> <span class="kw">fn</span>(a:type, n:type): body</span></code></pre></div>
 <p>Or, if you are not specifying any types:</p>
-<div class="sourceCode" id="cb21"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> f <span class="op">=</span> <span class="kw">fn</span> a, b: body</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> f <span class="op">=</span> <span class="kw">fn</span> a, b: body</span></code></pre></div>
 <p>You call these just like any other function, e.g.
 <code>f(1, 2)</code>. You currently must call them using a variable (not
 any expression, not even a field).</p>
@@ -585,16 +691,16 @@ Lobster has a special syntax for this situation that is meant to mimic
 control structures in other languages. Any function call may be followed
 by one or more function values, where the <code>fn</code> keyword is
 omitted:</p>
-<div class="sourceCode" id="cb22"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>) i: <span class="bu">print</span>(i)</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>) i: <span class="bu">print</span>(i)</span></code></pre></div>
 <p>Here, the function <code>g</code> is called with 2 arguments, the
 first is <code>10</code>, and the second is the function value
 <code>fn i: print(i)</code> (as before, we left out the the
 <code>()</code> around the arguments). Lobster allows yet further
 simplification of the syntax:</p>
-<div class="sourceCode" id="cb23"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>): <span class="bu">print</span>(_)</span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>g <span class="dv">10</span>: <span class="bu">print</span> _</span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>): <span class="bu">print</span>(_)</span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>g <span class="dv">10</span>: <span class="bu">print</span> _</span></code></pre></div>
 <p>You may use anonymous arguments, which are variable names starting
 with an <code>_</code> that will automatically be declared as arguments
 for you. If you use multiple such arguments (e.g. <code>_a</code> and
@@ -618,11 +724,11 @@ see "Explicit Returns" below.</p>
 <p>Though not recommend (as readability suffers), it is even possible to
 pass multiple function values to a function, but then every function
 value except the first can't omit the <code>fn</code> keyword:</p>
-<div class="sourceCode" id="cb24"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>) i:</span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> i</span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="kw">fn</span>:</span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;reached the end&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>g(<span class="dv">10</span>) i:</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> i</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="kw">fn</span>:</span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;reached the end&quot;</span></span></code></pre></div>
 <p>For example, to pass an additional function to do something special
 at the end of an iteration.</p>
 <p>Writing your own functions that take function values is the key to
@@ -631,14 +737,14 @@ any code into something that has no redundancy yet is easy to create,
 use and modify.</p>
 <p>Typically, to write a function that takes a function value argument,
 simply use an argument with no type:</p>
-<div class="sourceCode" id="cb25"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">twice</span>(f):</span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span>(<span class="dv">2</span>): f()</span></code></pre></div>
+<div class="sourceCode" id="cb30"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">twice</span>(f):</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span>(<span class="dv">2</span>): f()</span></code></pre></div>
 <p>Sometimes, you may want to be explicit about the function type. You
 can declare new function types, and then use them as a type:</p>
-<div class="sourceCode" id="cb26"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">function_type</span>(i:<span class="dt">int</span>) <span class="op">-&gt;</span> <span class="dt">int</span></span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">g</span>(f:function_type): <span class="cf">return</span> <span class="dv">1</span> <span class="op">+</span> f(<span class="dv">2</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb31"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">function_type</span>(i:<span class="dt">int</span>) <span class="op">-&gt;</span> <span class="dt">int</span></span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">g</span>(f:function_type): <span class="cf">return</span> <span class="dv">1</span> <span class="op">+</span> f(<span class="dv">2</span>)</span></code></pre></div>
 <p>Besides enforcing the type of function that can be passed (which
 makes for more readable errors when it fails), it also forces the
 function passed to not be inlined (which may reduce code-bloat if
@@ -664,12 +770,12 @@ shouldn't be using those in game-like contexts anyway ;)</p>
 <h3 id="explicit-returns">Explicit Returns</h3>
 <p>Using <code>return</code> you return from the closest lexically
 enclosing named function, e.g.:</p>
-<div class="sourceCode" id="cb27"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">find</span>(list, x):</span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> list:</span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> x <span class="op">==</span> _:</span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">true</span></span>
-<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="cn">false</span></span></code></pre></div>
+<div class="sourceCode" id="cb32"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">find</span>(list, x):</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> list:</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> x <span class="op">==</span> _:</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="cn">true</span></span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="cn">false</span></span></code></pre></div>
 <p><code>find</code>'s return value is <code>false</code> unless the
 nested <code>return</code> gets evaluated, and then it becomes
 <code>true</code>. Importantly, <code>return true</code> is an
@@ -687,7 +793,9 @@ of helper functions without having to pass it back through all
 intermediate functions, such as when writing a parser. This is a simple
 form of exception handling, that is also powerful enough to allow you to
 implement fully general exception handling in Lobster code, see
-<code>exception.lobster</code>.</p>
+<code>exception.lobster</code>. A function that needs to clean something
+up even when it is returned past like this can use <code>defer</code>,
+see below.</p>
 <p>You can use the keyword <code>program</code> instead of a function
 name to force returning from the entire program.</p>
 <p>If you need to return from a function value with an explicit return,
@@ -696,9 +804,9 @@ instead.</p>
 <h3 id="multiple-return-values">Multiple Return Values</h3>
 <p>return can specify more than one value to be returned, which can then
 be received by the multiple assignment syntax introduced above:</p>
-<div class="sourceCode" id="cb28"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">m</span>(): <span class="cf">return</span> <span class="dv">1</span>, <span class="dv">2</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a, b <span class="op">=</span> m()</span></code></pre></div>
+<div class="sourceCode" id="cb33"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">m</span>(): <span class="cf">return</span> <span class="dv">1</span>, <span class="dv">2</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a, b <span class="op">=</span> m()</span></code></pre></div>
 <p>All return statements for any function must all return the same
 number of return values.</p>
 <p>When <code>m</code> returns multiple values, they get assigned to
@@ -709,8 +817,8 @@ variables than there are return values, this is an error.</p>
 expressions can return multiple values in other contexts too, but there
 may need to be placed in parentheses to disambiguate them from other
 uses of <code>,</code>:</p>
-<div class="sourceCode" id="cb29"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> x, y <span class="op">=</span> <span class="cf">if</span> foo: m() <span class="cf">else</span>: (<span class="dv">1</span>, <span class="dv">2</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb34"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> x, y <span class="op">=</span> <span class="cf">if</span> foo: m() <span class="cf">else</span>: (<span class="dv">1</span>, <span class="dv">2</span>)</span></code></pre></div>
 <h3 id="scope">Scope</h3>
 <p>Functions and variables declared there-in always obey lexical scope:
 any use of a variable always refers to the closest enclosing definition
@@ -731,23 +839,23 @@ to regular functions and variables.</p>
 <h3 id="explicit-free-variables">Explicit Free Variables</h3>
 <p>You can access free variables outside of their natural scope by
 declaring them explicitly, for example:</p>
-<div class="sourceCode" id="cb30"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">foo</span>(a, b) [c, d]:</span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    c <span class="op">=</span> a</span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    d <span class="op">=</span> b</span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> c <span class="op">=</span> <span class="dv">0</span></span>
-<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> d <span class="op">=</span> <span class="st">&quot;&quot;</span></span>
-<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>    foo(<span class="dv">1</span>, <span class="st">&quot;hello&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb35"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">foo</span>(a, b) [c, d]:</span>
+<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>    c <span class="op">=</span> a</span>
+<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>    d <span class="op">=</span> b</span>
+<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> c <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb35-6"><a href="#cb35-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> d <span class="op">=</span> <span class="st">&quot;&quot;</span></span>
+<span id="cb35-7"><a href="#cb35-7" aria-hidden="true" tabindex="-1"></a>    foo(<span class="dv">1</span>, <span class="st">&quot;hello&quot;</span>)</span></code></pre></div>
 <p>Which is pretty much identical to the more familiar:</p>
-<div class="sourceCode" id="cb31"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> c <span class="op">=</span> <span class="dv">0</span></span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> d <span class="op">=</span> <span class="st">&quot;&quot;</span></span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">foo</span>(a, b):</span>
-<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>        c <span class="op">=</span> a</span>
-<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a>        d <span class="op">=</span> b</span>
-<span id="cb31-7"><a href="#cb31-7" aria-hidden="true" tabindex="-1"></a>    foo(<span class="dv">1</span>, <span class="st">&quot;hello&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb36"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> c <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> d <span class="op">=</span> <span class="st">&quot;&quot;</span></span>
+<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">foo</span>(a, b):</span>
+<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a>        c <span class="op">=</span> a</span>
+<span id="cb36-6"><a href="#cb36-6" aria-hidden="true" tabindex="-1"></a>        d <span class="op">=</span> b</span>
+<span id="cb36-7"><a href="#cb36-7" aria-hidden="true" tabindex="-1"></a>    foo(<span class="dv">1</span>, <span class="st">&quot;hello&quot;</span>)</span></code></pre></div>
 <p>With the only difference that the former is of course more flexible
 in code structure, as <code>foo</code> can be used from more contexts.
 You may refer to both variables and members that are in scope in the
@@ -764,11 +872,11 @@ compile time or runtime.</p>
 <p>You can define these overloads anywhere, either as part of a class,
 or outside of them, regardless of whether you wrote the original class.
 For example:</p>
-<div class="sourceCode" id="cb32"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(a::A): <span class="cf">return</span> <span class="dv">1</span></span>
-<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(b::B): <span class="cf">return</span> <span class="dv">2</span></span>
-<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(c::C): <span class="cf">return</span> <span class="dv">3</span></span>
-<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(i:<span class="dt">int</span>): <span class="cf">return</span> <span class="dv">4</span></span></code></pre></div>
+<div class="sourceCode" id="cb37"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(a::A): <span class="cf">return</span> <span class="dv">1</span></span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(b::B): <span class="cf">return</span> <span class="dv">2</span></span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(c::C): <span class="cf">return</span> <span class="dv">3</span></span>
+<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>(i:<span class="dt">int</span>): <span class="cf">return</span> <span class="dv">4</span></span></code></pre></div>
 <p>(as we note above, using <code>::</code> instead of <code>:</code>
 merely means all fields of that type become directly available, saving
 you having to type <code>a.</code>, but is otherwise equivalent.)</p>
@@ -791,9 +899,9 @@ less calls result in dynamic dispatch than in other languages.</p>
 since they don't have a sub-class relation to any other type.</p>
 <p>Defining these functions can also be done "in line" in a class
 declaration, like so:</p>
-<div class="sourceCode" id="cb33"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> A:</span>
-<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">f</span>(): <span class="cf">return</span> <span class="dv">1</span></span></code></pre></div>
+<div class="sourceCode" id="cb38"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> A:</span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">f</span>(): <span class="cf">return</span> <span class="dv">1</span></span></code></pre></div>
 <p>This definition of <code>f</code> for <code>A</code> is entirely
 equivalent to the one above, except the name of the first argument is
 now <code>this</code> instead of <code>a</code> above.</p>
@@ -813,31 +921,31 @@ specialization (see <a href="type_checker.html">type system</a>),
 meaning you can generate multiple versions of a polymorphic call that do
 different things. Simply leave out the type of any arguments beyond the
 first:</p>
-<div class="sourceCode" id="cb34"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> A:</span>
-<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">g</span>(c): <span class="cf">return</span> c <span class="op">+</span> <span class="dv">1</span></span>
-<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> B : A</span>
-<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">g</span>(c): <span class="cf">return</span> c <span class="op">+</span> <span class="dv">2</span></span>
-<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>x : A <span class="op">=</span> B {}  <span class="co">// Type is A, but dynamic value is a B!</span></span>
-<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="bu">assert</span> x.g(<span class="st">&quot;hi&quot;</span>) <span class="op">==</span> <span class="st">&quot;hi2&quot;</span></span>
-<span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a><span class="bu">assert</span> x.g(<span class="dv">3</span>) <span class="op">==</span> <span class="dv">5</span></span></code></pre></div>
+<div class="sourceCode" id="cb39"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> A:</span>
+<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">g</span>(c): <span class="cf">return</span> c <span class="op">+</span> <span class="dv">1</span></span>
+<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> B : A</span>
+<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">g</span>(c): <span class="cf">return</span> c <span class="op">+</span> <span class="dv">2</span></span>
+<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a>x : A <span class="op">=</span> B {}  <span class="co">// Type is A, but dynamic value is a B!</span></span>
+<span id="cb39-6"><a href="#cb39-6" aria-hidden="true" tabindex="-1"></a><span class="bu">assert</span> x.g(<span class="st">&quot;hi&quot;</span>) <span class="op">==</span> <span class="st">&quot;hi2&quot;</span></span>
+<span id="cb39-7"><a href="#cb39-7" aria-hidden="true" tabindex="-1"></a><span class="bu">assert</span> x.g(<span class="dv">3</span>) <span class="op">==</span> <span class="dv">5</span></span></code></pre></div>
 <p>Here, the call to <code>g</code> is dynamically dispatched for
 <code>A</code> or <code>B</code>, but choosing the <code>int</code> or
 <code>string</code> specialization is entirely static.</p>
 <p>You can force calling a superclass method with the <code>super</code>
 keyword:</p>
-<div class="sourceCode" id="cb35"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> B : A</span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">f</span>(): <span class="cf">return</span> <span class="dv">1</span> <span class="op">+</span> <span class="cf">super</span> f()</span></code></pre></div>
+<div class="sourceCode" id="cb40"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> B : A</span>
+<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">f</span>(): <span class="cf">return</span> <span class="dv">1</span> <span class="op">+</span> <span class="cf">super</span> f()</span></code></pre></div>
 <p>That <code>f()</code> is statically dispatched to call
 <code>A</code>'s version of <code>f</code> (or its superclass, if it
 doesn't have one).</p>
 <p>You can also "dynamic dispatch" with <code>switch</code> ! You can
 use class names as switch cases:</p>
-<div class="sourceCode" id="cb36"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="cf">switch</span> x:</span>
-<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> A: <span class="bu">print</span> x.field_in_a</span>
-<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> B: <span class="bu">print</span> x.field_in_b</span></code></pre></div>
+<div class="sourceCode" id="cb41"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="cf">switch</span> x:</span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> A: <span class="bu">print</span> x.field_in_a</span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> B: <span class="bu">print</span> x.field_in_b</span></code></pre></div>
 <p>As you can see, the type of variable switched on will be "upgraded"
 to the type matched, so you can access its fields.</p>
 <p>switches on types are "exhaustive", meaning if you don't use a
@@ -849,6 +957,17 @@ present, the most specific case will always be used. It is a good idea
 to make superclasses <code>abstract</code> for use with
 <code>switch</code>, that way you may omit a case for them, causing all
 their subclasses to need their own case.</p>
+<p>A case may also list several types that are to be handled the
+same:</p>
+<div class="sourceCode" id="cb42"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a><span class="cf">switch</span> x:</span>
+<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> A, B: <span class="bu">print</span> <span class="st">&quot;nothing to do&quot;</span></span>
+<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">case</span> C: <span class="bu">print</span> x.field_in_c</span></code></pre></div>
+<p>Each type counts as if it had a case of its own. Inside such a case,
+<code>x</code> is only "upgraded" to the closest superclass the types
+have in common, so just the fields and methods of that are available,
+even if <code>A</code> and <code>B</code> happen to both have a field of
+the same name.</p>
 <p>The actual implementation use vtables much like the above dynamic
 dispatch, so is similar in speed too.</p>
 <p>You can write <code>::</code> after the typename to be able to access
@@ -856,10 +975,10 @@ all fields in the case's body without dereferencing, e.g. the above
 first case becomes <code>case A:: print field_in_a</code>. Or, you can
 use a pattern matching style syntax and write
 <code>case A(f): print f</code> if you want to be able to give your own
-names to fields. All 3 forms are equivalent. Pattern variables name the
-fields in declaration order (inherited ones first), you may give fewer
-names than there are fields, and <code>_</code> skips a field you don't
-need.</p>
+names to fields. All 3 forms are equivalent, though only the first can
+list several types. Pattern variables name the fields in declaration
+order (inherited ones first), you may give fewer names than there are
+fields, and <code>_</code> skips a field you don't need.</p>
 <h3
 id="functions-with-different-number-of-arguments-default-arguments.">Functions
 with different number of arguments / default arguments.</h3>
@@ -870,10 +989,10 @@ statically.</p>
 <p>Functions can even have default arguments, as long as the default
 arguments don't cause ambiguity with other functions of the same
 name:</p>
-<div class="sourceCode" id="cb37"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a:X, b, c <span class="op">=</span> x <span class="op">+</span> <span class="dv">1</span>): <span class="cf">return</span> c</span>
-<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a:Y, b, c <span class="op">=</span> x <span class="op">+</span> <span class="dv">1</span>): <span class="cf">return</span> c</span>
-<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a): <span class="cf">return</span> a</span></code></pre></div>
+<div class="sourceCode" id="cb43"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a:X, b, c <span class="op">=</span> x <span class="op">+</span> <span class="dv">1</span>): <span class="cf">return</span> c</span>
+<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a:Y, b, c <span class="op">=</span> x <span class="op">+</span> <span class="dv">1</span>): <span class="cf">return</span> c</span>
+<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">da</span>(a): <span class="cf">return</span> a</span></code></pre></div>
 <p>This defines 2 complete separate functions, one that has 3 arguments
 (and can be called with 2, since it has one default argument), and one
 with 1 argument. As you can see, since there is no overlap in number of
@@ -884,17 +1003,30 @@ exactly the same default arguments, if any.</p>
 <code>da(1, 2)</code> is exactly the same as writing
 <code>da(1, 2, x + 1)</code>. That's why you can even use variables in
 these default arguments, as long as they're in scope when called.</p>
+<p>It is also how a function can know where it was called from, using
+the builtins <code>src_file()</code> and <code>src_line()</code>, which
+give the file name and line they're on:</p>
+<div class="sourceCode" id="cb44"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">info</span>(msg, file <span class="op">=</span> src_file(), line <span class="op">=</span> src_line()):</span>
+<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;{file}({line}): {msg}&quot;</span></span>
+<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a>info(<span class="st">&quot;hello&quot;</span>)</span></code></pre></div>
+<p>This prints the location of the call to <code>info</code>, e.g.
+<code>game.lobster(4): hello</code>. They're constants, so this costs
+nothing beyond passing the arguments. The same goes for the default
+value of a field, which gives the location of the constructor that
+leaves it out.</p>
 <h3 id="operator-overloading.">Operator overloading.</h3>
 <p>You can overload what operators do on <code>class</code> and
 <code>struct</code> types, by writing a function that defines what the
 <code>operator</code> should do:</p>
-<div class="sourceCode" id="cb38"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> A:</span>
-<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>    x:<span class="dt">int</span></span>
-<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">operator</span><span class="op">+</span>(o:A): <span class="cf">return</span> A { x <span class="op">+</span> o.x }</span>
-<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">operator</span><span class="op">-</span>(): <span class="cf">return</span> A { <span class="op">-</span>x }</span>
-<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb38-6"><a href="#cb38-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> <span class="op">-</span> A { <span class="dv">2</span> } <span class="op">+</span> A { <span class="dv">3</span> }  <span class="co">// A { 1 }</span></span></code></pre></div>
+<div class="sourceCode" id="cb45"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> A:</span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>    x:<span class="dt">int</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">operator</span><span class="op">+</span>(o:A): <span class="cf">return</span> A { x <span class="op">+</span> o.x }</span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">operator</span><span class="op">-</span>(): <span class="cf">return</span> A { <span class="op">-</span>x }</span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> <span class="op">-</span> A { <span class="dv">2</span> } <span class="op">+</span> A { <span class="dv">3</span> }  <span class="co">// A { 1 }</span></span></code></pre></div>
 <p>You may currently overload: <code>+</code> <code>-</code>
 <code>*</code> <code>/</code> <code>%</code> <code>++</code>
 <code>--</code> <code>==</code> <code>!=</code> <code>&lt;</code>
@@ -923,22 +1055,22 @@ and Class member variables with function scope.</h3>
 <p>You may declare a (what appears to be) a local variable with the
 <code>member</code> keyword instead of <code>let</code>, which
 automatically stores it in the surrounding class:</p>
-<div class="sourceCode" id="cb39"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Foo:</span>
-<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">member</span> b <span class="op">=</span> <span class="dv">2</span></span>
-<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a>        b <span class="op">+=</span> a</span>
-<span id="cb39-6"><a href="#cb39-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb46"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Foo:</span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">member</span> b <span class="op">=</span> <span class="dv">2</span></span>
+<span id="cb46-5"><a href="#cb46-5" aria-hidden="true" tabindex="-1"></a>        b <span class="op">+=</span> a</span>
+<span id="cb46-6"><a href="#cb46-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> b</span></code></pre></div>
 <p>Calling <code>bar</code> will give different results each time, it
 really is almost the same as writing:</p>
-<div class="sourceCode" id="cb40"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Foo:</span>
-<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>    b <span class="op">=</span> <span class="dv">2</span></span>
-<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a>        b <span class="op">+=</span> a</span>
-<span id="cb40-6"><a href="#cb40-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb47"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Foo:</span>
+<span id="cb47-2"><a href="#cb47-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb47-3"><a href="#cb47-3" aria-hidden="true" tabindex="-1"></a>    b <span class="op">=</span> <span class="dv">2</span></span>
+<span id="cb47-4"><a href="#cb47-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb47-5"><a href="#cb47-5" aria-hidden="true" tabindex="-1"></a>        b <span class="op">+=</span> a</span>
+<span id="cb47-6"><a href="#cb47-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> b</span></code></pre></div>
 <p>The difference is that <code>b</code> is not available outside of
 <code>bar</code>, trying to access it will result in an error.</p>
 <p>But why would you want to do this, if it so similar? A small example
@@ -958,19 +1090,19 @@ that is declared inside a class (not a struct), restrictions that may be
 lifted in the future.</p>
 <p>You can do the same for functions outside of classes with the keyword
 <code>static</code>:</p>
-<div class="sourceCode" id="cb41"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static</span> b <span class="op">=</span> <span class="dv">2</span></span>
-<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>    b <span class="op">+=</span> a</span>
-<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb48"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static</span> b <span class="op">=</span> <span class="dv">2</span></span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>    b <span class="op">+=</span> a</span>
+<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> b</span></code></pre></div>
 <p>Which again is pretty much the same as writing:</p>
-<div class="sourceCode" id="cb42"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> b <span class="op">=</span> <span class="dv">2</span></span>
-<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
-<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a>    b <span class="op">+=</span> a</span>
-<span id="cb42-5"><a href="#cb42-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb49"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> b <span class="op">=</span> <span class="dv">2</span></span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">bar</span>():</span>
+<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>    b <span class="op">+=</span> a</span>
+<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> b</span></code></pre></div>
 <p>With again the main difference being that in the former,
 <code>b</code>'s scope is restricted to <code>bar</code>. This is not as
 useful as <code>member</code> because there is only ever one instance
@@ -984,19 +1116,19 @@ variable. Or rather, their state is persisted as long as frames keep
 using the state. It's like "immediate mode", but for state. For example
 using <code>static_frame</code> (<code>member_frame</code> works the
 same other than where the variable is stored):</p>
-<div class="sourceCode" id="cb43"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">foo</span>():</span>
-<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static_frame</span> b <span class="op">=</span> <span class="dv">0</span></span>
-<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> b<span class="op">++</span></span>
-<span id="cb43-4"><a href="#cb43-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb43-5"><a href="#cb43-5" aria-hidden="true" tabindex="-1"></a><span class="bu">gl.window</span>(<span class="st">&quot;foo&quot;</span>, <span class="dv">100</span>, <span class="dv">100</span>)</span>
-<span id="cb43-6"><a href="#cb43-6" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span> <span class="bu">gl.frame</span>():</span>
-<span id="cb43-7"><a href="#cb43-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static</span> a <span class="op">=</span> <span class="dv">0</span></span>
-<span id="cb43-8"><a href="#cb43-8" aria-hidden="true" tabindex="-1"></a>    a<span class="op">++</span></span>
-<span id="cb43-9"><a href="#cb43-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> a <span class="op">%</span> <span class="dv">4</span>:</span>
-<span id="cb43-10"><a href="#cb43-10" aria-hidden="true" tabindex="-1"></a>        foo()</span>
-<span id="cb43-11"><a href="#cb43-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
-<span id="cb43-12"><a href="#cb43-12" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span> <span class="st">&quot;/&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb50"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">foo</span>():</span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static_frame</span> b <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> b<span class="op">++</span></span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a><span class="bu">gl.window</span>(<span class="st">&quot;foo&quot;</span>, <span class="dv">100</span>, <span class="dv">100</span>)</span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span> <span class="bu">gl.frame</span>():</span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static</span> a <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>    a<span class="op">++</span></span>
+<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> a <span class="op">%</span> <span class="dv">4</span>:</span>
+<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a>        foo()</span>
+<span id="cb50-11"><a href="#cb50-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
+<span id="cb50-12"><a href="#cb50-12" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span> <span class="st">&quot;/&quot;</span></span></code></pre></div>
 <p>This will print an endless sequence of
 <code>0 1 2 / 0 1 2 / 0 1 2 / ..</code> until you close the window. Why
 is this special? Notice that <code>foo</code> didn't need to be told
@@ -1022,9 +1154,9 @@ want to do additional processing on the inputs where the mapping from
 inputs to fields in not 1:1.</p>
 <p>In that case you can declare a function with the keyword
 <code>constructor</code> instead of <code>def</code>:</p>
-<div class="sourceCode" id="cb44"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="kw">constructor</span> <span class="fu">Foo</span>(n:<span class="dt">int</span>):</span>
-<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Foo { <span class="cf">map</span>(n): <span class="dv">0</span>, <span class="cf">map</span>(n): <span class="dv">1</span> }</span></code></pre></div>
+<div class="sourceCode" id="cb51"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="kw">constructor</span> <span class="fu">Foo</span>(n:<span class="dt">int</span>):</span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Foo { <span class="cf">map</span>(n): <span class="dv">0</span>, <span class="cf">map</span>(n): <span class="dv">1</span> }</span></code></pre></div>
 <p>This function behaves like a normal function, except that it marks
 type <code>Foo</code> as having a constructor, and hence forth doesn't
 allow code outside of this function to be constructed using a plain
@@ -1045,6 +1177,66 @@ initialization (and that a function is called).</p>
 <p>You may create overloads for constructors much like regular
 functions, or even make them dynamically dispatch, as long as they all
 result in the given type.</p>
+<h3 id="functions-of-c-libraries">Functions of C libraries</h3>
+<p>You can call the functions of a shared library (a <code>.dll</code>
+or <code>.so</code>) that has a C interface by declaring them in an
+<code>extern</code> block, without writing any C++:</p>
+<div class="sourceCode" id="cb52"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="kw">extern</span> <span class="st">&quot;SDL3&quot;</span>, <span class="st">&quot;libSDL3.so.0&quot;</span>:</span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">resource</span> sdl_window</span>
+<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">SDL_Init</span>(flags:uint<span class="op">&lt;</span><span class="dv">32</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">bool</span></span>
+<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">SDL_CreateWindow</span>(title:<span class="dt">string</span>, w:<span class="dt">int</span><span class="op">&lt;</span><span class="dv">32</span><span class="op">&gt;</span>, h:<span class="dt">int</span><span class="op">&lt;</span><span class="dv">32</span><span class="op">&gt;</span>, flags:uint<span class="op">&lt;</span><span class="dv">64</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">resource</span><span class="op">&lt;</span>sdl_window<span class="op">&gt;</span>?</span>
+<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">SDL_DestroyWindow</span>(window:<span class="dt">resource</span><span class="op">&lt;</span>sdl_window<span class="op">&gt;</span>)</span>
+<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">delay</span>(ms:uint<span class="op">&lt;</span><span class="dv">32</span><span class="op">&gt;</span>) <span class="op">=</span> <span class="st">&quot;SDL_Delay&quot;</span></span>
+<span id="cb52-7"><a href="#cb52-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb52-8"><a href="#cb52-8" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> SDL_Init(<span class="bn">0x20</span>):</span>
+<span id="cb52-9"><a href="#cb52-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">let</span> window <span class="op">=</span> SDL_CreateWindow(<span class="st">&quot;Hello&quot;</span>, <span class="dv">640</span>, <span class="dv">480</span>, <span class="dv">0</span>):</span>
+<span id="cb52-10"><a href="#cb52-10" aria-hidden="true" tabindex="-1"></a>        delay(<span class="dv">1000</span>)</span>
+<span id="cb52-11"><a href="#cb52-11" aria-hidden="true" tabindex="-1"></a>        window.SDL_DestroyWindow</span></code></pre></div>
+<p>(SDL3 is only used as an illustration here: Lobster already comes
+with standard SDL3 bindings, so there is no need to declare your
+own.)</p>
+<p>These are ordinary functions, that you can give a different name than
+they have in the library with <code>=</code>, and typically
+<code>private</code> or in a namespace, with nicer functions built on
+top of them.</p>
+<p>What you need to get right is the types. An <code>int</code> or
+<code>float</code> is 64 bits wide in Lobster, which most of those in C
+are not, so here you always say how wide they are: a C <code>int</code>
+is <code>int&lt;32&gt;</code>, an <code>int64_t</code> is
+<code>int&lt;64&gt;</code>, a <code>size_t</code> is
+<code>uint&lt;64&gt;</code> and an <code>unsigned char</code> is
+<code>uint&lt;8&gt;</code>, a C <code>float</code> is
+<code>float&lt;32&gt;</code> and a <code>double</code> is
+<code>float&lt;64&gt;</code>. Leaving the width out is an error. A
+<code>string</code> is a <code>const char *</code>, which C may not hold
+on to, and a returned one is copied. For a pointer to anything else,
+declare a <code>resource</code>, which you can only pass back to the
+library. If a pointer can be null, add a <code>?</code>. Freeing what it
+points to remains up to you.</p>
+<p>If C wants to write to memory you pass it, give it a string of the
+right size made with <code>ensure_size</code>, and read the result with
+functions like <code>read_int32_le</code>. Never let it write to any
+other string, such as a constant:</p>
+<div class="sourceCode" id="cb53"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="kw">extern</span> <span class="st">&quot;ucrtbase&quot;</span>, <span class="st">&quot;libm.so.6&quot;</span>:</span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">frexp</span>(x:<span class="dt">float</span><span class="op">&lt;</span><span class="dv">64</span><span class="op">&gt;</span>, exp:<span class="dt">string</span>) <span class="op">-&gt;</span> <span class="dt">float</span><span class="op">&lt;</span><span class="dv">64</span><span class="op">&gt;</span>  <span class="co">// C: double frexp(double x, int *exp)</span></span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> exp <span class="op">=</span> <span class="st">&quot;&quot;</span>.ensure_size(<span class="dv">4</span>, <span class="dv">0</span>, <span class="dv">0</span>)</span>
+<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> frexp(<span class="fl">80.0</span>, exp)       <span class="co">// 0.625</span></span>
+<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> exp.read_int32_le(<span class="dv">0</span>)   <span class="co">// 7</span></span></code></pre></div>
+<p><strong>Nothing checks your declaration against the library</strong>:
+if it is wrong, you may get wrong values, or the program may crash,
+possibly much later. Copy the types from the header of the library with
+care.</p>
+<p>A name like <code>"SDL3"</code> becomes <code>SDL3.dll</code> or
+<code>libSDL3.so</code> depending on the platform, and is found like any
+library installed on the system. Libraries you ship with your program
+are best given relative to it, e.g. <code>"./steam_api64"</code>. When a
+platform has another name for the library, list both, and the first that
+is there gets used. The library is loaded as the program starts, which
+gives an error if it isn't there, but only if any of these functions are
+called at all.</p>
 <h2 id="typing">Typing</h2>
 <p>Lobster is statically typed, though most of the time you don’t
 notice, since most types can be inferred. You specify types:</p>
@@ -1060,11 +1252,11 @@ anything -&gt; <code>string</code>)</p></li>
 <p>For more detail, see the <a href="type_checker.html">type
 system</a>.</p>
 <h2 id="enums">Enums</h2>
-<div class="sourceCode" id="cb45"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> example:</span>
-<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>    foo <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>    bar</span>
-<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>    baz</span></code></pre></div>
+<div class="sourceCode" id="cb54"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> example:</span>
+<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>    foo <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>    bar</span>
+<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>    baz</span></code></pre></div>
 <p>An <code>enum</code> defines a "strongly typed alias" for the
 <code>int</code> type. What this means is that these values are fully
 compatible with <code>int</code> in any use, but a regular
@@ -1087,10 +1279,10 @@ test all values of an enum (if there is no default case).</p>
 <h3 id="booleans">Booleans</h3>
 <p>A bool is not a built-in type, rather it is defined as an
 <code>enum</code> in <code>stdtype.lobster</code>:</p>
-<div class="sourceCode" id="cb46"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="dt">bool</span>:</span>
-<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>    <span class="cn">false</span></span>
-<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>    <span class="cn">true</span></span></code></pre></div>
+<div class="sourceCode" id="cb55"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="dt">bool</span>:</span>
+<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>    <span class="cn">false</span></span>
+<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>    <span class="cn">true</span></span></code></pre></div>
 <p>Because they are enums, they have the same typing rules: a
 <code>bool</code> can be used anywhere an <code>int</code> is expected,
 but not the other way around. Similarly, you can use e.g.
@@ -1101,8 +1293,8 @@ expressions on separate lines, defined by a single file, the main file
 of your program. At this top level of a file, you can additionally use
 the <code>import</code> keyword to bring additional code into your
 program:</p>
-<div class="sourceCode" id="cb47"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="kw">import</span> std</span></code></pre></div>
+<div class="sourceCode" id="cb56"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="kw">import</span> std</span></code></pre></div>
 <p>The contents of that file will be merged into your main file at the
 location of the <code>import</code> for the purpose of compilation. If
 you import the same file twice, the second occurrence will be
@@ -1140,14 +1332,14 @@ analysis" algorithm, details <a
 href="memory_management.html">here</a>.</p>
 <p>Reference counting has one problem, which is that it can't deallocate
 cycles. For example, this code:</p>
-<div class="sourceCode" id="cb48"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> rec:</span>
-<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>    r:rec?</span>
-<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> x <span class="op">=</span> <span class="cn">nil</span></span>
-<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rec { <span class="cn">nil</span> }</span>
-<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>x.r <span class="op">=</span> x</span>
-<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> <span class="cn">nil</span></span></code></pre></div>
+<div class="sourceCode" id="cb57"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> rec:</span>
+<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a>    r:rec?</span>
+<span id="cb57-3"><a href="#cb57-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb57-4"><a href="#cb57-4" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> x <span class="op">=</span> <span class="cn">nil</span></span>
+<span id="cb57-5"><a href="#cb57-5" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rec { <span class="cn">nil</span> }</span>
+<span id="cb57-6"><a href="#cb57-6" aria-hidden="true" tabindex="-1"></a>x.r <span class="op">=</span> x</span>
+<span id="cb57-7"><a href="#cb57-7" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> <span class="cn">nil</span></span></code></pre></div>
 <p>will cause a memory leak, since initially the object that
 <code>x</code> points at has a reference count of 1, then that count
 increases to 2 because it now points to itself, and then when the count
@@ -1179,15 +1371,15 @@ specially by the language.</p>
 <h3 id="if">if</h3>
 <p><code>if</code> may be followed by multiple <code>elif</code> blocks
 and a single <code>else</code> block:</p>
-<div class="sourceCode" id="cb49"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&lt;</span> <span class="dv">0</span>:</span>
-<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;negativity not allowed!&quot;</span></span>
-<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a><span class="cf">elif</span> a <span class="op">&lt;</span> <span class="dv">10</span>:</span>
-<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;single digit!&quot;</span></span>
-<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a><span class="cf">elif</span> a <span class="op">&lt;</span> <span class="dv">100</span>:</span>
-<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;double digit!&quot;</span></span>
-<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
-<span id="cb49-8"><a href="#cb49-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;way too big!&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb58"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&lt;</span> <span class="dv">0</span>:</span>
+<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;negativity not allowed!&quot;</span></span>
+<span id="cb58-3"><a href="#cb58-3" aria-hidden="true" tabindex="-1"></a><span class="cf">elif</span> a <span class="op">&lt;</span> <span class="dv">10</span>:</span>
+<span id="cb58-4"><a href="#cb58-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;single digit!&quot;</span></span>
+<span id="cb58-5"><a href="#cb58-5" aria-hidden="true" tabindex="-1"></a><span class="cf">elif</span> a <span class="op">&lt;</span> <span class="dv">100</span>:</span>
+<span id="cb58-6"><a href="#cb58-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;double digit!&quot;</span></span>
+<span id="cb58-7"><a href="#cb58-7" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
+<span id="cb58-8"><a href="#cb58-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;way too big!&quot;</span></span></code></pre></div>
 <p><code>elif</code> is simply short for writing <code>else: if</code>.
 You can also write these on a single line, which is only recommended
 when very short, e.g. <code>if a &lt; 0: 0 else: a</code></p>
@@ -1195,29 +1387,40 @@ when very short, e.g. <code>if a &lt; 0: 0 else: a</code></p>
 <p><code>for</code> is the only built-in construct taking 0 to 2
 arguments to the block: the element being iterated over, and iteration
 index.</p>
-<p>We can iterate over vectors (each element), strings (each byte), or
-integers (values 0..N-1):</p>
-<div class="sourceCode" id="cb50"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span>(<span class="st">&quot;hello&quot;</span>) a, i:</span>
-<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;{i}: {a}&quot;</span></span></code></pre></div>
+<p>We can iterate over vectors and fixed-size arrays (each element),
+strings (each byte), or integers (values 0..N-1):</p>
+<div class="sourceCode" id="cb59"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span>(<span class="st">&quot;hello&quot;</span>) a, i:</span>
+<span id="cb59-2"><a href="#cb59-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;{i}: {a}&quot;</span></span></code></pre></div>
 <p>Here <code>a</code> will contain the 5 characters and <code>i</code>
 will be just <code>0</code> to <code>4</code>.</p>
+<p>If the elements of a vector are structs, the loop variable is a copy
+of the element, so to modify the element, index the vector. Assigning a
+field of the loop variable is an error, since that would only modify the
+copy:</p>
+<div class="sourceCode" id="cb60"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> v <span class="op">=</span> [ <span class="dt">int2</span> { <span class="dv">1</span>, <span class="dv">2</span> }, <span class="dt">int2</span> { <span class="dv">3</span>, <span class="dv">4</span> } ]</span>
+<span id="cb60-2"><a href="#cb60-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span>(v) p, i:</span>
+<span id="cb60-3"><a href="#cb60-3" aria-hidden="true" tabindex="-1"></a>    v[i].x <span class="op">=</span> p.y    <span class="co">// Modifies the vector.</span></span>
+<span id="cb60-4"><a href="#cb60-4" aria-hidden="true" tabindex="-1"></a>    p.x <span class="op">=</span> p.y       <span class="co">// Error!</span></span>
+<span id="cb60-5"><a href="#cb60-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> q <span class="op">=</span> p       <span class="co">// A copy to modify, if that is what you need.</span></span>
+<span id="cb60-6"><a href="#cb60-6" aria-hidden="true" tabindex="-1"></a>    q.x <span class="op">=</span> q.y</span></code></pre></div>
 <p>The module <code>std</code> contains further useful loop constructs
 on top of <code>for</code>, like <code>map</code>, <code>filter</code>,
 and <code>exists</code> etc.</p>
 <h3 id="while">while</h3>
 <p><code>while</code> is an odd function, since it is an exception to
 the rule of Lobster syntax:</p>
-<div class="sourceCode" id="cb51"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span> a <span class="op">&lt;</span> <span class="dv">10</span>: a<span class="op">++</span></span></code></pre></div>
+<div class="sourceCode" id="cb61"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb61-1"><a href="#cb61-1" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span> a <span class="op">&lt;</span> <span class="dv">10</span>: a<span class="op">++</span></span></code></pre></div>
 <p>That looks perfectly normal, but one thing should stand out: while
 takes not one, but 2 function values. Normally, in Lobster, this would
 make more sense:</p>
-<div class="sourceCode" id="cb52"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span>():</span>
-<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">&lt;</span> <span class="dv">10</span></span>
-<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>do:</span>
-<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>    a<span class="op">++</span></span></code></pre></div>
+<div class="sourceCode" id="cb62"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb62-1"><a href="#cb62-1" aria-hidden="true" tabindex="-1"></a><span class="cf">while</span>():</span>
+<span id="cb62-2"><a href="#cb62-2" aria-hidden="true" tabindex="-1"></a>    a <span class="op">&lt;</span> <span class="dv">10</span></span>
+<span id="cb62-3"><a href="#cb62-3" aria-hidden="true" tabindex="-1"></a>do:</span>
+<span id="cb62-4"><a href="#cb62-4" aria-hidden="true" tabindex="-1"></a>    a<span class="op">++</span></span></code></pre></div>
 <p>but since people are so used to the way while loops work from other
 languages, the first argument has a special type that automatically
 converts an expression into a function value. When you think about it,
@@ -1236,6 +1439,62 @@ complex cases.</p>
 <p>Both <code>for</code> and <code>while</code> can have a continue
 statement inside of them, that interrupts the current loop
 iteration.</p>
+<h3
+id="for_fields-map_fields-update_fields-and-compile_error">for_fields,
+map_fields, update_fields and compile_error</h3>
+<p><code>for_fields</code> calls its block for each field of a class or
+struct, with the value of the field, its name, and its index (leave out
+those you don't need):</p>
+<div class="sourceCode" id="cb63"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">save</span>(x) <span class="op">-&gt;</span> <span class="dt">string</span>:</span>
+<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> s <span class="op">=</span> <span class="st">&quot;&quot;</span></span>
+<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a>    for_fields(x) value, name:</span>
+<span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> value <span class="kw">is</span> <span class="dt">int</span> <span class="kw">or</span> value <span class="kw">is</span> <span class="dt">float</span>: s <span class="op">+=</span> <span class="st">&quot;{name}={value}</span><span class="sc">\n</span><span class="st">&quot;</span></span>
+<span id="cb63-5"><a href="#cb63-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">elif</span> value <span class="kw">is</span> <span class="dt">string</span>: s <span class="op">+=</span> <span class="st">&quot;{name}=</span><span class="sc">\&quot;</span><span class="st">{value}</span><span class="sc">\&quot;\n</span><span class="st">&quot;</span></span>
+<span id="cb63-6"><a href="#cb63-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">else</span>: compile_error(<span class="st">&quot;save only supports numbers and strings&quot;</span>)</span>
+<span id="cb63-7"><a href="#cb63-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> s</span>
+<span id="cb63-8"><a href="#cb63-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb63-9"><a href="#cb63-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> save(Monster { hp: <span class="dv">10</span>, name: <span class="st">&quot;orc&quot;</span> })</span></code></pre></div>
+<p>There is no loop at run time: the compiler writes out a call to the
+block for every field, and since the block's parameters have no type, it
+gets specialized for the type of each field, much like calling a generic
+function. An <code>if</code> on the type of the value is then decided at
+compile time, and only the branch that applies is compiled, so each
+branch can use the value as the type it tested for. The same
+<code>save</code> works on any class or struct, and never falls behind
+when you add a field to one.</p>
+<p>The fields are those of the type the compiler knows the value as, so
+given a variable of type <code>Monster</code> that holds a subclass of
+it, you get just the fields of <code>Monster</code>.</p>
+<p><code>map_fields</code> is to <code>for_fields</code> what
+<code>map</code> is to <code>for</code>: it makes a new value of the
+same type, with each field set to what the block returns for it:</p>
+<div class="sourceCode" id="cb64"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">scaled</span>(x, by:<span class="dt">float</span>):</span>
+<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> map_fields(x) value:</span>
+<span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> value <span class="kw">is</span> <span class="dt">float</span>: value <span class="op">*</span> by <span class="cf">else</span>: value</span></code></pre></div>
+<p><code>update_fields</code> instead assigns these to the fields of the
+object you give it, which must be a class (for a struct, write
+<code>pos = map_fields(pos) value: ..</code>).</p>
+<p>All three can go over several objects of the same type at once, in
+which case the block gets the value of the field in each:</p>
+<div class="sourceCode" id="cb65"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">blend</span>(a, b, f:<span class="dt">float</span>):</span>
+<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> map_fields(a, b) x, y: x <span class="op">+</span> (y <span class="op">-</span> x) <span class="op">*</span> f</span>
+<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Anything in `child` that is still at its default comes from `parent`.</span></span>
+<span id="cb65-5"><a href="#cb65-5" aria-hidden="true" tabindex="-1"></a>update_fields(child, parent, Settings {}) value, inherited, initial:</span>
+<span id="cb65-6"><a href="#cb65-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> value <span class="op">==</span> initial: inherited <span class="cf">else</span>: value</span></code></pre></div>
+<p><code>compile_error</code> is for use in such code: it makes
+compilation fail with your message (and the calls and field that led to
+it) if the compiler ever gets to it, i.e. when it is not in a branch
+that is discarded. Here that is when <code>save</code> is called on
+something with, say, a vector in it. You can use it in any generic
+function that wants to be clear about what types it accepts:</p>
+<div class="sourceCode" id="cb66"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">halfway</span>(a, b):</span>
+<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> (a <span class="kw">is</span> <span class="dt">float</span>): compile_error(<span class="st">&quot;halfway needs floats&quot;</span>)</span>
+<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (a <span class="op">+</span> b) <span class="op">/</span> <span class="fl">2.0</span></span></code></pre></div>
 <h3 id="user-defined-control-structures">User defined control
 structures</h3>
 <p>Many other functions that look like regular functions are actually
@@ -1246,14 +1505,14 @@ previous transform afterwards.</p>
 <h3 id="switch">switch</h3>
 <p><code>switch</code> has special syntax, since it does a lot of things
 different:</p>
-<div class="sourceCode" id="cb53"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> st <span class="op">=</span> <span class="cf">switch</span> i:</span>
-<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">1</span>: <span class="st">&quot;no&quot;</span></span>
-<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">2</span>, <span class="dv">3</span>:</span>
-<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a>            <span class="kw">var</span> x <span class="op">=</span> i</span>
-<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a>            <span class="st">&quot;yes{x}&quot;</span></span>
-<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="fl">4..6</span>, <span class="dv">8</span>: <span class="st">&quot;maybe&quot;</span></span>
-<span id="cb53-7"><a href="#cb53-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">default</span>: <span class="st">&quot;what?&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb67"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> st <span class="op">=</span> <span class="cf">switch</span> i:</span>
+<span id="cb67-2"><a href="#cb67-2" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">1</span>: <span class="st">&quot;no&quot;</span></span>
+<span id="cb67-3"><a href="#cb67-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="dv">2</span>, <span class="dv">3</span>:</span>
+<span id="cb67-4"><a href="#cb67-4" aria-hidden="true" tabindex="-1"></a>            <span class="kw">var</span> x <span class="op">=</span> i</span>
+<span id="cb67-5"><a href="#cb67-5" aria-hidden="true" tabindex="-1"></a>            <span class="st">&quot;yes{x}&quot;</span></span>
+<span id="cb67-6"><a href="#cb67-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> <span class="fl">4..6</span>, <span class="dv">8</span>: <span class="st">&quot;maybe&quot;</span></span>
+<span id="cb67-7"><a href="#cb67-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">default</span>: <span class="st">&quot;what?&quot;</span></span></code></pre></div>
 <p>The value you switch on may be int, enum, float, string or class
 instance. Cases may test for multiple values, even ranges (which are
 inclusive). When testing for class instances, the cases are types which
@@ -1266,11 +1525,11 @@ not have a default case.</p>
 <code>exception.lobster</code> is built on ordinary control flow), so to
 handle such a value instead of dying on it, give the switch an
 <code>out_of_range</code> case:</p>
-<div class="sourceCode" id="cb54"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> name <span class="op">=</span> <span class="cf">switch</span> c:</span>
-<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> red: <span class="st">&quot;red&quot;</span></span>
-<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> green: <span class="st">&quot;green&quot;</span></span>
-<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">out_of_range</span>: <span class="st">&quot;unknown color {c}&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb68"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> name <span class="op">=</span> <span class="cf">switch</span> c:</span>
+<span id="cb68-2"><a href="#cb68-2" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> red: <span class="st">&quot;red&quot;</span></span>
+<span id="cb68-3"><a href="#cb68-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> green: <span class="st">&quot;green&quot;</span></span>
+<span id="cb68-4"><a href="#cb68-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">out_of_range</span>: <span class="st">&quot;unknown color {c}&quot;</span></span></code></pre></div>
 <p>It takes the exact place of that error, so it costs nothing, and it
 runs only for values that aren't in the enum definition. Unlike
 <code>default</code> it doesn't make the switch exhaustive: leaving out
@@ -1286,16 +1545,16 @@ in the switch, use <code>type_enum_value_valid</code>.</p>
 <h3 id="guard">guard</h3>
 <p><code>guard</code> is a special variant of <code>if</code> for
 writing code in "early-out" style:</p>
-<div class="sourceCode" id="cb55"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="cf">guard</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
-<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;error: a is negative!&quot;</span></span>
-<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
+<div class="sourceCode" id="cb69"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a><span class="cf">guard</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
+<span id="cb69-2"><a href="#cb69-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;error: a is negative!&quot;</span></span>
+<span id="cb69-3"><a href="#cb69-3" aria-hidden="true" tabindex="-1"></a>imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
 <p>Is equivalent to:</p>
-<div class="sourceCode" id="cb56"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
-<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>    imagine_10_lines_of_code_processing_a_here()</span>
-<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
-<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;error: a is negative!&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb70"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
+<span id="cb70-2"><a href="#cb70-2" aria-hidden="true" tabindex="-1"></a>    imagine_10_lines_of_code_processing_a_here()</span>
+<span id="cb70-3"><a href="#cb70-3" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
+<span id="cb70-4"><a href="#cb70-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span> <span class="st">&quot;error: a is negative!&quot;</span></span></code></pre></div>
 <p>Why would you want this over a traditional if-else? The idea that
 code becomes easier to read if it is written in a more linear style,
 dealing with all cases where the code does not apply first, before
@@ -1308,21 +1567,65 @@ the problem that it only works at the top level of a function.
 extra <code>return</code> statement.</p>
 <p>If there is no code to run in the error/exceptional case, you may
 even shorten it to:</p>
-<div class="sourceCode" id="cb57"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb57-1"><a href="#cb57-1" aria-hidden="true" tabindex="-1"></a><span class="cf">guard</span> a <span class="op">&gt;=</span> <span class="dv">0</span></span>
-<span id="cb57-2"><a href="#cb57-2" aria-hidden="true" tabindex="-1"></a>imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
+<div class="sourceCode" id="cb71"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a><span class="cf">guard</span> a <span class="op">&gt;=</span> <span class="dv">0</span></span>
+<span id="cb71-2"><a href="#cb71-2" aria-hidden="true" tabindex="-1"></a>imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
 <p>Is equivalent to:</p>
-<div class="sourceCode" id="cb58"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
-<span id="cb58-2"><a href="#cb58-2" aria-hidden="true" tabindex="-1"></a>    imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
+<div class="sourceCode" id="cb72"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a <span class="op">&gt;=</span> <span class="dv">0</span>:</span>
+<span id="cb72-2"><a href="#cb72-2" aria-hidden="true" tabindex="-1"></a>    imagine_10_lines_of_code_processing_a_here()</span></code></pre></div>
 <p>That reads like an <code>assert</code> except instead of aborting the
 program, it skips the rest of the block.</p>
+<h3 id="defer">defer</h3>
+<p><code>defer</code> has a body that does not run where it is written,
+but when the block it is in is left, in whatever way that happens. It is
+made for functions that have something to undo:</p>
+<div class="sourceCode" id="cb73"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">color</span>(col, body):</span>
+<span id="cb73-2"><a href="#cb73-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> old <span class="op">=</span> <span class="bu">gl.color</span>(col)</span>
+<span id="cb73-3"><a href="#cb73-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">defer</span>: <span class="bu">gl.color</span>(old)</span>
+<span id="cb73-4"><a href="#cb73-4" aria-hidden="true" tabindex="-1"></a>    body()</span></code></pre></div>
+<p>If the last two lines were simply <code>body()</code> followed by
+<code>gl.color(old)</code>, a call like this would leave the color
+changed for everything drawn after it:</p>
+<div class="sourceCode" id="cb74"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">draw_until</span>(items, stop):</span>
+<span id="cb74-2"><a href="#cb74-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">color</span>(<span class="cn">color_red</span>):</span>
+<span id="cb74-3"><a href="#cb74-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span>(items) item:</span>
+<span id="cb74-4"><a href="#cb74-4" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> item <span class="op">==</span> stop: <span class="cf">return</span></span>
+<span id="cb74-5"><a href="#cb74-5" aria-hidden="true" tabindex="-1"></a>            item.draw()</span></code></pre></div>
+<p>since that <code>return</code> leaves <code>draw_until</code>, never
+coming back to <code>color</code>. The same goes for a
+<code>throw</code> from <code>exception.lobster</code>. So any function
+that takes a body and has to clean up after it should do so in a
+<code>defer</code>; those who call it don't have to know.</p>
+<p>The block can be any block, e.g. for the body of a loop the
+<code>defer</code> runs at the end of every iteration, whether that is
+at a <code>continue</code>, a <code>break</code>, or its last line. If
+there is more than one, the last one runs first. A <code>defer</code>
+that was not reached (because of a <code>return</code> before it, say)
+does not run, which is why it belongs right after whatever it is
+supposed to undo.</p>
+<p>What a <code>return</code> returns is computed before any
+<code>defer</code> runs, so this returns <code>1</code>:</p>
+<div class="sourceCode" id="cb75"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb75-1"><a href="#cb75-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">f</span>():</span>
+<span id="cb75-2"><a href="#cb75-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">var</span> x <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb75-3"><a href="#cb75-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">defer</span>: x <span class="op">=</span> <span class="dv">2</span></span>
+<span id="cb75-4"><a href="#cb75-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> x</span></code></pre></div>
+<p>Since the body of a <code>defer</code> may be running because of a
+<code>return</code>, it cannot itself leave with a <code>return</code>,
+<code>break</code> or <code>continue</code>, nor call anything that
+throws an exception it doesn't catch. And since it runs later than where
+it is written, a variable that was tested to be non-nil before the
+<code>defer</code> needs to be tested again inside of it, unless it is
+one that is never assigned.</p>
 <h3 id="assert">assert</h3>
 <p><code>assert</code> simply passes thru any expression, excepts halts
 the program with an error if the value is <code>nil</code> (or
 <code>0</code> / <code>0.0</code> / <code>false</code>):</p>
-<div class="sourceCode" id="cb59"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb59-1"><a href="#cb59-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="bu">assert</span> b</span></code></pre></div>
+<div class="sourceCode" id="cb76"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb76-1"><a href="#cb76-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="bu">assert</span> b</span></code></pre></div>
 <p><code>a</code> will always be assigned a non-nil value, or execution
 will never get there. <code>assert</code> also changes the type of value
 <code>b</code> from nillable to non-nillable for the current scope, so
@@ -1334,21 +1637,21 @@ you can use it in contexts that require a non-nil value.</p>
 assigned, then tested, and are only available inside the scope of the
 construct. As before, the type of the variable will always be
 non-nil.</p>
-<div class="sourceCode" id="cb60"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> a <span class="op">=</span> maybe_nil():</span>
-<span id="cb60-2"><a href="#cb60-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a is never nil.</span></span>
-<span id="cb60-3"><a href="#cb60-3" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a is not in scope.</span></span></code></pre></div>
+<div class="sourceCode" id="cb77"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> a <span class="op">=</span> maybe_nil():</span>
+<span id="cb77-2"><a href="#cb77-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a is never nil.</span></span>
+<span id="cb77-3"><a href="#cb77-3" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a is not in scope.</span></span></code></pre></div>
 <p>Which is similar to, but better than:</p>
-<div class="sourceCode" id="cb61"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb61-1"><a href="#cb61-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> maybe_nil()</span>
-<span id="cb61-2"><a href="#cb61-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a:</span>
-<span id="cb61-3"><a href="#cb61-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a is never nil.</span></span>
-<span id="cb61-4"><a href="#cb61-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a is still in scope!</span></span></code></pre></div>
+<div class="sourceCode" id="cb78"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb78-1"><a href="#cb78-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> maybe_nil()</span>
+<span id="cb78-2"><a href="#cb78-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> a:</span>
+<span id="cb78-3"><a href="#cb78-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a is never nil.</span></span>
+<span id="cb78-4"><a href="#cb78-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a is still in scope!</span></span></code></pre></div>
 <p>To do this with multiple variables, just use <code>and</code>:</p>
-<div class="sourceCode" id="cb62"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb62-1"><a href="#cb62-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> a <span class="op">=</span> maybe_nil() <span class="kw">and</span> <span class="kw">let</span> b <span class="op">=</span> also_maybe_nil():</span>
-<span id="cb62-2"><a href="#cb62-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a and b are never nil.</span></span>
-<span id="cb62-3"><a href="#cb62-3" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a and b are not in scope.</span></span></code></pre></div>
+<div class="sourceCode" id="cb79"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="kw">let</span> a <span class="op">=</span> maybe_nil() <span class="kw">and</span> <span class="kw">let</span> b <span class="op">=</span> also_maybe_nil():</span>
+<span id="cb79-2"><a href="#cb79-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Here a and b are never nil.</span></span>
+<span id="cb79-3"><a href="#cb79-3" aria-hidden="true" tabindex="-1"></a><span class="co">// Here a and b are not in scope.</span></span></code></pre></div>
 <h2 id="modules-and-name-spaces">Modules and Name Spaces</h2>
 <p>A module is simply a single <code>.lobster</code> file, that can be
 imported into another using the <code>import</code> keyword. You can
@@ -1358,17 +1661,34 @@ compiled once.</p>
 cause it not be available to users of the module.</p>
 <p>Lobster has a namespacing mechanism that uses <code>.</code> for
 separating namespaces:</p>
-<div class="sourceCode" id="cb63"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> foo</span>
-<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> bar:</span>
-<span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="dv">1</span></span>
-<span id="cb63-5"><a href="#cb63-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb63-6"><a href="#cb63-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">baz</span>(): <span class="cf">return</span> bar {}</span></code></pre></div>
+<div class="sourceCode" id="cb80"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb80-1"><a href="#cb80-1" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> foo</span>
+<span id="cb80-2"><a href="#cb80-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb80-3"><a href="#cb80-3" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> bar:</span>
+<span id="cb80-4"><a href="#cb80-4" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> <span class="dv">1</span></span>
+<span id="cb80-5"><a href="#cb80-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb80-6"><a href="#cb80-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">baz</span>(): <span class="cf">return</span> bar {}</span></code></pre></div>
 <p>Names <code>bar</code> and <code>baz</code> can be used as-is inside
 this module, but must be referred to as <code>foo.bar</code> and
 <code>foo.baz</code> outside of this module. Non-top level items like
 <code>x</code> are not affected.</p>
+<p>Functions that work on a type from a namespace can be called as
+methods without naming that namespace, since the type of the object
+already says which one it is:</p>
+<div class="sourceCode" id="cb81"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb81-1"><a href="#cb81-1" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> foo</span>
+<span id="cb81-2"><a href="#cb81-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb81-3"><a href="#cb81-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> <span class="fu">double</span>(b:bar): <span class="cf">return</span> b.x <span class="op">*</span> <span class="dv">2</span></span>
+<span id="cb81-4"><a href="#cb81-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb81-5"><a href="#cb81-5" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span></span>
+<span id="cb81-6"><a href="#cb81-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb81-7"><a href="#cb81-7" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> b <span class="op">=</span> foo.baz()</span>
+<span id="cb81-8"><a href="#cb81-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> b.double()      <span class="co">// Same as foo.double(b)</span></span></code></pre></div>
+<p>If there is also a function called <code>double</code> that can be
+used where the call is written, that one goes first if it declares a
+type for its first argument that accepts a <code>bar</code>. One that
+takes anything, such as the many in <code>std</code>, does not, and
+neither does a builtin.</p>
 <p>Most built-in functions come with a namespace, such as
 <code>gl</code> etc.</p>
 <p>Since namespaces look the same as object dereferencing, it is
@@ -1389,22 +1709,22 @@ triggers a lot of use of these types) only after all have been
 declared.</p>
 <p>This is not always possible, so there are ways to declare things
 ahead of definition, for example:</p>
-<div class="sourceCode" id="cb64"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Monster</span></code></pre></div>
+<div class="sourceCode" id="cb82"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb82-1"><a href="#cb82-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Monster</span></code></pre></div>
 <p>(note the lack of <code>:</code> introducing the definition)
 pre-declares this type, so it can be referred to by types defined before
 <code>Monster</code> is finally defined. This allows for circular
 dependencies.</p>
 <p>Similarly, you may declare variables before you define them:</p>
-<div class="sourceCode" id="cb65"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> World</span>
-<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> world:World</span>
-<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Lots of types that may want to access `world` as a global in their methods goes here.</span></span>
-<span id="cb65-5"><a href="#cb65-5" aria-hidden="true" tabindex="-1"></a><span class="co">// Then finally `World` gets defined based on the earlier types.</span></span>
-<span id="cb65-6"><a href="#cb65-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb65-7"><a href="#cb65-7" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> world:World <span class="op">=</span> World {}</span>
-<span id="cb65-8"><a href="#cb65-8" aria-hidden="true" tabindex="-1"></a>world.init()</span></code></pre></div>
+<div class="sourceCode" id="cb83"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> World</span>
+<span id="cb83-2"><a href="#cb83-2" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> world:World</span>
+<span id="cb83-3"><a href="#cb83-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb83-4"><a href="#cb83-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Lots of types that may want to access `world` as a global in their methods goes here.</span></span>
+<span id="cb83-5"><a href="#cb83-5" aria-hidden="true" tabindex="-1"></a><span class="co">// Then finally `World` gets defined based on the earlier types.</span></span>
+<span id="cb83-6"><a href="#cb83-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb83-7"><a href="#cb83-7" aria-hidden="true" tabindex="-1"></a><span class="kw">var</span> world:World <span class="op">=</span> World {}</span>
+<span id="cb83-8"><a href="#cb83-8" aria-hidden="true" tabindex="-1"></a>world.init()</span></code></pre></div>
 <p>It is an error to access <code>world</code> by code in between its
 declaration and definition. Typically, all code accessing
 <code>world</code> in any methods in between only gets called below, so
@@ -1420,16 +1740,16 @@ reference</a>.</p>
 string conversion inline in the string, instead of endless amounts of
 <code>" + "</code> separators, which tends to be less readable for
 longer sequences.</p>
-<div class="sourceCode" id="cb66"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;a = {a} and b = {b}&quot;</span>  <span class="co">// Same as: &quot;a = &quot; + a + &quot; and b = &quot; + b</span></span>
-<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;a = {f(a) + 1}&quot;</span>       <span class="co">// Same as: &quot;a = &quot; + (f(a) + 1)</span></span>
-<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;{a}&quot;</span>                  <span class="co">// Same as: string(a)</span></span></code></pre></div>
+<div class="sourceCode" id="cb84"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb84-1"><a href="#cb84-1" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;a = {a} and b = {b}&quot;</span>  <span class="co">// Same as: &quot;a = &quot; + a + &quot; and b = &quot; + b</span></span>
+<span id="cb84-2"><a href="#cb84-2" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;a = {f(a) + 1}&quot;</span>       <span class="co">// Same as: &quot;a = &quot; + (f(a) + 1)</span></span>
+<span id="cb84-3"><a href="#cb84-3" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;{a}&quot;</span>                  <span class="co">// Same as: string(a)</span></span></code></pre></div>
 <p>Because of this feature, if you actually want to put <code>{</code>
 or <code>}</code> in a string constant, they must be escaped (by using 2
 of them, or prefixing with a <code>\</code>), e.g.</p>
-<div class="sourceCode" id="cb67"><pre
-class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">42</span></span>
-<span id="cb67-2"><a href="#cb67-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> <span class="st">&quot;</span><span class="sc">\{</span><span class="st"> {a} </span><span class="sc">\}</span><span class="st">&quot;</span>  <span class="co">// Prints: &quot;{ 42 }&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb85"><pre
+class="sourceCode lobster"><code class="sourceCode lobster"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> a <span class="op">=</span> <span class="dv">42</span></span>
+<span id="cb85-2"><a href="#cb85-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span> <span class="st">&quot;</span><span class="sc">\{</span><span class="st"> {a} </span><span class="sc">\}</span><span class="st">&quot;</span>  <span class="co">// Prints: &quot;{ 42 }&quot;</span></span></code></pre></div>
 <h2 id="multi-threading">Multi-threading</h2>
 <p>Lobster has built-in multi-threading functionality, that is in its
 early stages.</p>

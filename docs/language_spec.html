@@ -63,6 +63,13 @@ the host C compiler or platform rather than defining itself.</li>
 alternatives, terminals in backticks, and the token names
 <code>NL</code>, <code>INDENT</code>, <code>DEDENT</code> from the
 lexical section.</p>
+<p>These lists may have a comma after their last element, which the
+grammar fragments leave out: the arguments of a call or conversion
+(<code>f(a, b,)</code>), parameters and <code>for</code> loop variables
+in parentheses, the elements of a vector literal, the initializers of a
+constructor, the fields of a <code>union</code> member, and the names in
+a <code>case T(names)</code>. A comma without an element before it is an
+error, as is one that ends any other list.</p>
 <h2 id="lexical-structure">Lexical structure</h2>
 <h3 id="source-files">Source files</h3>
 <p>A source file is a sequence of bytes. Bytes with the high bit set are
@@ -92,22 +99,21 @@ are:</p>
 user to <code>not</code>, <code>and</code> and <code>or</code>. Any
 other character outside a string or comment is an error ("illegal
 token").</p>
-<p><code>&gt;&gt;</code> and <code>&gt;&gt;=</code> are only recognized
-outside a type argument list; inside <code>&lt;</code> <code>&gt;</code>
-in a type, two <code>&gt;</code> characters are two <code>&gt;</code>
-tokens (so
-<code>dictionary&lt;string, dictionary&lt;string, int&gt;&gt;</code>
-parses).</p>
+<p>Inside a type argument list or a field width, <code>&gt;</code> is
+always a single token. This allows nested types such as
+<code>dictionary&lt;string, dictionary&lt;string, int&gt;&gt;</code> and
+an initializer immediately after a type, as in
+<code>x:int&lt;8&gt;=1</code>.</p>
 <h3 id="identifiers-and-keywords">Identifiers and keywords</h3>
 <pre><code>identifier = idstart idcont*
 idstart    = letter | `_` | any byte &gt;= 0x80
 idcont     = idstart | digit</code></pre>
 <p>The following words are keywords and cannot be identifiers:</p>
-<pre><code>abstract and any assert attribute break case class constructor continue
-def default elif else enum enum_flags float fn for from guard if import
-int is let member member_frame namespace nil nonlocal not operator or
-out_of_range pakfile private program resource return static static_frame
-string struct super switch typeof union var void while</code></pre>
+<pre><code>abstract and any assert attribute break case class const constructor
+continue def default defer elif else enum enum_flags extern float fn for
+from guard if import int is let member member_frame namespace nil nonlocal
+not operator or out_of_range pakfile private program resource return static
+static_frame string struct super switch typeid typeof union var void while</code></pre>
 <p><code>inf</code>, <code>infinity</code> and <code>nan</code> are
 float literals (see below) and therefore also not usable as identifiers.
 <code>true</code>, <code>false</code> and <code>this</code> are not
@@ -125,7 +131,14 @@ this repeats for nested namespaces (<code>a.b.c</code>). Consequently a
 <code>.</code> directly after a namespace name never denotes field
 access, even if a variable of that name exists.</p>
 <h3 id="integer-literals">Integer literals</h3>
-<pre><code>intlit = digit+ | (`0x` | `0X`) hexdigit+</code></pre>
+<pre><code>intlit    = digits | (`0x` | `0X`) hexdigits
+digits    = digit (`_`? digit)*
+hexdigits = hexdigit (`_`? hexdigit)*</code></pre>
+<p>A <code>_</code> between two digits separates them for readability,
+and is not part of the value: <code>1_000_000</code>,
+<code>0xFFFF_0000</code>. One that is not between two digits, like in
+<code>1__0</code>, <code>1_</code> and <code>0x_1</code>, is an
+error.</p>
 <p>A decimal literal must fit in a signed 64-bit integer; otherwise it
 is an error ("int constant overflow"). Unary minus is a separate
 operator, so <code>-9223372036854775808</code> is an error; the smallest
@@ -133,8 +146,7 @@ integer is written as <code>-9223372036854775807 - 1</code> or
 <code>0x8000000000000000</code>. A hex literal is parsed as an unsigned
 64-bit value and reinterpreted as signed, so
 <code>0xFFFFFFFFFFFFFFFF</code> is <code>-1</code>; more than 64 bits is
-an error. There are no octal or binary literals, digit separators or
-suffixes.</p>
+an error. There are no octal or binary literals, or suffixes.</p>
 <h3 id="character-literals">Character literals</h3>
 <pre><code>charlit = `&#39;` (char | escape)* `&#39;`</code></pre>
 <p>The escapes are those of strings. The literal denotes an integer: the
@@ -142,20 +154,23 @@ bytes of its contents packed big-endian (the first byte most
 significant). Up to 8 bytes are allowed (more is an error); an empty
 literal is <code>0</code>. A raw <code>"</code> inside is an error.</p>
 <h3 id="float-literals">Float literals</h3>
-<pre><code>floatlit = digit+ `.` digit* exponent?
-         | `.` digit+ exponent?
+<pre><code>floatlit = digits `.` digits? exponent?
+         | `.` digits exponent?
+         | digits exponent
          | `inf` | `infinity` | `nan`
-exponent = (`e` | `E`) (`+` | `-`)? digit+</code></pre>
-<p><code>digit+ .</code> is only a float when the character after the
-<code>.</code> is neither <code>.</code> nor a letter: <code>1..2</code>
-is <code>1</code> <code>..</code> <code>2</code>, and <code>1.abs</code>
-is <code>1</code> <code>.</code> <code>abs</code>. An exponent is only
-part of the literal after a form containing <code>.</code>:
-<code>1e5</code> lexes as <code>1</code> followed by the identifier
-<code>e5</code>. Literals are unsigned: <code>-inf</code> is the unary
-minus operator applied to <code>inf</code>, so <code>a -inf</code> is
-<code>a - inf</code>. The value is the nearest double as converted by
-the C library.</p>
+exponent = (`e` | `E`) (`+` | `-`)? digits</code></pre>
+<p><code>digits .</code> is only a float when the character after the
+<code>.</code> is neither <code>.</code> nor the start of an identifier:
+<code>1..2</code> is <code>1</code> <code>..</code> <code>2</code>,
+<code>1.abs</code> is <code>1</code> <code>.</code> <code>abs</code>,
+and <code>1.e5</code> is <code>1</code> <code>.</code> <code>e5</code>.
+An exponent makes a float of a literal without a <code>.</code> as well:
+<code>1e5</code> is <code>100000.0</code>. An <code>e</code> followed by
+a letter does not start an exponent: <code>1else</code> is
+<code>1</code> <code>else</code>. Literals are unsigned:
+<code>-inf</code> is the unary minus operator applied to
+<code>inf</code>, so <code>a -inf</code> is <code>a - inf</code>. The
+value is the nearest double as converted by the C library.</p>
 <h3 id="string-literals">String literals</h3>
 <pre><code>strlit = `&quot;` (char | escape | interpolation)* `&quot;`</code></pre>
 <p>A raw newline ends the literal with an error. Raw bytes below 0x20
@@ -163,10 +178,13 @@ and 0x7F are errors; other bytes, including those above 0x7F, are
 content. A raw <code>'</code> is an error (it must be written
 <code>\'</code>). The escapes are <code>\n</code>, <code>\t</code>,
 <code>\r</code>, <code>\\</code>, <code>\"</code>, <code>\'</code>,
-<code>\{</code>, <code>\}</code>, <code>\x</code> followed by exactly
-two hex digits (one byte), and <code>\u</code> followed by exactly four
-hex digits (the code point, encoded as UTF-8). Any other <code>\</code>
-sequence is an error.</p>
+<code>\{</code>, <code>\}</code>, <code>\0</code> (one zero byte),
+<code>\x</code> followed by exactly two hex digits (one byte), and
+<code>\u</code> followed by exactly four hex digits (the code point,
+encoded as UTF-8). Any other <code>\</code> sequence is an error, and so
+is <code>\0</code> followed by a digit, which would be an octal code in
+other languages (a zero byte before a digit is written
+<code>\x00</code>).</p>
 <p><code>{</code> starts an interpolation (below) unless it is doubled
 or written <code>\{</code>; <code>}</code> outside an interpolation is
 an error unless it is doubled or written <code>\}</code>. A doubled
@@ -281,38 +299,42 @@ file (or until the next <code>namespace</code> statement);
 declarations at the file's top scope only, and only to: variables,
 functions (including methods declared with <code>::</code> outside a
 class, but not methods declared inside a class body), classes, structs
-and unions (and their members), enums and enum values. Fields are never
+and unions (and their members), enums and enum values, and the functions
+and resource types of an <code>extern</code> block. Fields are never
 namespaced, and neither are declarations inside blocks or functions.
 Such a declaration's name is <code>ns.name</code>. Looking up an
 unqualified name while the current namespace is <code>ns</code> tries
 <code>ns.name</code> first, then <code>name</code>; a qualified name
 <code>ns.name</code> (a single identifier token, see Lexical structure)
-works from anywhere. The lexer only recognizes a namespace from the
-statement declaring it onward.</p>
+works from anywhere. A call with a receiver, <code>x.f()</code>, can
+also find a function <code>f</code> in the namespace of the type of
+<code>x</code>, see Call resolution. The lexer only recognizes a
+namespace from the statement declaring it onward.</p>
 <h3 id="private">private</h3>
 <p><code>private</code> may prefix a file-scope
-<code>let</code>/<code>var</code>, <code>def</code>,
+<code>let</code>/<code>var</code>/<code>const</code>, <code>def</code>,
 <code>constructor</code>, <code>class</code>, <code>struct</code>,
 <code>union</code>, <code>abstract</code> and <code>enum</code>
-declaration, and a field or method inside a class body. Everything
-private is fully usable within its file. After the file has been parsed
-to its end, private variables, types, enums (with their values) are no
-longer reachable by name from other files, and a call from another file
-that selects an overload declared private is an error ("call to
-(partially) private function"); a private field read or written from
-another file is an error. A <code>static</code> variable is always
-private; a <code>member</code> field is method-scoped (see below). A
-named specialization must have the same privacy as its generic type.</p>
+declaration, an <code>extern</code> block (which makes all it declares
+private), and a field or method inside a class body. Everything private
+is fully usable within its file. After the file has been parsed to its
+end, private variables, types, enums (with their values) are no longer
+reachable by name from other files, and a call from another file that
+selects an overload declared private is an error ("call to (partially)
+private function"); a private field read or written from another file is
+an error. A <code>static</code> variable is always private; a
+<code>member</code> field is method-scoped (see below). A named
+specialization must have the same privacy as its generic type.</p>
 <h2 id="declarations-and-scope">Declarations and scope</h2>
 <h3 id="scopes">Scopes</h3>
 <p>There are file scope, function scopes (each <code>def</code>,
 <code>fn</code>, and trailing block body), and block scopes (the bodies
 of
 <code>if</code>/<code>elif</code>/<code>else</code>/<code>guard</code>,
-<code>while</code>, <code>for</code>, and each <code>switch</code> case;
-the condition of an <code>if</code> is in a scope of its own). A block
-is either an indented sequence of statements or a single statement after
-<code>:</code>.</p>
+<code>while</code>, <code>for</code>, <code>defer</code>, and each
+<code>switch</code> case; the condition of an <code>if</code> is in a
+scope of its own). A block is either an indented sequence of statements
+or a single statement after <code>:</code>.</p>
 <p>Variables (from <code>let</code>, <code>var</code>, parameters, loop
 variables, pattern variables, <code>static</code>) are visible from
 their declaration to the end of the innermost enclosing function or
@@ -340,15 +362,19 @@ namespaces: a variable may share its name with a function, a type or a
 field. When an identifier could be an enum value or a variable, the enum
 value wins (see Names in expressions).</p>
 <h3 id="variable-declarations">Variable declarations</h3>
-<pre><code>vardecl = (`let` | `var`) binding (`,` binding)* (`=` exprlist)?
+<pre><code>vardecl = (`let` | `var` | `const`) binding (`,` binding)* (`=` exprlist)?
 binding = ident (`:` type)?
 exprlist = opexpr (`,` opexpr)*</code></pre>
 <p>A <code>let</code> variable is single-assignment: any assignment,
 compound assignment or <code>++</code>/<code>--</code> to it is an error
 ("variable is constant"), and if its type is a struct, assigning any of
-its fields (at any nesting, including indexed elements of nested numeric
-structs) is an error; the contents of a class instance or vector it
-refers to may be modified. A <code>var</code> may be reassigned.</p>
+its fields (at any nesting, including indexed elements of numeric
+structs and arrays) is an error; the contents of a class instance or
+vector it refers to may be modified. A <code>var</code> may be
+reassigned. A <code>const</code> variable is a <code>let</code> variable
+whose type, given or not, is made <code>const</code> (see const types),
+so what it refers to cannot be modified thru it either; for a type that
+cannot be <code>const</code> it is the same as <code>let</code>.</p>
 <p>With several bindings the initializer must produce at least that many
 values (a multiple-value call, or an expression list); extra values are
 discarded, fewer is an error. Each binding takes the corresponding
@@ -369,12 +395,13 @@ branches provide the value.</p>
 <code>var x:T</code> without an initializer declares <code>x</code> for
 later definition. The definition is a later
 <code>let</code>/<code>var x:T = e</code> in the same scope with an
-identical type annotation, the same keyword and the same privacy; one
-that never comes is an error, and one in a nested scope or a condition
-is an error. Reading the variable in code that the compiler type checks
-before it reaches the definition is an error ("access of x before being
-initialized"); the check follows the type checker's traversal (call
-graph order from the top of the main file), not execution.</p>
+identical type annotation, the same keyword (<code>const x:T</code> is
+pre-declared as such too) and the same privacy; one that never comes is
+an error, and one in a nested scope or a condition is an error. Reading
+the variable in code that the compiler type checks before it reaches the
+definition is an error ("access of x before being initialized"); the
+check follows the type checker's traversal (call graph order from the
+top of the main file), not execution.</p>
 <p>A declaration produces no value and may not be the last statement of
 a block (except at the end of a file). A local variable that is never
 read gets a warning (unless its name starts with <code>_</code> and it
@@ -413,11 +440,11 @@ initializer and assigns the field, per object, each time the statement
 executes after a frame has passed since it last executed for that
 object.</p>
 <h3 id="nonlocal">nonlocal</h3>
-<p><code>nonlocal var/let x = e</code> declares <code>x</code> normally
-and marks it as preferred when binding explicit free variables (see
-Function values). <code>nonlocal from a, b, ...</code> restricts, for
-the whole program, the names allowed in explicit free variable lists to
-those listed.</p>
+<p><code>nonlocal var/let/const x = e</code> declares <code>x</code>
+normally and marks it as preferred when binding explicit free variables
+(see Function values). <code>nonlocal from a, b, ...</code> restricts,
+for the whole program, the names allowed in explicit free variable lists
+to those listed.</p>
 <h3 id="function-declarations">Function declarations</h3>
 <pre><code>fundecl  = (`def` | `constructor`) funname generics? `(` params? `)`
            freevars? (`-&gt;` rettypes)? (`:` body)?
@@ -476,6 +503,95 @@ and the compound assignments
 rest two. See Operator overloading for when they apply.</p>
 <p>A function of the same name as a builtin, whose arity the builtin
 also accepts, is an error at the declaration.</p>
+<h3 id="extern-blocks">extern blocks</h3>
+<pre><code>externdecl   = `extern` strlit (`,` strlit)* `:` INDENT (externmember NL)+ DEDENT
+externmember = `resource` ident
+             | `def` ident `(` (externparam (`,` externparam)*)? `)`
+               (`-&gt;` externtype)? (`=` strlit)?
+externparam  = ident `:` externtype (`=` opexpr)?
+externtype   = type (`&lt;` intlit `&gt;`)? | `uint` `&lt;` intlit `&gt;`</code></pre>
+<p>Only at file scope. Declares functions that are implemented in C (or
+another language with C linkage) by a shared library, and that the
+program calls without any C++ code of its own. The function calls the
+symbol given after <code>=</code>, or without it the one with the name
+of the function, without its namespace. Otherwise it is like any other
+function: calls of it are resolved the same way, it may have default
+arguments, and it may have overloads, inside or outside of the block. It
+cannot be generic, and it returns nothing without a <code>-&gt;</code>.
+Several functions may call the same symbol with different types.</p>
+<p>The types that can cross, and what they are in C:</p>
+<ul>
+<li><code>int&lt;8&gt;</code>, <code>int&lt;16&gt;</code>,
+<code>int&lt;32&gt;</code> and <code>int&lt;64&gt;</code> are the signed
+integer type of that size, and <code>uint&lt;8&gt;</code>,
+<code>uint&lt;16&gt;</code>, <code>uint&lt;32&gt;</code> and
+<code>uint&lt;64&gt;</code> the unsigned one.</li>
+<li><code>float&lt;64&gt;</code> is <code>double</code>, and
+<code>float&lt;32&gt;</code> is <code>float</code>.</li>
+<li><code>bool</code> is <code>bool</code> (one byte), and
+<code>bool&lt;32&gt;</code> an <code>int</code>. Any other enum is an
+<code>int</code>, or an <code>unsigned</code> one if none of its values
+are negative, and <code>E&lt;N&gt;</code> an integer of N bits.</li>
+<li><code>string</code> is a <code>const char *</code>, NUL
+terminated.</li>
+<li><code>resource&lt;R&gt;</code> is any pointer, for an <code>R</code>
+declared in an <code>extern</code> block.</li>
+<li><code>void</code>, or leaving out the <code>-&gt;</code>, is
+<code>void</code>, only as a result.</li>
+</ul>
+<p>Anything else is an error at the declaration, as is an enum with a
+value that does not fit, and an <code>int</code> or <code>float</code>
+without a width: those of C are not the 64 bits that these are in
+Lobster. The width is not part of the type: <code>int&lt;N&gt;</code>,
+<code>uint&lt;N&gt;</code> and <code>float&lt;N&gt;</code> parameters
+and results have type <code>int</code> and <code>float</code> in
+Lobster. An <code>int</code> argument is cut to the low bits that fit
+and a <code>float</code> one is rounded; an <code>int</code> result is
+sign extended and a <code>uint</code> one is not. A <code>bool</code>
+result is <code>true</code> for any value but 0. <code>uint</code> has
+this meaning only here, and is an ordinary identifier elsewhere.</p>
+<p><code>resource R</code> declares the type
+<code>resource&lt;R&gt;</code>, for a pointer to something only the
+library knows. Lobster code can hold it, compare it, and pass it to
+functions of an <code>extern</code> block that take that type. While the
+program holds on to one, the same pointer returned as the same type is
+the same resource. Nothing is done to what it points to when the last
+reference to it goes away.</p>
+<p><code>string?</code> and <code>resource&lt;R&gt;?</code> are nilable
+as usual, <code>nil</code> being the null pointer. A null pointer
+returned as a type without the <code>?</code> is a runtime error. A
+returned string is a copy of what the pointer points to up to its NUL.
+An argument is only valid in C for the duration of the call. C may write
+to a string only if the program got it from one of the byte-writing
+builtins (see Operators on strings), and only within its length, which
+is visible thru every reference to it. This is how a function is given a
+buffer, or the address of something it sets.</p>
+<p>The string after <code>extern</code> names the library:</p>
+<ul>
+<li>without a <code>.</code> or <code>/</code> in it, as in
+<code>"SDL3"</code>: <code>SDL3.dll</code> on Windows,
+<code>libSDL3.so</code> on Linux and <code>libSDL3.dylib</code> on
+macOS, searched for by the system;</li>
+<li>with a <code>.</code>, as in <code>"libSDL3.so.0"</code>: that file,
+searched for by the system;</li>
+<li>with a <code>/</code>, as in <code>"./steam_api64"</code> or
+<code>"lib/foo.dll"</code>: an absolute path, or a file relative to one
+of the directories the program loads its files from, the first that has
+it. The last part is spelled as above.</li>
+</ul>
+<p>With several strings, the first that can be loaded is used. All
+functions that the program can call are looked up before its first
+statement executes, and it is a runtime error if none of the names can
+be loaded, or if the library does not have the symbol. A library is not
+looked for if none of its functions are called. It is never
+unloaded.</p>
+<p>The compiler cannot see what the library has, so a declaration that
+does not match the C function is not diagnosed, and what calling it does
+is unspecified (it can corrupt the memory of the program). A function
+that takes a variable number of arguments, a function pointer or a
+struct by value cannot be declared. A program that calls any function of
+an <code>extern</code> block cannot be built for a platform without
+shared libraries (Wasm, iOS, Android).</p>
 <h3 id="class-and-struct-declarations">Class and struct
 declarations</h3>
 <pre><code>typedecl = `abstract`? (`class` | `struct`) tname generics? `:` super?
@@ -545,7 +661,8 @@ only allowed on non-generic, non-abstract classes and on structs that
 belong to an abstract struct family, and ids must be unique. Inside a
 function body, <code>attribute name [= value]</code> records an
 attribute of that function (<code>profile</code> is used by the
-profiler).</p>
+profiler). For <code>deprecated</code>, in either, see Deprecated
+functions and types.</p>
 <p>Methods: a <code>def</code> inside a class body declares a function
 whose first parameter is <code>this::Type</code> (implicit; it is named
 <code>this</code>, is a <code>::</code> parameter, and is not counted in
@@ -559,6 +676,34 @@ function whose first parameter has a class or struct type is a method of
 that type for the purposes of dispatch and <code>x.f()</code> syntax,
 whether declared inside or outside the class body, with <code>:</code>
 or <code>::</code>.</p>
+<h3 id="deprecated-functions-and-types">Deprecated functions and
+types</h3>
+<p><code>attribute deprecated</code>, optionally with a message
+<code>= "message"</code> (a string literal without interpolation), marks
+a function or type that still works but should no longer be used. Its
+uses get a warning, <code>`name` is deprecated: message</code>, and it
+has no other effect. In an anonymous function, or outside of any
+function or type, it is an error.</p>
+<p>In the body of a function, it gives each call that selects that
+function the warning, whatever form the call has. It belongs to the
+overload it is written in, which the warning names by its signature when
+the function has several. A dynamic dispatch gets a single warning if
+any implementation it may reach has the attribute, for the first of
+those (superclasses first). Calls inside a deprecated function, or a
+function declared in it, don't warn. As with any warning, equal ones on
+the same line are given once, so a call in a generic function warns once
+rather than for each specialization.</p>
+<p>In the body of a class or struct, it gives each place that names the
+type the warning: where it is constructed (also with a constructor
+function), and in any type, including as a superclass and in
+<code>is</code> and <code>typeof</code>. A <code>case</code> of a
+<code>switch</code> does not warn, since the switch may need it to be
+exhaustive. Neither does a deprecated type (its superclass and its own
+body), a constructor function of one, or a deprecated function (its
+parameters included). A variable whose type is inferred does not name
+it, and calling its methods doesn't either.</p>
+<p>A builtin can be deprecated too, which its documentation then
+says.</p>
 <h3 id="union-declarations">union declarations</h3>
 <pre><code>uniondecl = `union` (`class` | `struct`) tname `:`
             INDENT (tname (`(` fields `)`)? NL)+ DEDENT</code></pre>
@@ -601,9 +746,11 @@ redeclaring an enum name or a value name. The prelude's
 <code>true = 1</code>.</p>
 <h2 id="types">Types</h2>
 <h3 id="type-syntax">Type syntax</h3>
-<pre><code>type   = `int` | `float` | `string` | tname | tname `&lt;` types `&gt;`
+<pre><code>type   = `const`? utype `?`? (arrsize `?`?)*
+utype  = `int` | `float` | `string` | `typeid` | `typeid` `&lt;` type `&gt;`
+       | tname | tname `&lt;` types `&gt;`
        | `[` type `]` | `resource` `&lt;` ident `&gt;` | typevar | ftname
-       | type `?`
+arrsize = `[` opexpr `]`                    (no whitespace before the `[`)
 types  = type (`,` type)*</code></pre>
 <p><code>tname</code> names a class, struct or enum (with namespace
 lookup); a generic type needs its type arguments except where a generic
@@ -614,9 +761,23 @@ bodiless <code>def</code>. <code>[T]</code> is a vector of
 <code>T</code>. <code>T?</code> is the nilable version of
 <code>T</code>, allowed only for reference types (string, vector, class,
 resource, function types are not, structs are not) and type variables.
-<code>void</code> is allowed only as a function's return type.
-<code>any</code> is not a type in source (only the builtin function
-<code>any</code>).</p>
+<code>const T</code> is only allowed for vector and class types and type
+variables (see const types), and <code>const T?</code> is the nilable
+version of <code>const T</code>. <code>void</code> is allowed only as a
+function's return type. <code>any</code> is not a type in source (only
+the builtin function <code>any</code>).</p>
+<p><code>T[N]</code> is an array of <code>N</code> values of any type
+<code>T</code> (see Fixed-size arrays). <code>N</code> is a compile-time
+integer constant expression, as for an enum value, that may also name
+<code>let</code> variables declared at file scope and initialized with
+such an expression, and must be from 1 to 256. The suffixes apply left
+to right: <code>T?[N]</code> is an array of nilable values, and
+<code>T[N][M]</code> an array of <code>M</code> values of type
+<code>T[N]</code>. A <code>const</code> in front applies before them:
+<code>const T[N]</code> is an array of <code>const T</code> values, a
+type that <code>T[N]</code> does not convert to. A <code>[</code>
+directly behind a type is always a size, so indexing a typed vector
+literal takes parentheses: <code>([ a, b ]::int)[i]</code>.</p>
 <h3 id="kinds-of-types">Kinds of types</h3>
 <ul>
 <li><code>int</code>: 64-bit two's complement integer. Enum types are
@@ -633,13 +794,18 @@ identity comparison.</li>
 tuple of its fields; nested structs are inline), single inheritance; a
 struct is either a struct of scalars or a struct of references (it has a
 field, at any nesting, holding a reference or nilable value).</li>
+<li><code>T[N]</code>: fixed-size array, a struct type whose fields are
+its <code>N</code> elements.</li>
 <li>function types: the type of a function value, either the signature
 of a specific anonymous function (not nameable) or a declared function
 type.</li>
 <li><code>resource&lt;name&gt;</code>: opaque reference type provided by
-the host; compared by identity, nilable.</li>
-<li>typeid: the type of <code>typeof</code> expressions, represented as
-an <code>int</code> at run time.</li>
+the host, or declared in an <code>extern</code> block for a pointer of a
+C library; compared by identity, nilable.</li>
+<li>typeids: <code>typeid&lt;T&gt;</code> holds the typeid of
+<code>T</code>, or of a subclass of <code>T</code> for a class, and
+<code>typeid</code> that of any type. Represented as an <code>int</code>
+at run time (see is, typeof, assert, nil).</li>
 <li><code>T?</code>: <code>T</code> or <code>nil</code>.
 <code>nil</code> is the null reference; there is one nil value for all
 nilable types.</li>
@@ -665,6 +831,95 @@ respective sections). The prelude's <code>int2</code>,
 <code>int3</code>, <code>int4</code>, <code>float2</code>,
 <code>float3</code>, <code>float4</code> are the canonical numeric
 structs of arities 2 to 4.</p>
+<h3 id="fixed-size-arrays">Fixed-size arrays</h3>
+<p><code>T[N]</code> is a struct type that has <code>N</code> fields of
+type <code>T</code>, its <em>elements</em>, which have no names: they
+are accessed by index. It is a value type stored inline like any struct,
+it is a struct of references when <code>T</code> holds any, it may not
+contain itself, and when <code>T</code> is numeric or a numeric struct
+it is a numeric struct, with everything that gives (vector arithmetic,
+comparisons, use as an argument of builtins that take a numeric struct
+of its number of slots). It differs from other structs in how it is
+constructed (see Constructors), in that it can be indexed and iterated
+over whatever its element type, giving elements (see Field access and
+indexing, for), and in what a comparison gives (see Operators on
+structs).</p>
+<p><code>T[N]</code> written anywhere with the same <code>T</code> and
+<code>N</code> is one type. It is a type of its own: neither
+<code>T[M]</code> for another <code>M</code>, nor a declared struct with
+as many fields of type <code>T</code> (<code>float3</code> for
+<code>float[3]</code>), nor <code>[T]</code> converts to it or from
+it.</p>
+<p>The builtin <code>length</code> of an array is <code>N</code>, a
+compile-time constant (the argument is still evaluated for its side
+effects), so an <code>if</code> on it is decided at compile time.</p>
+<h3 id="const-types">const types</h3>
+<p>A value of type <code>const T</code> refers to a vector or class
+instance whose contents cannot be written thru that value. These are
+errors:</p>
+<ul>
+<li>assigning an element or field of it, including by compound
+assignment, <code>++</code>/<code>--</code>, multiple assignment and
+<code>member_frame</code>. The fields of a struct are part of what the
+struct is stored in, so for <code>v:const [S]</code> that includes
+<code>v[i].x = e</code>, whereas a struct copied out of it
+(<code>var s = v[i]</code>) is a value of its own;</li>
+<li>passing it to a builtin that may modify that argument
+(<code>push</code>, for example; each builtin declares which arguments
+it only reads);</li>
+<li>converting it to the type without <code>const</code> (see
+Conversions).</li>
+</ul>
+<p><code>const</code> is a property of the reference, not of the object:
+the same object may be modified thru another reference that is not
+<code>const</code>. The vectors held by what it refers to are part of
+its contents: a field or element of type <code>[E]</code> read thru a
+<code>const</code> value has type <code>const [E]</code>, so given
+<code>c:const C</code> with a field <code>xs:[int]</code>, both
+<code>c.xs = e</code> and <code>c.xs.push(e)</code> are errors, and
+<code>const [[int]]</code> is the same type as
+<code>const [const [int]]</code>. The class instances it refers to are
+not: a field or element of a class type is as <code>const</code> as its
+own type says, so with a field <code>d:D</code>, <code>c.d.x = e</code>
+is allowed. A struct or object that is copied out of a
+<code>const</code> value shares any vectors with it, and those have the
+type the copy's fields give them. Strings are not vectors here, and
+there is no <code>const string</code>: a string cannot be written by the
+language (see Operators on strings for the builtins that do). A struct
+cannot be <code>const</code> since it is copied rather than referred to.
+<code>const T</code> for a type variable <code>T</code> bound to a type
+that cannot be <code>const</code> is that type.</p>
+<p>A type without <code>const</code> is not a promise that something can
+be written, except where something is stored:</p>
+<ul>
+<li>A variable, field, element or type argument is what its type says. A
+variable without a type annotation has the type of its initializer, so
+is <code>const</code> where that is.</li>
+<li>A parameter whose type is not <code>const</code>, or that has none,
+also accepts a <code>const</code> value, and is then itself
+<code>const</code> in that specialization of the function (see
+Specialization), so a function that writes to such a parameter is an
+error when called with a <code>const</code> argument, reported where it
+writes along with the calls that lead there. The same goes for the
+<code>this</code> of a method. A parameter that is declared
+<code>const</code> is so whatever it is passed.</li>
+<li>A function with a declared return type that is not
+<code>const</code> may return a <code>const</code> value, and the call
+then has the <code>const</code> version of that type. Not so if the
+function is recursive or called by dynamic dispatch (the value must then
+convert to the declared type).</li>
+<li>The parameters and return type of a declared function type are
+exactly what they are declared as.</li>
+</ul>
+<p>A builtin that makes a new vector or object out of a
+<code>const</code> argument (<code>copy</code>, <code>slice</code>,
+<code>append</code>) returns it as not <code>const</code> (if it is a
+vector of vectors, of type <code>[const [E]]</code>, since those are not
+new). Two values can be compared, and <code>is</code> and
+<code>switch</code> test the type of an object, regardless of
+<code>const</code>; <code>typeof</code> gives the same typeid for
+either. A flow-sensitive promotion of a <code>const</code> variable or
+field (see Flow-sensitive typing) stays <code>const</code>.</p>
 <h3 id="generics">Generics</h3>
 <p>A generic function (explicit <code>&lt;T&gt;</code> list or untyped
 parameters) and a generic type (<code>class G&lt;T&gt;</code>) are
@@ -673,12 +928,13 @@ specialization, created on demand. A type variable of a function is
 bound, per call, from the explicit type arguments (in order; fewer than
 declared may be given), else from the argument types by matching the
 parameter's given type structurally against the argument's type: through
-<code>[..]</code> and <code>..?</code> wrappers, and through the type
-arguments of a generic type (where the argument may be a subtype whose
-superclass is the generic type instantiated). A type variable that no
-argument determines is an error ("cannot implicitly bind type
-variable"). Inside the specialization the variable is the bound type:
-usable in <code>nil::T</code>, <code>[]::T</code>, <code>T {}</code>,
+<code>[..]</code>, <code>..?</code> and <code>..[N]</code> wrappers (the
+latter for the same <code>N</code> only), and through the type arguments
+of a generic type (where the argument may be a subtype whose superclass
+is the generic type instantiated). A type variable that no argument
+determines is an error ("cannot implicitly bind type variable"). Inside
+the specialization the variable is the bound type: usable in
+<code>nil::T</code>, <code>[]::T</code>, <code>T {}</code>,
 <code>x is T</code>, annotations and type arguments. A generic type's
 variables are in scope in its field types and defaults, its superclass
 arguments and its methods. <code>G&lt;A, B&gt;</code> written anywhere
@@ -706,15 +962,26 @@ converts to <code>E?</code> only as a builtin argument.</li>
 <li>T is <code>[E]</code>: S is <code>[F]</code> with F the same type as
 E (vectors are invariant), except that a vector literal or object
 constructor expression (a fresh, unaliased value) converts covariantly
-(F a subtype of E under these rules without coercion).</li>
+(F a subtype of E under these rules without coercion). T is
+<code>const [E]</code>: S is <code>[F]</code> or <code>const [F]</code>,
+converting covariantly, since no element can be written thru T.</li>
 <li>T is a class: S is the same class or a subclass; as a vector element
-type or where an exact type is required, only the same class.</li>
+type or where an exact type is required, only the same class. T is
+<code>const C</code>: S is a class or <code>const</code> class of which
+the same holds; <code>const</code> never converts to a type without it,
+and as an element type <code>const C</code> and <code>C</code> are
+different types.</li>
 <li>T is a struct: S is the same struct or a subclass of the same kind
 (both structs of scalars or both of references); in an abstract struct
 family any subtype converts; outside a family only a subclass that adds
 no fields converts (a struct is exactly its fields, so it is never
 truncated).</li>
 <li>T is a declared function type: see Function values.</li>
+<li>T is <code>typeid</code>: S is any typeid. T is
+<code>typeid&lt;C&gt;</code> for a class C: S is
+<code>typeid&lt;D&gt;</code> for C or a subclass D of it. As a vector
+element type or where an exact type is required, only the same typeid
+type.</li>
 <li>T is a tuple: S is a tuple of the same length converting
 element-wise.</li>
 <li>T is <code>void</code>: any S, where coercion is allowed (a value is
@@ -725,8 +992,8 @@ syntax for which types can be nilable) to a type that cannot be nilable
 is an error, so a type such as <code>int?</code> never exists.</li>
 </ol>
 <p>A vector or vector literal argument to a builtin parameter declared
-read-only also converts covariantly. <code>nil</code> converts to every
-nilable type.</p>
+read-only also converts covariantly, and may be <code>const</code>.
+<code>nil</code> converts to every nilable type.</p>
 <p>The <em>union</em> (common supertype) of two types A and B, used by
 <code>if</code>/<code>else</code> branches, <code>switch</code> cases,
 vector literal elements, <code>and</code>/<code>or</code>, and untyped
@@ -735,8 +1002,11 @@ coercion where the construct allows it), else for two vectors the vector
 of the union of their elements (without coercion), for nilables the
 nilable of the union of the elements (both must be reference types), for
 two classes their nearest common superclass, for two structs of the same
-family their nearest common superclass. Otherwise there is no union (an
-error, or a fallback, as each construct states).</p>
+family their nearest common superclass, for two typeids
+<code>typeid&lt;C&gt;</code> for the nearest common superclass C of two
+classes they are of, else <code>typeid</code>. Otherwise there is no
+union (an error, or a fallback, as each construct states). For vectors
+and classes it is <code>const</code> if either of the two is.</p>
 <h2 id="expressions">Expressions</h2>
 <h3 id="grammar-and-precedence">Grammar and precedence</h3>
 <pre><code>expr     = opexpr (assignop expr)?                  (right associative)
@@ -745,18 +1015,21 @@ assignop = `=` | `+=` | `-=` | `*=` | `/=` | `%=` | `&amp;=` | `|=` | `^=`
 opexpr   = binary expression over operands, levels below
 operand  = unary (`is` type)?
 unary    = `-` unary | `~` unary | `++` unary | `--` unary
-         | `not` opexpr(level 5)
+         | `not` opexpr(level 7)
          | postfix
 postfix  = factor ( `.` ident callargs? | `[` expr `]` | `++` | `--` )*</code></pre>
 <p>Binary operators, from tightest to loosest, all left associative:</p>
 <pre><code>0: `*`  `/`  `%`
 1: `+`  `-`
 2: `&lt;&lt;` `&gt;&gt;`
-3: `&amp;`  `|`  `^`
-4: `&lt;`  `&gt;`  `&lt;=` `&gt;=`
-5: `==` `!=`
-6: `and` `or`</code></pre>
-<p><code>not</code> takes as its operand an expression of level 5 (so
+3: `&amp;`
+4: `^`
+5: `|`
+6: `&lt;`  `&gt;`  `&lt;=` `&gt;=`
+7: `==` `!=`
+8: `and`
+9: `or`</code></pre>
+<p><code>not</code> takes as its operand an expression of level 7 (so
 <code>not a == b</code> is <code>not (a == b)</code>, while
 <code>not a and b</code> is <code>(not a) and b</code>). The prefix
 operators <code>-</code> <code>~</code> <code>++</code> <code>--</code>
@@ -771,10 +1044,13 @@ than the prefix operators and tighter than every binary operator:
 <code>++</code>/<code>--</code> end a postfix chain (nothing can follow
 them). Comparisons chain as ordinary left-associative binary operators:
 <code>1 &lt; 2 &lt; 3</code> is <code>(1 &lt; 2) &lt; 3</code>.
-<code>&amp;</code>, <code>|</code> and <code>^</code> share one level:
-<code>a | b &amp; c</code> is <code>(a | b) &amp; c</code>.
-<code>and</code> and <code>or</code> share one level:
-<code>a or b and c</code> is <code>(a or b) and c</code>.</p>
+<code>and</code> binds tighter than <code>or</code>:
+<code>a or b and c</code> is <code>a or (b and c)</code>.
+<code>&amp;</code> binds tighter than <code>^</code>, which binds
+tighter than <code>|</code>: <code>a | b ^ c &amp; d</code> is
+<code>a | (b ^ (c &amp; d))</code>. Unlike in C, all three bind tighter
+than the comparisons: <code>a &amp; b == c</code> is
+<code>(a &amp; b) == c</code>.</p>
 <p>Assignment is only parsed at the top of an expression
 (<code>expr</code>), i.e. in a statement, a parenthesized expression, a
 call argument, an initializer, or the right side of another assignment;
@@ -786,6 +1062,8 @@ it is not an operand of any operator.</p>
        | `{` initializers `}`
        | tname (`&lt;` types `&gt;`)? `{` initializers `}`
        | typevar `{` initializers `}`
+       | (`int` | `float` | `string` | tname (`&lt;` types `&gt;`)? | typevar)
+         (`?`? arrsize)+ `{` initializers `}`
        | `fn` ...                                   (function value)
        | `typeof` (ident | type)
        | `super` ident callargs
@@ -830,9 +1108,14 @@ expression (<code>f (1) * 3</code> is <code>f((1) * 3)</code>).
 <code>ident&lt;</code> with no whitespace before <code>&lt;</code>,
 where <code>ident</code> is a function that is not also a builtin or
 enum, starts a type argument list of a call; otherwise <code>&lt;</code>
-is the comparison operator. <code>E(e)</code> where <code>E</code> is an
-enum type (and not a function) converts an <code>int</code> expression
-to the enum (no range check).</p>
+is the comparison operator. After a <code>.</code>, a function of that
+name declared earlier in any namespace counts as well. <code>E(e)</code>
+where <code>E</code> is an enum type (and not a function) converts an
+<code>int</code> expression to the enum (no range check).
+<code>ident[</code> with no whitespace before <code>[</code>, where
+<code>ident</code> names a type and is not also a variable, field or
+explicit free variable visible here, starts the constructor of an array
+type; otherwise <code>[</code> is indexing.</p>
 <h3 id="constructors">Constructors</h3>
 <p><code>T { ... }</code> constructs a value of class or struct type
 <code>T</code>, <code>T&lt;A&gt; { ... }</code> of a specialization,
@@ -863,6 +1146,12 @@ to a non-class type, <code>V {}</code> is the default value of that type
 <code>nil</code>) and initializers are not allowed. Once a constructor
 function exists for <code>T</code>, <code>T { ... }</code> is only
 allowed inside one (error otherwise).</p>
+<p>A constructor of an array type <code>T[N]</code>, written out or from
+the context, has untagged initializers only: <code>N</code> of them, the
+elements in order; or a single one, which is evaluated once and is the
+value of every element (a reference is thus shared by them); or none,
+which makes every element the value of <code>T {}</code>, evaluated per
+element. Any other number is an error.</p>
 <p>A vector literal <code>[e1, e2]</code> has element type the union
 (with coercion) of the element types, each element converted to it;
 <code>[...]::T</code> makes the element type <code>T</code> with each
@@ -876,16 +1165,31 @@ inline.</p>
 operands convert to <code>int</code> (any enum, or two different enums,
 may be mixed) and the result is plain <code>int</code>. Integer
 <code>+</code>, <code>-</code>, <code>*</code> wrap modulo 2^64 (two's
-complement). Integer <code>/</code> truncates toward zero and
-<code>%</code> has the sign of the dividend, with
-<code>a == (a / b) * b + a % b</code>; a divisor of <code>0</code> is a
-runtime error ("division by zero"), and <code>INT_MIN / -1</code> and
-<code>INT_MIN % -1</code> are runtime errors ("integer overflow"). Float
-<code>/</code> by zero gives <code>inf</code>, <code>-inf</code> or
-<code>nan</code> per IEEE 754; float <code>%</code> is C
-<code>fmod</code> (result has the sign of the dividend). Unary
-<code>-</code> negates (integer <code>-INT_MIN</code> is
-<code>INT_MIN</code>; on an enum the result is <code>int</code>).</p>
+complement). Integer <code>/</code> truncates toward zero. Integer
+<code>%</code> is the Euclidean remainder: <code>a % b</code> is the one
+value in <code>0 &lt;= r &lt; |b|</code> that differs from
+<code>a</code> by a multiple of <code>b</code>, so it is never negative,
+whatever the sign of either operand (<code>-7 % 3 == 2</code>,
+<code>-7 % -3 == 2</code>). A divisor of <code>0</code> is a runtime
+error for both ("division by zero"), and <code>INT_MIN / -1</code> is a
+runtime error ("integer overflow"), where <code>INT_MIN % -1</code> is
+<code>0</code>. The two round differently, so
+<code>(a / b) * b + a % b</code> is <code>a</code> only when
+<code>a</code> is not negative or <code>b</code> divides it. The
+builtins <code>rem(a, b)</code>, the remainder with the sign of
+<code>a</code>, and <code>div_euclid(a, b)</code>, the quotient rounded
+down for a positive <code>b</code> and up for a negative one, complete
+each of them: <code>a == (a / b) * b + rem(a, b)</code> and
+<code>a == div_euclid(a, b) * b + a % b</code>. They take two
+<code>int</code>s, or an <code>int</code> struct and either a struct of
+the same type or an <code>int</code>, and have the runtime errors of
+<code>%</code> and <code>/</code> respectively. Float <code>/</code> by
+zero gives <code>inf</code>, <code>-inf</code> or <code>nan</code> per
+IEEE 754; float <code>%</code> is C <code>fmod</code>, whose result has
+the sign of the dividend, unlike that of integer <code>%</code>
+(<code>-7.0 % 3.0 == -1.0</code>). Unary <code>-</code> negates (integer
+<code>-INT_MIN</code> is <code>INT_MIN</code>; on an enum the result is
+<code>int</code>).</p>
 <p>Bitwise <code>&amp; | ^</code> and <code>~</code> require
 <code>int</code> operands (enums convert) and produce <code>int</code>,
 except that <code>&amp; | ^</code> on two operands of the same
@@ -946,24 +1250,27 @@ converted; a <code>float</code> scalar with an <code>int</code> struct
 is an error). Unary <code>-</code> negates element-wise. Comparisons
 <code>&lt; &gt; &lt;= &gt;=</code> between two numeric structs, or a
 struct and a scalar, yield an <code>int</code> struct of the same arity
-(<code>int2</code>, <code>int3</code> or <code>int4</code>, so arity 2
-to 4 only) with <code>1</code>/<code>0</code> per element.
-<code>==</code> between two structs of the same type (any struct,
-whatever the mix of its field types) yields one <code>bool</code>:
-<code>a == b</code> is true when every field of <code>a</code> equals
-the corresponding field of <code>b</code> under the <code>==</code> of
-that field's type (<code>int</code> and <code>float</code> by value,
-strings by contents, class, vector and resource references by identity,
-function values by identity, nested structs by this same rule), and, for
-family structs, the dynamic types are equal and the fields the static
-type does not declare (those of the dynamic type) are equal slot by
-slot, numbers by value and references by identity; <code>a != b</code>
-is <code>not (a == b)</code>. Indexing <code>s[i]</code> reads element
-<code>i</code> (0-based, field order flattened) of a numeric struct; out
-of range is a runtime error; <code>s[i] = v</code> assigns it. Compound
-assignments <code>s += x</code> etc. apply the corresponding operator.
-Integer division and modulo per element check their divisors like
-scalars. Any struct that is not numeric supports none of these except
+with <code>1</code>/<code>0</code> per element: for arrays an array
+<code>int[k]</code>, <code>k</code> being the number of slots, for other
+structs <code>int2</code>, <code>int3</code> or <code>int4</code> (so
+arity 2 to 4 only). <code>==</code> between two structs of the same type
+(any struct, whatever the mix of its field types) yields one
+<code>bool</code>: <code>a == b</code> is true when every field of
+<code>a</code> equals the corresponding field of <code>b</code> under
+the <code>==</code> of that field's type (<code>int</code> and
+<code>float</code> by value, strings by contents, class, vector and
+resource references by identity, function values by identity, nested
+structs by this same rule), and, for family structs, the dynamic types
+are equal and the fields the static type does not declare (those of the
+dynamic type) are equal slot by slot, numbers by value and references by
+identity; <code>a != b</code> is <code>not (a == b)</code>. Indexing
+<code>s[i]</code> reads element <code>i</code> (0-based, field order
+flattened) of a numeric struct that is not an array (see Field access
+and indexing for those); out of range is a runtime error;
+<code>s[i] = v</code> assigns it. Compound assignments
+<code>s += x</code> etc. apply the corresponding operator. Integer
+division and modulo per element check their divisors like scalars. Any
+struct that is not numeric supports none of these except
 <code>==</code>/<code>!=</code> as stated.</p>
 <h3 id="operator-overloading">Operator overloading</h3>
 <p>For a binary operator whose left operand has a class or struct type,
@@ -994,17 +1301,19 @@ conditional <code>guard</code>).</p>
 is <code>a</code>, else <code>b</code>. <code>a or b</code>: evaluates
 <code>a</code>; if true, the value is <code>a</code>, else
 <code>b</code>. The type is the union (without coercion) of the operand
-types, where a nilable left operand of <code>or</code> contributes its
-non-nil type, and an <code>and</code> that is itself the left operand of
-an <code>or</code> contributes only its right operand's type
-(<code>(a and b) or c</code> is typed from <code>b</code> and
-<code>c</code>); if there is no union, or one operand is an enum and the
-other a plain <code>int</code> or a different enum, both operands are
-converted to <code>bool</code> (<code>1</code>/<code>0</code> by truth)
-and the result is <code>bool</code>. Thus <code>n or 1</code> with
-<code>n:string?</code> is <code>true</code> of type <code>bool</code>,
-as is <code>1 or nil</code>, <code>0 or 2.5</code> is <code>true</code>,
-and <code>true and 5</code> is <code>true</code> (not <code>5</code>). A
+types, where every operand of an <code>or</code> chain but the last
+contributes only what it can be when true: its non-nil type if it is
+nilable, and for an <code>and</code> what its right operand can be (so
+<code>a and b or c</code> is typed from <code>b</code> and
+<code>c</code>, while <code>a or b and c</code>, which can yield a false
+<code>b</code>, is typed from all three); if there is no union, or one
+operand is an enum and the other a plain <code>int</code> or a different
+enum, both operands are converted to <code>bool</code>
+(<code>1</code>/<code>0</code> by truth) and the result is
+<code>bool</code>. Thus <code>n or 1</code> with <code>n:string?</code>
+is <code>true</code> of type <code>bool</code>, as is
+<code>1 or nil</code>, <code>0 or 2.5</code> is <code>true</code>, and
+<code>true and 5</code> is <code>true</code> (not <code>5</code>). A
 bare <code>nil</code> (or a variable initialized from an untyped
 <code>nil</code>) has an unbound element type, which unifies with the
 other operand's type; when that type cannot be nilable this is an error
@@ -1032,6 +1341,12 @@ length (the result is <code>0</code>); beyond that is a runtime error.
 Elements of vectors, and fields and elements of structs stored in them,
 are lvalues (<code>v[i] = e</code>, <code>v[i].x = e</code>,
 <code>v[i] += e</code>).</p>
+<p><code>a[i]</code> with <code>a:T[N]</code> and <code>i:int</code>
+reads element <code>i</code> of an array, of type <code>T</code> (for an
+array of numeric structs the struct, not one of its slots).
+<code>i</code> outside <code>0 .. N-1</code> is a compile-time error
+when it is a constant, otherwise a runtime error. An element is an
+lvalue where a field of the array would be.</p>
 <h3 id="calls">Calls</h3>
 <pre><code>callargs = `(` (expr (`,` expr)*)? `)` trailing*
          | trailing+                                 (no parentheses)
@@ -1046,10 +1361,11 @@ trailing = `:` body
 <li><code>x.f(args)</code>: <code>f(x, args)</code>, for any
 <code>x</code> (the receiver is the first argument; this is the only way
 to call a method-like function on a receiver, and works for any function
-whose first parameter accepts <code>x</code>, including builtins).
-<code>x.f</code> without <code>(</code> is a field access when the type
-of <code>x</code> has a field <code>f</code>, and otherwise the call
-<code>f(x)</code>.</li>
+whose first parameter accepts <code>x</code>, including builtins),
+except that <code>f</code> may also be found in the namespace of the
+type of <code>x</code> (see Call resolution). <code>x.f</code> without
+<code>(</code> is a field access when the type of <code>x</code> has a
+field <code>f</code>, and otherwise the call <code>x.f()</code>.</li>
 <li><code>f x</code> (see Names in expressions): a call with one
 argument.</li>
 <li><code>f&lt;T1, T2&gt;(args)</code>: a call with explicit type
@@ -1190,9 +1506,26 @@ after <code>let v = []</code>.</p>
 <p><code>typeof x</code> for a variable <code>x</code>, or
 <code>typeof T</code> for a type, is an <code>int</code> typeid
 identifying the type in the program's type table
-(<code>typeof int</code> is always <code>0</code>). Typeids convert to
-<code>int</code>; comparing typeids of different static types is an
-error.</p>
+(<code>typeof int</code> is always <code>0</code>). Its type is
+<code>typeid&lt;T&gt;</code> for the static type <code>T</code>, such
+that a builtin returning a value of the type a typeid argument is of
+(<code>parse_data</code>, <code>thread_read</code>, ...) has that
+<code>T</code> as its static return type. For a class, a
+<code>typeid&lt;T&gt;</code> may be that of a subclass of
+<code>T</code>, which is then what the builtin makes a value of, so a
+field <code>kind:typeid&lt;Base&gt;</code> can say which subclass of
+<code>Base</code> to read, even from data that doesn't say. A
+<code>typeid&lt;T&gt;</code> parameter binds a type variable
+<code>T</code>. Typeids convert to <code>int</code>, and to
+<code>typeid</code>, which can hold the typeid of any type, but which no
+longer says what type it is of, so such a builtin is an error to call
+with one. Any two typeids can be compared (see Conversions for their
+union). A typeid is an offset into the type table of the build of the
+program that made it, so it can be written as part of a value by the
+serialization builtins, but reading one back is an error. A typeid field
+the data leaves out gets its default only where that is
+<code>typeof</code> of a type that does not depend on type variables;
+without one, that too is an error.</p>
 <p><code>assert e</code> evaluates <code>e</code>; if false, it is a
 runtime error ("assertion failed: <expression>") unless assertions are
 compiled out (<code>--runtime-no-asserts</code>, in which case
@@ -1224,16 +1557,20 @@ assignment <code>lhs = rhs</code> (and the compound forms),
 of <code>a.b</code>), each once. In <code>a, b = e</code>,
 <code>e</code> is evaluated, then the targets are assigned right to
 left. The initializers of a constructor and the elements of a vector
-literal are evaluated in order. A <code>for</code> loop's iterable is
+literal are evaluated in order. In <code>a[i]</code>, <code>a</code> is
+evaluated before <code>i</code>; a struct or array is a value, so what
+is indexed is the one it had then, whatever evaluating <code>i</code>
+does to the variable it came from. A <code>for</code> loop's iterable is
 evaluated once, before the loop. A <code>switch</code> value is
 evaluated once.</p>
 <h2 id="statements">Statements</h2>
 <pre><code>statement = vardecl | staticdecl | memberdecl | fundecl | typedecl
-          | uniondecl | enumdecl | importstmt | nsstmt | `private` statement
+          | uniondecl | enumdecl | externdecl | importstmt | nsstmt
+          | `private` statement
           | `attribute` ...
           | `if` ... | `guard` ... | `while` ... | `for` ... | `switch` ...
           | `return` ... | `break` | `continue` | `assert` expr
-          | multiassign | expr</code></pre>
+          | `defer` ... | multiassign | expr</code></pre>
 <p>The value of a block is the value of its last statement (only a value
 where the block is used as one). Statements produce <code>void</code>
 except expressions. A <code>return</code> must be the last statement of
@@ -1246,8 +1583,8 @@ statement has no effect"); calls always count as side effects. A
 value.</p>
 <h3 id="if-elif-else">if, elif, else</h3>
 <pre><code>ifstmt = `if` cond `:` body (NL `elif` cond `:` body)* (NL `else` `:` body)?
-cond   = expr | (`let` | `var`) ident (`:` type)? `=` opexpr
-         (`and` (`let` | `var`) ident ... `=` opexpr)*</code></pre>
+cond   = expr | (`let` | `var` | `const`) ident (`:` type)? `=` opexpr(level 7)
+         (`and` (`let` | `var` | `const`) ident ... `=` opexpr(level 7))*</code></pre>
 <p>The condition is any expression except a struct value; it is tested
 for truth. <code>elif</code>/<code>else</code> must start a line at the
 same indentation as the <code>if</code> (or follow the one-line body on
@@ -1286,12 +1623,24 @@ index from <code>0</code> while the index is less than the vector's
 current length (re-read every iteration, so elements appended during the
 loop are visited and removed elements skipped), with the element at that
 index (a copy of a struct element, a reference for a reference element).
-The first loop variable is the element, the second the index; at most
-two, each assignable in the body (a fresh binding per iteration);
+For a fixed-size array, the body runs for each element, of the value the
+array had before the loop (writes to it in the body are not seen by the
+loop). The first loop variable is the element, the second the index; at
+most two, each assignable in the body (a fresh binding per iteration);
 <code>(x::T)</code> puts the element's fields in scope. With no loop
 variables, <code>_</code> and <code>_name</code> in the body declare
-them (see Function values); the form without parentheses around the
-iterable takes no loop variables. The body is a block scope.</p>
+them (see Function values), and these cannot be assigned; the form
+without parentheses around the iterable takes no loop variables. The
+body is a block scope.</p>
+<p>If the element is a struct, assigning any of the element variable's
+fields (at any nesting, including indexed elements of numeric structs,
+and by compound assignment or <code>++</code>/<code>--</code>) is an
+error ("loop variable <code>x</code> is a copy of a vector element", or
+"of an array element"), also when the variable itself has been assigned
+before: it would not modify the element. <code>v[i].f = e</code> does,
+and a <code>var</code> initialized with the element variable is a copy
+that can be modified. The contents of a class instance or vector that a
+field refers to may be modified.</p>
 <h3 id="break-continue">break, continue</h3>
 <p>Only inside a <code>while</code> or <code>for</code> body of the same
 function; <code>break</code> leaves the innermost enclosing loop,
@@ -1300,7 +1649,8 @@ index increment). Both pass through any enclosing <code>switch</code> or
 <code>if</code>.</p>
 <h3 id="switch">switch</h3>
 <pre><code>switchstmt = `switch` expr `:` INDENT (case NL)+ DEDENT
-case   = `case` pattern (`,` pattern)* (`:` body | `::` body)
+case   = `case` pattern (`,` pattern)* `:` body
+       | `case` tname `::` body
        | `case` tname `(` (ident (`,` ident)*)? `)` `:` body
        | `default` `:` body
        | `out_of_range` `:` body
@@ -1328,17 +1678,23 @@ not relieve the exhaustiveness requirement. Inside an
 <code>out_of_range</code> body, the switch value (if a variable or field
 path) has type <code>int</code>.</p>
 <p>Types: on a class or family struct value, every pattern is a type
-name (a class or struct); one type per case. The case whose type is the
-closest supertype (or the type itself) of the value's dynamic type runs;
+name (a class or struct), and a case may list several (but not types and
+values together). Order does not matter: the case that names the closest
+supertype (or the type itself) of the value's dynamic type runs;
 <code>default</code> covers the rest. Without <code>default</code>,
 every concrete (non-abstract) subtype of the value's static type, as
 declared anywhere in the program, must be covered (error "no case
-applies"); two cases equally close for some type is an error. Inside the
-case, the switch value (if a variable or field path) has the case's
-type. <code>case T:: body</code> additionally brings the fields of
-<code>T</code> into scope by their names, and <code>T</code>'s methods
-callable without receiver, referring to the switch value, which must
-then be a variable or a field path from one (<code>x</code>,
+applies"). Naming a type twice, in one case or in two, is an error
+("used twice in switch"). Inside the case, the switch value (if a
+variable or field path) has the case's type. With several types that is
+their nearest common supertype, unless there is none or the value's
+static type is that or a subtype of it already, in which case it stays
+as it is.</p>
+<p>The following two forms name the fields of the value, so take a
+single type. <code>case T:: body</code> additionally brings the fields
+of <code>T</code> into scope by their names, and <code>T</code>'s
+methods callable without receiver, referring to the switch value, which
+must then be a variable or a field path from one (<code>x</code>,
 <code>x.a.b</code>). <code>case T(n1, n2): body</code> declares pattern
 variables <code>n1</code>, <code>n2</code> for the first fields of
 <code>T</code> in declaration order (fewer than all is fine;
@@ -1387,6 +1743,40 @@ statement").</p>
 consumes, up to the number the function returns: in a single-value
 context the first value, in a statement context none (the values are
 discarded), in <code>let a, b = f()</code> two.</p>
+<h3 id="defer">defer</h3>
+<pre><code>deferstmt = `defer` `:` body</code></pre>
+<p>The body runs when the block the statement is written in is left, in
+any of these ways: by reaching its end, by <code>break</code> or
+<code>continue</code>, or by a <code>return</code>, including one in a
+function value called from the block and a <code>return ... from</code>
+or <code>return ... from program</code> of a function called from it,
+which pass through. The block is a function body (which includes that of
+an anonymous function, left at the end of each call of it), a branch of
+an <code>if</code>, the exit body of a <code>guard</code> or the rest of
+the block after it, the body of a loop (left at the end of every
+iteration), the body of a <code>switch</code> case, the body of another
+<code>defer</code>, or the main program (all files share the one block
+at file scope, left when the program ends). <code>defer</code> is only
+allowed as a statement of a block, not as a one-line body. At the end of
+its block it gets a warning, since its body then runs right away.</p>
+<p>Leaving a block runs the bodies of the <code>defer</code> statements
+that execution has passed in it, latest first; leaving several blocks at
+once does this for the innermost first. The body is evaluated at that
+time, and reads and writes variables as they are then. The value of a
+<code>return</code>, or of the block, is computed before the bodies run,
+and is not affected by what they assign. The variables of a function are
+released after them. A runtime error ends the program without running
+any, and so does a builtin that ends the program.</p>
+<p>The body cannot leave itself: a <code>return</code> in it, or a
+<code>break</code> or <code>continue</code> that is not inside a loop in
+it, is an error, and so is calling a function if that (or anything it
+calls, directly or not) contains a <code>return</code> that would pass
+through the body, such as a <code>throw</code> that is not caught inside
+it (error "cannot leave the body of a <code>defer</code>"). Functions
+called by the body may use such returns among themselves.</p>
+<p>The names in the body are those visible at the statement. It is type
+checked once per specialization of the function, for all of the ways it
+can be reached (see Flow typing).</p>
 <h3 id="assert-statement">assert (statement)</h3>
 <p><code>assert e</code> as a statement is the assert expression with
 its value discarded.</p>
@@ -1403,9 +1793,10 @@ resolution, dispatch and specialization</h2>
 <h3 id="specialization">Specialization</h3>
 <p>A function's body is type checked once per <em>specialization</em>: a
 combination of the types bound to its generic parameters and type
-variables, the number of return values the caller requires, the types
-(as promoted) of free variables it uses, and the ownership convention
-chosen for its parameters. Each call site either reuses a compatible
+variables, the number of return values the caller requires, whether each
+argument is <code>const</code> (see const types), the types (as
+promoted) of free variables it uses, and the ownership convention chosen
+for its parameters. Each call site either reuses a compatible
 specialization or creates a new one; a function that returns a type
 still containing an inference variable is re-specialized per call.
 Specialization is not observable except through the diagnostics it
@@ -1420,8 +1811,49 @@ skip). One with generic parameters is not checked unless called.</p>
 has been placed first), the candidates are: the lexically visible
 function <code>f</code> (with its arity variants), the builtin
 <code>f</code>, the field <code>f</code> (for a receiver call without
-parentheses), and a variable <code>f</code> (for a non-receiver call).
-The choice:</p>
+parentheses), and a variable <code>f</code> (for a non-receiver
+call).</p>
+<p>For a call with a receiver <code>x</code>, unless it is a field
+access (1 below), the function and builtin <code>f</code> that are
+visible at the call are not the only ones considered. Which are the
+candidates is the first of these that applies:</p>
+<ul>
+<li>those visible at the call, if that function declares a type for its
+first parameter (not just a type variable, or a nilable one) and <em>can
+take</em> the call;</li>
+<li>if <code>x</code> is a class, struct or enum, or a nilable one: the
+first function <code>f</code> in the places below that takes that many
+arguments, and whose first parameter is declared as the type of
+<code>x</code> or a superclass of it (or a subclass, if the type of
+<code>x</code> is abstract), together with the visible builtin if that
+can take the call;</li>
+<li>those visible at the call, if one of them can take the call;</li>
+<li>the first <code>f</code> in the places below that can take the
+call.</li>
+</ul>
+<p>These places are, in order:</p>
+<ul>
+<li>outside of any namespace, which is where the methods declared in a
+class body are (this only matters if the current namespace has an
+<code>f</code> that hides it);</li>
+<li>if the type of <code>x</code> is a class, struct or enum, or a
+nilable one: the namespace that type was declared in, and then those its
+superclasses were declared in, nearest first.</li>
+</ul>
+<p>A function can take the call if one of its arity variants accepts
+that many arguments (some may have defaults), and has an overload whose
+first parameter could be passed <code>x</code>: its type accepts that of
+<code>x</code>, has a type variable for it, or is a subclass of it that
+dynamic dispatch can lead to. The same goes for a builtin. Neither the
+other arguments nor privacy are considered, and nor is which of several
+typed functions is the better match: one visible at the call for a
+superclass of the type of <code>x</code> hides one in the namespace of
+that type. If nothing can take the call, it is an error. The functions
+of two places are never combined into one set of overloads. A call
+without a receiver, <code>f(x)</code>, does not look at the type of
+<code>x</code>: from outside of the namespace that is
+<code>ns.f(x)</code>.</p>
+<p>The choice between the candidates:</p>
 <ol type="1">
 <li>A <code>.f</code> without parentheses where the receiver's type has
 field <code>f</code> is a field access.</li>
@@ -1464,6 +1896,9 @@ select one by generic count, it is chosen, else the call is ambiguous
 family struct and any overload's first parameter type is a strict
 subtype of it, the call is a dynamic dispatch (below) instead.</li>
 </ol>
+<p>Whether an argument or a parameter is <code>const</code> plays no
+part in any of this: overloads that differ only in that are
+ambiguous.</p>
 <p>Builtin calls: a builtin may have several overloads, tried with the
 one declared first and then the rest in reverse declaration order; the
 first whose parameters all accept the arguments (with the builtin
@@ -1505,11 +1940,30 @@ been declared"), except where only a function that is never called
 creates it (see Specialization). A <code>super f(...)</code> call
 resolves statically to the implementation for the superclass of the
 enclosing method's class. Methods of related types declared in different
-scopes cannot dispatch together (error).</p>
+scopes cannot dispatch together (error). Neither can those in different
+namespaces: a call with a receiver, <code>x.f()</code>, that finds a
+method of the type of <code>x</code> in one namespace is an error if a
+subclass of that type is declared in another namespace that has an
+<code>f</code> for it (<code>ns.f(x)</code> calls the one in
+<code>ns</code>). Methods declared in class bodies are in no namespace,
+so those always dispatch together, and <code>def ns.f(..)</code> adds a
+method to namespace <code>ns</code> from anywhere.</p>
 <h3 id="default-arguments">Default arguments</h3>
 <p>A default is evaluated at the call site each time it is used, after
 the explicit arguments, in the caller's context (it may read variables
 that were visible at the function's declaration).</p>
+<p>The builtins <code>src_file()</code> (a <code>string</code>) and
+<code>src_line()</code> (an <code>int</code>) are constants that give a
+location in the source: the name of the file, without directories, and
+the line in it, counted from 1. That is the location of the call to the
+builtin, except in a default value, of a parameter or of a field, where
+it is that of the call or constructor that left the value out. If that
+is in turn written in a default value, it is that of the one that left
+out that value, and so on. The location of a call or constructor that
+spans several lines is the line of the name of what is called or
+constructed. A function value written in a default value is not part of
+it for this purpose: like the body of any other function, it gives the
+location of the calls to the builtins in it.</p>
 <h3 id="multiple-return-values-and-tuples">Multiple return values and
 tuples</h3>
 <p>A function may return several values (<code>return a, b</code>,
@@ -1519,6 +1973,61 @@ declared <code>-&gt; A, B</code>). They are consumed by
 an <code>if</code>/<code>switch</code> expression branch several values
 need parentheses <code>(a, b)</code>. Any context consuming fewer values
 drops the rest; one consuming more is an error.</p>
+<h3 id="for_fields-map_fields-and-update_fields">for_fields, map_fields
+and update_fields</h3>
+<p><code>for_fields(x) value, name, index: body</code> (or in any other
+call form) is a call of a builtin that is expanded where it is type
+checked, to the equivalent of</p>
+<pre><code>let o = x
+let f = fn value, name, index: body
+f(o.a, &quot;a&quot;, 0)
+f(o.b, &quot;b&quot;, 1)</code></pre>
+<p>with one call for each field of the static type of <code>x</code>, in
+declaration order (inherited fields first). These are ordinary calls of
+a function value. Hence a parameter without a type is specialized to the
+type of each field (its declared type, without promotions), a
+compile-time <code>if</code> on that type selects code per field, the
+function value may leave out trailing parameters (it is an error if it
+has more than three), <code>return</code> returns from the enclosing
+named function, and a field is read right before the call it is for, so
+it has the value earlier calls gave it if <code>x</code> is a class (a
+struct is copied). <code>x</code> is evaluated once.</p>
+<p>The static type of <code>x</code> must be a class or struct (error
+otherwise, including for a nilable type). Fields only a subclass of it
+has are not visited, whatever the dynamic type of the value. Nested
+structs are a single field. A field that is private is an error if the
+call is in another file than the field, as if it were named there. What
+a <code>member</code> or <code>member_frame</code> statement declares is
+not visited. <code>for_fields</code> returns no value.</p>
+<p>With several values before the block,
+<code>for_fields(x, y) value_x, value_y, name, index: body</code>, each
+call gets the field of each of them: <code>f(o.a, p.a, "a", 0)</code>.
+The fields are those of the static type of the first, and the static
+types of the others must be that same type or a subclass of it. This
+holds for <code>map_fields</code> and <code>update_fields</code> (which
+construct, and assign to, the type and object of the first) as well.</p>
+<p><code>map_fields(x) value, name, index: body</code> makes the same
+calls, but as the initializers of a constructor of the static type
+<code>T</code> of <code>x</code>, and its value is what that constructs:
+<code>T { f(o.a, "a", 0), f(o.b, "b", 1) }</code>. Each call thus must
+return a value that converts (with coercion) to the type of the field,
+and what applies to <code>T { ... }</code> applies here: <code>T</code>
+cannot be abstract, and if it has a constructor function this is only
+allowed inside one. What <code>member</code> statements declare gets its
+default. <code>x</code> itself is not modified.</p>
+<p><code>update_fields(x) value, name, index: body</code> makes the same
+calls, and assigns what each returns to the field before the next call:
+<code>o.a = f(o.a, "a", 0)</code>. The static type of <code>x</code>
+must be a class: a struct is an error, since <code>o</code> is a copy of
+it (use <code>x = map_fields(x) ..</code>). It returns no value.</p>
+<h3 id="compile_error">compile_error</h3>
+<p><code>compile_error("message")</code> is a call of a builtin that is
+an error, with that message, whenever it is type checked. It thus
+rejects the use of a function with particular types when it is in a
+specialization of it, or in a branch of a compile-time <code>if</code>
+(see Conditional and switch expressions), that is only type checked for
+those: <code>if not (x is float): compile_error("needs a float")</code>.
+The argument must be a string literal without interpolations.</p>
 <h2 id="flow-sensitive-typing">Flow-sensitive typing</h2>
 <p>The type checker tracks <em>promotions</em> of variables and field
 paths (a variable followed by field accesses; indexed elements are never
@@ -1529,8 +2038,14 @@ nilable <code>x</code> has its non-nil type in the true branch; after
 <code>if not x:</code> or <code>if x == nil:</code> in the false branch
 (<code>x != nil</code> the true branch). Chains of <code>and</code>
 promote for later operands and the true branch; <code>or</code> promotes
-for the false branch. Only chains of one operator kind are
-analyzed.</li>
+for later operands and the false branch what its operands establish when
+false (so in <code>x == nil or x.f and x.g</code>, <code>x</code> is
+non-nil in both operands of the <code>and</code>). An <code>or</code>
+establishes nothing by being true, nor an <code>and</code> by being
+false, also as an operand of the other: after
+<code>if x and (y or z):</code>, only <code>x</code> is promoted in the
+true branch, and after <code>if x == nil or y and z:</code>, only
+<code>x</code> in the false branch.</li>
 <li>After <code>if x is T:</code>, <code>x</code> has type
 <code>T</code> in the true branch (for a nilable <code>x</code>,
 <code>x is T</code> with non-nilable <code>T</code> also excludes
@@ -1570,6 +2085,15 @@ loop body's promotions do not survive the loop; its demotions apply
 around it. Promotions of free variables are visible inside nested
 functions called while they hold, and functions are specialized on
 them.</p>
+<p>The body of a <code>defer</code> runs at every exit of its block. Of
+the promotions that hold at the statement, only those of variables that
+are never assigned hold in the body; anything else has to be tested in
+it. Conversely, assignments in the body do not drop promotions for the
+code that follows the statement in the block, but do so where the block
+is left: for the code after the block, after the loop a
+<code>break</code> leaves, and after the call of the function. In a
+loop, they do drop promotions from outside the loop for the code that
+follows, which also runs after the body, on the next iteration.</p>
 <p>Dereferencing a nilable value (<code>x.f</code> where
 <code>x:T?</code>, passing it where <code>T</code> is required) is an
 error unless promoted.</p>
@@ -1619,27 +2143,30 @@ copies it on entry.</p>
 <h3 id="program-execution-and-termination">Program execution and
 termination</h3>
 <p>Execution proceeds statement by statement from the start of the
-expanded main file. <code>return e</code> at file scope (or
-<code>return e from program</code> anywhere) ends the program with
-<code>e</code> as its result value (converted to a string for
+expanded main file, once the functions of <code>extern</code> blocks
+have been looked up (see extern blocks). <code>return e</code> at file
+scope (or <code>return e from program</code> anywhere) ends the program
+with <code>e</code> as its result value (converted to a string for
 <code>compile_run_code</code>; ignored by the main program, whose exit
-code is that set by the exit code builtin, <code>0</code> by default). A
-runtime error prints its message (with a source location and stack trace
-when compiled with those enabled) and terminates the program with a
-non-zero exit code. Exceeding the host stack in deep recursion is
-unspecified (a crash).</p>
+code is that set by the exit code builtin, <code>0</code> by default),
+after running the pending <code>defer</code> bodies of every function
+call it leaves and of file scope. A runtime error prints its message
+(with a source location and stack trace when compiled with those
+enabled) and terminates the program with a non-zero exit code. Exceeding
+the host stack in deep recursion is unspecified (a crash).</p>
 <h3 id="runtime-errors-defined-by-the-language">Runtime errors defined
 by the language</h3>
 <ul>
 <li>integer division or modulo by zero: "division by zero";</li>
-<li><code>INT_MIN / -1</code>, <code>INT_MIN % -1</code>: "integer
-overflow";</li>
+<li><code>INT_MIN / -1</code>: "integer overflow";</li>
 <li>vector, string or struct index out of range;</li>
 <li>an enum <code>switch</code> value matching no case, without
 <code>out_of_range</code>;</li>
 <li>a failed <code>assert</code>;</li>
 <li>a <code>return from</code> passing through a function value
-call.</li>
+call;</li>
+<li>a library or symbol of an <code>extern</code> block that cannot be
+found, or a null pointer it returns as a type that is not nilable.</li>
 </ul>
 <p>Builtins define their own errors (empty vector <code>pop</code>,
 etc.).</p>
@@ -1660,8 +2187,9 @@ level, and quoted with the escapes <code>\n \t \r \\ \" \'</code> and
 nested in a vector or object; vectors as <code>[e1, e2]</code>; class
 and struct values as <code>Name{f1, f2}</code> with the dynamic type's
 name and its fields in order (a family struct prints as the member it
-holds); <code>nil</code> as <code>nil</code>; function values as
-<code>&lt;FUNCTION:n&gt;</code>; resources as
+holds; the name of an array is its type,
+<code>float[2]{1.0, 2.0}</code>); <code>nil</code> as <code>nil</code>;
+function values as <code>&lt;FUNCTION:n&gt;</code>; resources as
 <code>(resource:name)</code>; typeids as <code>int</code>. Nesting
 deeper than the print depth (default 10) prints <code>..</code>, and
 output beyond the print length budget is cut with <code>....</code>;
