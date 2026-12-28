@@ -347,6 +347,13 @@ console.log("Querying functions and their parameters");
 	query(6, 'c').then(r => assert(r.declartionLocation?.line == 6, "Parameter of an uncalled function?", r));
 }
 
+console.log("Querying a receiver's method");
+{
+	const file = path.resolve('testFixture/receiver.lobster');
+	queryDefinition(settings, file, 'receiver.lobster', 8, 'point.tag').then(r =>
+		assert(r.declartionLocation?.line == 3, "Selected method in the receiver's namespace?", r));
+}
+
 console.log("Indexing calls through variables");
 {
 	const file = path.resolve('testFixture/callbacks.lobster');

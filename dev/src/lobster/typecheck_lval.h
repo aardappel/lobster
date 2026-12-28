@@ -50,8 +50,13 @@ struct TypeCheckLval : virtual TypeCheckLocations {
             DecBorrowers(fle->elem_borrow, node);
             fle->elem_borrow = LT_UNDEF;
         }
-        TT(node.child, Is<DefaultVal>(node.child) ? 0 : node.tsids.size(), may_borrow ? LT_ANY : LT_KEEP,
-              parent_bound);
+        if (node.tsids[0].sid->id->temp) {
+            // DefineTemp captures an argument that the call has already typechecked.
+            AdjustLifetime(node.child, LT_KEEP);
+        } else {
+            TT(node.child, Is<DefaultVal>(node.child) ? 0 : node.tsids.size(),
+               may_borrow ? LT_ANY : LT_KEEP, parent_bound);
+        }
         // Nothing after it can run, so the variables it would define are never defined (what a
         // call whose every return is non-local, or a `return`, leaves as its value is padding, see
         // TT).

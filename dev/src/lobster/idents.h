@@ -1256,7 +1256,9 @@ struct SymbolTable {
     // The function of this name in namespace `ns` itself, once the declchecker ran.
     Function *FunctionInNS(string_view name, string_view ns) {
         auto it = functions_by_name.find(NameSpaced(name, ns));
-        return it != functions_by_name.end() ? it->second[0] : nullptr;
+        if (it != functions_by_name.end())
+            for (auto f : it->second) if (f->scopelevel == 2) return f;
+        return nullptr;
     }
 
     string_view StoreName(const string &s) {

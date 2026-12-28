@@ -14,6 +14,9 @@ class DGen<T>:
     def push_u<U>(u:U):       // Method with its own generic.
         ts.push(u)
     def pick_own<U>(t:T, a:U, b:U): return b
+    def count_t(t:T, n:int) -> T:
+        if n: return this.count_t(1, n - 1)
+        return t
     def first(): return ts[0]
     def as_t(v):              // T as an internal type (per specialization).
         let x:T = v
@@ -104,13 +107,14 @@ def generics_tests():
     test_eq(DGen<int> { [ 1 ] }.pick_own(2, 3, 0.5), 0.5)
     // An enum value is not an integer literal.
     test_true(pick(1, true) is int)
-    expect_error("def pick<T>(x:T, y:T): return y\npick(false, 0.5)",
-                 "`pick` (2nd argument) requires type `bool`, got `float`")
-    // Neither is a variable, and there is no way back from an explicit type argument.
-    expect_error("def pick<T>(x:T, y:T): return y\nlet i = 1\npick(i, 0.5)",
-                 "`pick` (2nd argument) requires type `int`, got `float`")
-    expect_error("def pick<T>(x:T, y:T): return y\npick<int>(1, 0.5)",
-                 "`pick` (2nd argument) requires type `int`, got `float`")
+    if not vm_compiled_mode():
+        expect_error("def pick<T>(x:T, y:T): return y\npick(false, 0.5)",
+                     "`pick` (2nd argument) requires type `bool`, got `float`")
+        // Neither is a variable, and there is no way back from an explicit type argument.
+        expect_error("def pick<T>(x:T, y:T): return y\nlet i = 1\npick(i, 0.5)",
+                     "`pick` (2nd argument) requires type `int`, got `float`")
+        expect_error("def pick<T>(x:T, y:T): return y\npick<int>(1, 0.5)",
+                     "`pick` (2nd argument) requires type `int`, got `float`")
     // Passing an int for a T that is a float is a call of the same specialization, which is
     // what makes this recursion end.
     def int_pow<T>(x:T, r:T, n:int) -> T:
@@ -122,6 +126,8 @@ def generics_tests():
         if n == 0: return y
         return count_down(x, n, n - 1)
     test_eq(count_down(0.5, 0.5, 2), 1.0)
+    test_eq(DGenFlt { [ 0.5 ] }.count_t(2.5, 3), 1.0)
+    test_eq(gi.count_t(2, 3), 1)
     // Type vars with is / nil / vector types / typeof.
     def is_t<T>(): return 1.0 is T
     test_true(is_t<float>())

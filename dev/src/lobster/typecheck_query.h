@@ -94,6 +94,25 @@ struct TypeCheckQuery : virtual TypeCheckBase {
     }
 
     bool ProcessDefinition(string_view name, SubFunction *sf) {
+        auto last_dot = name.rfind('.');
+        if (sf->sbody && last_dot != name.npos) {
+            auto receiver_name = name.substr(0, last_dot);
+            auto method = name.substr(last_dot + 1);
+            sf->sbody->Iterate([&](Node *n) {
+                if (!query_result.empty() || !(n->line == query->qloc) || !n->Arity()) return;
+                auto call = Is<Call>(n);
+                auto native = Is<NativeCall>(n);
+                if ((!call || call->failed) && !native) return;
+                auto target = native ? native->nf->name : call->sf->parent->name;
+                if (!QueryNameMatches(target, method)) return;
+                LValContext path(*SkipCoercions(n->Children()[0]));
+                if (!receiver_name.empty() &&
+                    (!path.IsValid() || !QueryNameMatches(path.Name(), receiver_name))) return;
+                if (native) query_result = "query_signature: " + Signature(*native->nf);
+                else LocationQuery(call->sf->overload->declared_at, Signature(*call->sf));
+            });
+            if (!query_result.empty()) return true;
+        }
         GUDT *parent = nullptr;
         UnTypeRef receiver;
         for (;;) {

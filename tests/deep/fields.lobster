@@ -266,7 +266,7 @@ def fields_tests():
     var n = 0
     for(3) i:
         for_fields(int2 { i, i * 2 }) v:
-            for(v): 
+            for(v):
                 if _ == 1: break
                 n++
     test_eq(n, 4)
@@ -418,6 +418,15 @@ def fields_tests():
                                        "return for_fields(1, 2, 3)", [])
     test_eq(ownerr, nil)
     test_eq(own, "6")
+    let many, manyerr = compile_run_code(decl + "def for_fields(a, b, c, d): return a\n" +
+        "var total = 0\nfor_fields(A \{\}, A \{\}) x, y: total++\nreturn total", [])
+    test_eq(manyerr, nil)
+    test_eq(many, "2")
+    let custom, customerr = compile_run_code("namespace n\n" + decl +
+        "def map_fields(a:A, f): return 7\nnamespace\nreturn (n.A \{\}).map_fields(fn: 0)", [])
+    test_eq(customerr, nil)
+    test_eq(custom, "7")
+    expect_error(decl + "super for_fields(A \{\}): print _", "super must be used on a method")
     // A block that doesn't fit every field.
     expect_error(decl + "for_fields(A \{\}) v: print v * 2\nreturn 0", "in field `s` of `A`")
     expect_error(decl + "def ft(x:int) -> void\nlet f:ft = fn x: print x\n" +
@@ -426,5 +435,7 @@ def fields_tests():
     let dir = if read_file("deep/fields.lobster"): "deep" else: "."
     expect_error("import from \"{dir}\"\nimport relimport.fields_private\n" +
                  "for_fields(DFPriv \{\}): print _\nreturn 0", "field `closed` is private")
+    expect_error("import from \"{dir}\"\nimport relimport.fields_private\n" +
+                 "return map_fields(DFPriv \{\}, fn: 7)", "field `closed` is private")
 
 fields_tests()

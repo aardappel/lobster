@@ -309,6 +309,14 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 gtv.type = type_error;
             }
         }
+        SymbolTable::BoundTypeVars btv(st);
+        auto receiver = ov.method_of && IsUDT(call_args.children[0]->exptype->t)
+            ? call_args.children[0]->exptype->udt : nullptr;
+        if (receiver) btv.PushSupers(receiver);
+        btv.Push(generics);
+        small_vector<TypeRef, 4> param_types;
+        for (auto [i, c] : enumerate(call_args.children))
+            param_types.push_back(ParamType(ov.givenargs[i], c->exptype, call_args.line));
         // A call that wants more values than the function declares gets the specialization
         // for just those, padded with the error type (see CallReturnType). That is what a
         // specialization of its own would amount to, except that no call like it would find
@@ -358,23 +366,9 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                     auto &arg = sf->args[i];
                     auto arg_lt = ArgLifetime(c, arg, i);
                     auto unequal_lifetimes = IsBorrow(arg_lt) != IsBorrow(arg.sid->lt);
-                    // TODO: we need this check here because arg type may rely on parent
-                    // struct (or function) generic, and thus isn't covered by the checking
-                    // of sf->generics below. Can this be done more elegantly?
-                    // An int passed for a type variable of the function itself that is bound to
-                    // float is not of the type the specialization has, but does convert to it.
-                    auto given = sf->overload->givenargs[i];
-                    auto to_float = given->t == V_TYPEVAR && arg.spec_type->t == V_FLOAT &&
-                                    ConvertsTo(c->exptype, arg.spec_type, CF_COERCIONS) &&
-                                    std::any_of(sf->generics.begin(), sf->generics.end(),
-                                                [&](auto &gtv) { return gtv.tv == given->tv; });
-                    auto parent_generic =
-                        st.IsGeneric(given) && !to_float &&
-                        !(given->ReadOnly() ? st.AddConst(c->exptype) : c->exptype)
-                             ->Equal(*arg.spec_type);
-                    auto incompatible = unequal_lifetimes || parent_generic ||
-                                        !ReadOnlyMatches(*sf, i, c->exptype);
-                    if (incompatible)
+                    // The parameter type includes bindings from the receiver or an enclosing
+                    // function. The argument may still need a coercion when the call is checked.
+                    if (unequal_lifetimes || !param_types[i]->Equal(*arg.spec_type))
                         goto fail;
                 }
                 for (auto [i, gtv] : enumerate(sf->generics)) {
@@ -411,18 +405,12 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         // Now specialize.
         sf->reqret = spec_reqret;
         sf->generics = generics;
-        SymbolTable::BoundTypeVars btv(st);
-        if (sf->overload->method_of && IsUDT(call_args.children[0]->exptype->t)) {
-            auto udt = call_args.children[0]->exptype->udt;
-            btv.PushSupers(udt);
-            sf->method_of = udt;
-        }
-        btv.Push(sf->generics);
+        if (receiver) sf->method_of = receiver;
         for (auto [i, c] : enumerate(call_args.children)) {
             auto &arg = sf->args[i];
             arg.sid->lt = ArgLifetime(c, arg, i);
             arg.sid->copy_on_entry = f.anonymous && arg.sid->lt == LT_KEEP;
-            arg.spec_type = ParamType(sf->overload->givenargs[i], c->exptype, call_args.line);
+            arg.spec_type = param_types[i];
             LOG_DEBUG("arg: ", arg.sid->id->name, ":", TypeName(arg.spec_type));
         }
         // This must be the correct freevar specialization.
@@ -943,18 +931,45 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         }
     }
 
+    // A type argument in a receiver declaration can itself contain unbound type variables.
+    static bool CouldBeTypeArgument(UnTypeRef param, TypeRef type) {
+        if (param->t == V_TYPEVAR) return true;
+        if (param->t == V_UUDT) {
+            auto spec = param->spec_udt;
+            if (!IsUDT(type->t) || &type->udt->g != spec->gudt) return false;
+            for (auto [i, t] : enumerate(spec->specializers))
+                if (!CouldBeTypeArgument(t, type->udt->bound_generics[i])) return false;
+            return true;
+        }
+        if (param->Wrapped() || param->t == V_TYPEID)
+            return param->t == type->t && param->is_const == type->is_const &&
+                   CouldBeTypeArgument(param->sub, type->sub);
+        return param->Equal(*type);
+    }
+
     // Whether a value of this type could be the argument for a parameter declared as `param`,
     // whose type variables are not known yet. Anything that takes more than the two types to
     // tell counts as yes.
     bool CouldPass(TypeRef type, UnTypeRef param) {
         auto elem = type->UnWrapAll()->t;
-        if (elem == V_FUNCTION || elem == V_VAR || param->t == V_TYPEVAR ||
-            UnConvertsTo(type, param, ConvertFlags(CF_COERCIONS | CF_COVARIANT))) return true;
+        if ((type->t == V_FUNCTION && param->t == V_FUNCTION) || elem == V_VAR ||
+            param->t == V_TYPEVAR ||
+            UnConvertsTo(type, st.WithConst(param, param->ReadOnly() || type->ReadOnly()),
+                         ConvertFlags(CF_COERCIONS | CF_COVARIANT))) return true;
         if (param->t == V_NIL) return CouldPass(type->ElementIfNil(), { param->sub });
-        if (auto gudt = GetGUDTAny(param)) {
+        if (IsUDT(param->t)) {
+            return IsDynamicType(type) && SuperDistance(type->udt, param->udt) > 0;
+        }
+        if (param->t == V_UUDT) {
             // A parameter of a subclass can be reached by dynamic dispatch.
-            return IsUDT(type->t) && (DistanceToSpecializedSuper(gudt, type->udt) >= 0 ||
-                                      DistanceFromSpecializedSub(type->udt, gudt) >= 0);
+            auto gudt = param->spec_udt->gudt;
+            if (!IsUDT(type->t)) return false;
+            for (auto u = type->udt; u; u = u->ssuperclass) {
+                if (&u->g == gudt)
+                    return CouldBeTypeArgument(param, &u->thistype) &&
+                           UnConvertsTo(type, st.WithConst(TypeRef(&u->thistype), type->ReadOnly()), CF_NONE);
+            }
+            return IsDynamicType(type) && DistanceFromSpecializedSub(type->udt, gudt) > 0;
         }
         return st.IsGeneric(param) && (param->t != V_VECTOR || type->t == V_VECTOR);
     }
@@ -962,13 +977,13 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     // Whether `param` declares the class, struct or enum that `type` is (a nilable of), or a
     // superclass, such that a value of type `type` can be passed. For an abstract type, which
     // no value has as its dynamic type, a subclass will do as well.
-    static bool DeclaresTypeOf(TypeRef type, UnTypeRef param) {
+    bool DeclaresTypeOf(TypeRef type, UnTypeRef param) {
         if (type->t == V_NIL && param->t != V_NIL) return false;
         auto etype = type->ElementIfNil();
         auto ptype = param->ElementIfNil();
         if (ptype->Equal(*etype)) return true;
         auto gudt = GetGUDTAny(ptype);
-        if (!gudt || !IsUDT(etype->t)) return false;
+        if (!gudt || !IsUDT(etype->t) || !CouldPass(etype, ptype)) return false;
         return (ptype->t == V_UUDT ? DistanceToSpecializedSuper(gudt, etype->udt)
                                    : SuperDistance(ptype->udt, etype->udt)) >= 0 ||
                (etype->udt->g.is_abstract && DistanceFromSpecializedSub(etype->udt, gudt) >= 0);
@@ -992,6 +1007,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         if (AnyReceiverParam(node, ff, [&](UnTypeRef p) { return CouldPass(type, p); }))
             return true;
         for (auto cnf = nf ? nf->first : nullptr; cnf; cnf = cnf->overloads) {
+            if (IsFieldsBuiltin(cnf) && nargs >= cnf->args.size() && IsUDT(type->t))
+                return true;
             if (cnf->args.size() < nargs ||
                 (cnf->args.size() > nargs && !cnf->args[nargs].optional)) continue;
             auto &arg = cnf->args[0];
@@ -1018,6 +1035,8 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         auto udt = IsUDT(etype->t) ? etype->udt : nullptr;
         auto is_field = node.noparens && node.cand_field;
         if (is_field && udt && udt->g.Has(node.cand_field) >= 0) return;
+        auto ftype = ff && ff->istype ? ff : nullptr;
+        if (ftype) ff = nullptr;
         Function *rejected = nullptr;
         auto find_elsewhere = [&](auto accepts) {
             auto found = [&](Function *f, NativeFun *n) {
@@ -1052,7 +1071,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             nf = could_take(nullptr, visible_nf) ? visible_nf : nullptr;
         } else if (!could_take(ff, nf) && !find_elsewhere(could_take)) {
             // The call is an error, which is best explained by a function there is.
-            if (!ff && !nf && !is_field) ff = rejected;
+            if (!ff && !nf && !is_field) ff = ftype ? ftype : rejected;
         }
         if (ff && IsDynamicType(type)) CheckNameSpacedDispatch(node, *ff, *udt);
     }
@@ -1115,8 +1134,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     // Given several objects, the calls get the value of the field in each of them. From there on
     // these are calls like any other, so a function value whose parameters have no type gets a
     // specialization per type of field.
-    Node *ExpandFields(GenericCall &node, size_t reqret) {
-        auto kind = node.cand_native->def.codegen;
+    Node *ExpandFields(GenericCall &node, size_t reqret, BuiltinCodegen kind) {
         auto block = new Block(node.line);
         // `node` stays in the tree until this is done, see the DynCall case in Check below.
         auto args = node.children;
@@ -1125,7 +1143,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         for (auto arg : args) temps.push_back(DefineTemp(*block, "fields(..)", arg));
         auto fun = temps.back();
         temps.pop_back();
-        auto udt = FieldsType(node, *block, temps, *fun, reqret);
+        auto udt = FieldsType(node, *block, temps, *fun, reqret, kind);
         if (!udt) {
             delete &node;
             return ErrorNode(*block);
@@ -1173,8 +1191,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
     // The type whose fields the call `node` iterates over, or null if it is not a correct call,
     // which got an error. `block` holds a Define for each of its arguments.
     UDT *FieldsType(const GenericCall &node, const Block &block, const vector<SpecIdent *> &objs,
-                    const SpecIdent &fun, size_t reqret) {
-        auto kind = node.cand_native->def.codegen;
+                    const SpecIdent &fun, size_t reqret, BuiltinCodegen kind) {
         for (auto [i, obj] : enumerate(objs)) {
             if (IsUDT(obj->type->t)) continue;
             if (!obj->type->IsError())
@@ -1216,6 +1233,14 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             return nullptr;
         }
         EnsureUDTChecked(*udt, node);
+        // A function value can omit all its parameters, in which case its call discards the
+        // field access before it gets typechecked.
+        for (auto &field : udt->g.fields) {
+            if (!field.member_of && field.isprivate && field.defined_in.fileidx != node.line.fileidx) {
+                Error(node, "field ", Q(field.id->name), " is private");
+                return nullptr;
+            }
+        }
         return udt;
     }
 
@@ -1232,12 +1257,6 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         auto nf = node.cand_native;
         auto fld = node.cand_field;
         auto ff = node.cand_function;
-        // Before its arguments are typechecked, since these become part of what replaces it. A
-        // function of this name can only have more parameters than the builtin declares, which
-        // is what a call with several objects looks like.
-        if (IsFieldsBuiltin(nf) &&
-            (node.Arity() == nf->args.size() || (node.Arity() > nf->args.size() && !ff)))
-            return ExpandFields(node, reqret);
         if (node.CallsVariable()) {
             if (node.super) ErrorAlways(node, "super must precede function call");
             // This node stays in the tree while the new one is typechecked, as it does in the
@@ -1249,11 +1268,6 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
             auto r = TypeCheckDynCall(dc, reqret);
             delete &node;
             return r;
-        }
-        if (ff && ff->istype) {
-            Error(node, "can\'t call function type ", Q(ff->name));
-            TypeCheckList(&node, LT_KEEP);
-            return ErrorNode(node);
         }
         // Whether the declchecker (which then leaves a call without any candidates) reported
         // the name as not referring to anything callable from here.
@@ -1297,7 +1311,7 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
         for (auto [i, c] : enumerate(node.children)) {
             TypeRef parent_bound;
             // Only if the name seems to refer to 1 thing.
-            if (nf && !ff && !fld) {
+            if (nf && !ff && !fld && !IsFieldsBuiltin(nf)) {
                 if (i < nf->args.size() && !nf->overloads) {
                     auto &arg = nf->args[i];
                     parent_bound = ActualBuiltinType(arg.vttype, arg.flags, type_undefined, nf, true,
@@ -1345,6 +1359,10 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                      DemotionNote(*node.children[0]));
             return GiveUp(node);
         } else {
+            if (ff && ff->istype) {
+                Error(node, "can't call function type ", Q(ff->name));
+                return GiveUp(node);
+            }
             // A function or builtin call. Selection is on receiver type first,
             // then arity:
             // 1. Determine which function variants (sibf chain) could complete
@@ -1439,10 +1457,12 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                                   ? true
                                   : sel->f->nargs() == nargs && sel->f->nargs() > nf->args.size());
             if (nf && !prefer_ff) {
+                sup_err();
+                if (IsFieldsBuiltin(nf) && nargs >= nf->args.size())
+                    return ExpandFields(node, reqret, nf->def.codegen);
                 auto nc = new NativeCall(nf, node.line);
                 nc->children = node.children;
                 node.children.clear();
-                sup_err();
                 r = nc->TypeCheck(ASTChecker(), reqret, {});
             } else if (sel) {
                 auto f = sel->f;

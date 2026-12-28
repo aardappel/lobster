@@ -40,6 +40,7 @@ def or_none(s:Square?): return if s: s.side else: -1
 
 def sum<T>(p:Pair<T>): return p.a + p.b
 def sum_int(p:Pair<int>): return p.a + p.b
+def pair_kind(p:Pair<float>): return "float"
 
 def norm(p::Point): return abs(x) + abs(y)
 def moved(p:Point, d:Point): return Point { p.x + d.x, p.y + d.y }
@@ -84,12 +85,15 @@ def shapes.area(c::Cube) -> int: return side * side * 6
 // method declared in a class body.
 def norm(): return -1
 def sum(s:string): return s
+def pair_kind(p:shapes.Pair<int>): return "int"
+def grown(s:string) -> string
 def moved(p:shapes.Point, d:shapes.Point): return p
 def in_body(a, b): return -1
 // These do not declare a type for the receiver.
 def kind_of(x): return "anything"
 def id_of(x): return "other {x.side}"
 def twice(f): return f() + f()
+def as_number(x:int): return x
 def scale(x): return x * 2
 def total(xs): return xs.length
 
@@ -100,6 +104,9 @@ def calls_from_other():
     test_eq((Tile {}).label(), "tile 1")
     test_eq((shapes.Point { 1, -2 }).norm(), 3)
     test_eq((shapes.Pair<int> { 1, 2 }).sum(), 3)
+    test_eq((shapes.Pair<float> { 1, 2 }).pair_kind(), "float")
+    test_eq((shapes.Pair<int> { 1, 2 }).pair_kind(), "int")
+    test_eq(s.grown().side, 4)
     test_eq((shapes.Point { 1, 2 }).moved(shapes.Point { 1, 1 }), shapes.Point { 1, 2 })
     test_eq((shapes.Point { 1, 2 }).shapes.moved(shapes.Point { 1, 1 }), shapes.Point { 2, 3 })
     test_eq(s.in_body(), "in_body shape")
@@ -111,12 +118,14 @@ def calls_from_other():
     test_eq(s.id_of(), "other 3")
     // Only for a class, struct or enum: no other type has functions that belong to it.
     test_eq((fn: 3).twice(), 6)
+    test_eq((fn: 3).as_number(), 3)
     test_eq(3.scale(), 6)
     test_eq([ 1, 2 ].total(), 2)
 
 namespace
 
 def twice(x:int): return x * -2
+def as_number(f): return f()
 def scale(x:float): return x * -2.0
 def total(xs:[int]): return -1
 def visit(x): return "anything"
@@ -253,6 +262,8 @@ def namespaces_tests():
     // Nothing more to say about a receiver that is an error.
     expect_errors(nstypes + "return t.nope.needs()",
                   [ "unknown field/function reference `nope`" ])
+    expect_error(nstypes + "def outer():\n    def ns.hidden(x:ns.T): return 1\n    return 0\n" +
+                 "return t.hidden()", "unknown field/function reference `hidden`")
     // Functions in different namespaces are not overloads of each other.
     let nsdispatch = "namespace a\nabstract class A:\n    v = 1\ndef f(x:A): return 1\n" +
                      "namespace b\nclass B : a.A\n    w = 1\ndef f(x:B): return 2\nnamespace\n" +
