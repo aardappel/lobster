@@ -404,9 +404,11 @@ struct TypeCheckLocations : virtual TypeCheckBase {
         LValContext lv(n);
         auto name = lv.Name();
         string elem;
+        auto of_array = false;
         for (auto [i, def] : enumerate(definestack)) {
             auto fle = Is<ForLoopElem>(SkipCoercions(def->child));
             if (!fle || def->tsids[0].sid != &sid) continue;
+            of_array = ArrayLen(fle->iter->exptype) != 0;
             LValContext vec(*SkipCoercions(fle->iter));
             // Elements of a temporary can't be reached any other way.
             if (!vec.IsValid()) continue;
@@ -425,7 +427,8 @@ struct TypeCheckLocations : virtual TypeCheckBase {
             if (!flow.now->Equal(*flow.old) && lv.IsPrefix(flow)) elem.clear();
         }
         Error(n, "cannot modify ", Q(name), ", loop variable ", Q(sid.id->name),
-                 " is a copy of a vector element: ", elem.empty() ? "use " : elem, "a ", Q("var"),
+                 " is a copy of ", of_array ? "an array" : "a vector", " element: ",
+                 elem.empty() ? "use " : elem, "a ", Q("var"),
                  " initialized with ", Q(sid.id->name), " to modify a copy");
     }
 

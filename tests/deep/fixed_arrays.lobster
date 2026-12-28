@@ -402,5 +402,12 @@ def fixed_arrays_tests():
                "cannot modify contents of `c.vs[1]`: its type is `const [int]`",
                "`push` may modify its 1st argument, but got `const [int]`",
                "`push` may modify its 1st argument, but got `const [int]`" ])
+    // The element variable of a loop over an array of structs is a copy, as with a vector.
+    expect_errors("""
+        var a = int2[2] { int2 { 1, 2 } }
+        for(a) p: p.x = 5
+        for(a) p, i: a[i].x = p.y
+        return a
+        """, [ "cannot modify `p.x`, loop variable `p` is a copy of an array element: use `a[i].x`" ])
 
 fixed_arrays_tests()

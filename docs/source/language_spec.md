@@ -1496,7 +1496,7 @@ takes no loop variables. The body is a block scope.
 If the element is a struct, assigning any of the element variable's fields (at
 any nesting, including indexed elements of numeric structs, and by compound
 assignment or `++`/`--`) is an error ("loop variable `x` is a copy of a vector
-element"), also when the variable itself has been assigned before: it would not
+element", or "of an array element"), also when the variable itself has been assigned before: it would not
 modify the element. `v[i].f = e` does, and a `var` initialized with the element
 variable is a copy that can be modified. The contents of a class instance or
 vector that a field refers to may be modified.
