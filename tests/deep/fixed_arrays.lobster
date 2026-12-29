@@ -66,6 +66,11 @@ struct FAPoly : FAShape
     pts:float2[3]
     names:string[2]
 
+def fa_rename(shape:FAShape, i:int):
+    var copy = shape
+    if copy is FAPoly: copy.names[i] = "renamed"
+    return copy
+
 struct FAPacked:
     a:int<8>
     b:int<8>
@@ -266,6 +271,17 @@ def fixed_arrays_tests():
         ms[i] = ms[3 - i]
         ms[3 - i] = old
     test_eq(ms[0].n + ms[3].s, "30m0!")
+    let mixed_grid = FAGrid<FAMixed[2]> { { { fa_mixed(1) } } }
+    let mixed_rows = [ mixed_grid.cells ]
+    def next(i:int) -> int:
+        mixed_rows[0][i][0].n += i
+        return 1 - i
+    for(2) i:
+        mixed_grid.cells[i][1 - i] = fa_mixed(i + 4)
+        mixed_grid.cells[i][next(i)].s += "!"
+        mixed_rows[0][i][1 - i].v[i + 1] = i + 7.5
+        test_eq(mixed_grid.cells[i][1 - i].s, "m{i + 4}!")
+        test_eq(mixed_rows[0][i][1 - i].v[i + 1], i + 7.5)
     let fs = float2[3] { float2 { 1.0, 2.0 } }
     test_eq((fs * 2.0)[1], float2 { 2.0, 4.0 })
     let grid = FAGrid<string> { { "." } }
@@ -337,6 +353,11 @@ def fixed_arrays_tests():
             p.names[i] += "!"
             shapes[i] = p
     test_eq("{shapes[1]}", "FAPoly\{0, float2[3]\{float2\{1.0, 1.0\}, float2\{1.0, 9.0\}, float2\{1.0, 1.0\}\}, string[2]\{\"a\", \"b!\"\}\}")
+    let circle = fa_rename(shapes[0], 0)
+    test_eq(circle, shapes[0])
+    let renamed = fa_rename(shapes[1], 1)
+    assert renamed is FAPoly
+    test_eq(renamed.names[1], "renamed")
     var pk = FAPacked { 1, 2, { 3, 4 } }
     for(2) i:
         pk.a += i

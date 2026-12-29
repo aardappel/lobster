@@ -118,13 +118,15 @@ struct CodeGenBase {
     // when that field is a struct of more than one type.
     struct UDTMember {
         string name;
-        string ctype;
+        RTType rtt;
         int slot;
-        int count;  // More than one for a field that is an array, see Members.
+        int count;  // Number of Lobster slots.
+        const UDT *aggregate = nullptr;  // A fixed-size array or a struct containing one.
     };
     // The object types whose fields the code names, which get a struct of their own at the
     // same spot, see UDTName, with the members it has, see Members.
     map<int, pair<const UDT *, vector<UDTMember>>> udts_used;
+    map<const UDT *, bool> family_arrays;
     // Whether the function calls a builtin that gets the profiler hooks, see EmitNativeCall.
     bool f_uses_pctx = false;
     int regso = 0;
@@ -189,9 +191,8 @@ struct CodeGenBase {
     bool f_uses_lobj = false;
     bool f_uses_lelem = false;
     int f_stage_max[2] = { 0, 0 };
-    // How many slots the array has of each loop over a fixed-size array, which is a copy of
-    // what the loop is over, see GenLoopArray.
-    vector<int> f_loop_arrays;
+    // The type of each loop's copy of its fixed-size array, see GenLoopArray.
+    vector<TypeRef> f_loop_arrays;
     vector<int> funstarttables;
     // The C name of each function, by its SubFunction index, see FunName.
     vector<string> fun_names;
@@ -202,10 +203,8 @@ struct CodeGenBase {
     // Whether the code of the function names each of those, which is what decides if it is
     // declared, see Local and DefineFunction.
     vector<bool> local_used;
-    // The locals that have a fixed-size array in them the function indexes at runtime are an
-    // array of Values rather than a variable per slot: which of local_places each has, and its
-    // name.
-    struct LocalArray { int first; int width; string name; };
+    // A local containing a dynamically indexed fixed-size array occupies one C aggregate.
+    struct LocalArray { int first; int width; string name; TypeRef type; };
     vector<LocalArray> local_arrays;
     set<string> f_names_used;
     // The static type of each slot of every variable, by its index in sids.
@@ -362,6 +361,21 @@ struct CodeGenBase {
         static const char *names[] = { "long long", "double", "RefObj *", "fun_base_t",
                                        "LString *", "LVector *", "LObject *" };
         return k == VK_INT && cpp ? "iint" : names[k];
+    }
+
+    // Aggregate members and vector elements occupy a full VM slot even on 32-bit targets.
+    string StorageCType(VKind k) {
+        if (k == VK_INT || k == VK_FLOAT) return CType(k);
+        if (!cpp) return sizeof(void *) == sizeof(iint) ? CType(k) : "Value";
+        static const char *names[] = { "", "", "lobster::RefObjPtr", "lobster::FunPtr",
+                                      "lobster::LStringPtr", "lobster::LVectorPtr", "lobster::LObjectPtr" };
+        return names[k];
+    }
+
+    Place Stored(string s, RTType rtt) {
+        if (!cpp && sizeof(void *) != sizeof(iint) && Kind(rtt) != VK_INT && Kind(rtt) != VK_FLOAT)
+            return Mem(std::move(s), rtt);
+        return Direct(std::move(s), rtt);
     }
 
     // The field of a Value in memory a kind is read and written thru, and the accessor the
@@ -785,7 +799,12 @@ struct CodeGenBase {
         // to a function whose every return is non-local) reads a slot nothing wrote, see
         // Return::Generate: it can never run, but it still has to compile.
         SlotVarUsed(p);
-        if (p.typed) return p.s;
+        if (p.typed) {
+            // A pointer in aggregate storage may be an ExpandedPtr.
+            if (cpp && !p.var && p.k() != VK_INT && p.k() != VK_FLOAT)
+                return cat("((", CType(p.k()), ")", p.s, ")");
+            return p.s;
+        }
         if (cpp) return cat(p.s, ".", Accessor(p.k()));
         if (p.k() == VK_FUN) return cat("(fun_base_t)", p.s, ".ival");
         return cat(p.s, ".", Member(p.k()));
@@ -1045,11 +1064,6 @@ struct CodeGenBase {
         return sids;
     }
 
-    // The address of a run of the slots of a local that is an array, see local_arrays.
-    string LocalPtr(int i, int width) {
-        for (int j = 0; j < width; j++) Local(i + j);
-        return cat("&", local_places[i].s);
-    }
     static string LoopArray(int i) { return cat("_fa", i); }
     // With stack traces on, every write to a local also lands in an array, since that is where
     // a trace dumps them from, see PushFunId.
@@ -1101,21 +1115,53 @@ struct CodeGenBase {
         return true;
     }
 
+    // An array field can be reached after a type test on a value of any member of its
+    // abstract family. Such families share addressable slots across their concrete layouts.
+    bool FamilyArrayStorage(const UDT &udt) {
+        if (!udt.family_root) return false;
+        auto [it, inserted] = family_arrays.try_emplace(udt.family_root, false);
+        if (inserted) {
+            for (auto member : st.udttable) {
+                if (member->family_root != udt.family_root) continue;
+                for (auto &sf : member->sfields)
+                    if (AggregateStorage(sf.type)) return it->second = true;
+            }
+        }
+        return it->second;
+    }
+
+    bool AggregateStorage(TypeRef type) {
+        if (type.Null() || !IsStruct(type->t)) return false;
+        if (ArrayLen(type)) return true;
+        if (type->udt->family_root) return FamilyArrayStorage(*type->udt);
+        for (auto &sf : type->udt->sfields) if (AggregateStorage(sf.type)) return true;
+        return false;
+    }
+
+    bool FlatVectorElement(TypeRef type) {
+        return !AggregateStorage(type) && UniformSlots(type, ValWidth(type));
+    }
+
+    Place VectorSlot(string_view elems, string_view index, RTType rtt) {
+        auto ct = StorageCType(Kind(rtt));
+        return Stored(cat("((", ct, ct.back() == '*' ? "" : " ", "*)", elems, ")[", index, "]"), rtt);
+    }
+
     // Slot `slot` of the element at `idx` of a vector whose slots start at `elems`.
     Place Elem(string_view elems, TypeRef elemtype, string_view idx, int slot) {
         auto width = ValWidth(elemtype);
         auto rtt = RtTypeOf(SlotType(elemtype, slot));
-        if (UniformSlots(elemtype, width)) {
+        if (FlatVectorElement(elemtype)) {
             auto i = width == 1
                 ? (slot ? cat("(", idx, ") + ", slot) : string(idx))
                 : cat("(", idx, ") * ", width, slot ? cat(" + ", slot) : string());
-            auto ct = SlotCType(elemtype, 0);
-            return Direct(cat("((", ct, ct.back() == '*' ? "" : " ", "*)", elems, ")[", i,
-                              "]"), rtt);
+            return VectorSlot(elems, i, rtt);
         }
-        // A struct of more than one type is an array of the struct emitted for it.
-        return Direct(cat("((", UDTName(*elemtype->udt), " *)", elems, ")[", idx, "].",
-                          MemberAt(*elemtype->udt, slot)), rtt);
+        return StorageSlot(VectorElement(elems, elemtype, idx), elemtype, slot);
+    }
+
+    string VectorElement(string_view elems, TypeRef type, string_view idx) {
+        return cat("((", UDTName(*type->udt), " *)", elems, ")[", idx, "]");
     }
 
     // The C type slot `i` of a value of this type holds.
@@ -1125,64 +1171,43 @@ struct CodeGenBase {
 
     // The members of a UDT. A field that is a struct of one type over and over is an array of
     // it, which lets the program index one at runtime, see EmitLvalStructIndex.
-    // The hidden slots of a member of an abstract struct family are members of their own. A
-    // slot several fields are stored in (see SField::bits) is one int member, named for the
-    // first of them.
+    // A slot shared by several packed fields is one int member named for its first field.
     vector<UDTMember> Members(const UDT &udt) {
         vector<UDTMember> ms;
+        if (udt.g.array_len || FamilyArrayStorage(udt)) return ms;  // See DeclareUDTStructs.
         // Renaming a keyword or flattening a nested field can produce another
         // field's name. Allocate every member in this UDT's namespace, including
         // the object header, and cache the resulting names in MembersOf.
         set<string> names_used;
+        set<int> packed_slots;
         if (!udt.g.is_struct) names_used = { "typeinfo", "refc" };
-        auto field = [&](size_t k) {
-            auto &sfield = udt.sfields[k];
+        for (auto [k, sfield] : enumerate(udt.sfields)) {
             if (sfield.bits) {
-                if (sfield.bitoff) return 0;
+                if (!packed_slots.insert(sfield.slot).second) continue;
                 ms.push_back({ UniqueName(string(udt.g.fields[k].id->name), names_used),
-                               CType(VK_INT), sfield.slot, 1 });
-                return 1;
+                               RTT_INT, sfield.slot, 1 });
+                continue;
             }
             auto width = ValWidth(sfield.type);
-            if (UniformSlots(sfield.type, width)) {
+            if (AggregateStorage(sfield.type)) {
                 ms.push_back({ UniqueName(string(udt.g.fields[k].id->name), names_used),
-                               SlotCType(sfield.type, 0), sfield.slot, width });
+                               RTT_INVALID, sfield.slot, width, sfield.type->udt });
+            } else if (UniformSlots(sfield.type, width)) {
+                ms.push_back({ UniqueName(string(udt.g.fields[k].id->name), names_used),
+                               RtTypeOf(SlotTypeOf(udt, sfield.slot)), sfield.slot, width });
             } else {
                 for (int i = 0; i < width; i++) {
                     ms.push_back({ UniqueName(StructSlotName(udt, sfield.slot + i), names_used),
-                                   SlotCType(sfield.type, i), sfield.slot + i, 1 });
+                                   RtTypeOf(SlotTypeOf(udt, sfield.slot + i)), sfield.slot + i, 1 });
                 }
             }
-            return width;
-        };
+        }
         if (udt.family_root) {
-            // In slot order, which is not field order for a member of an abstract struct
-            // family (see SymbolTable::LayoutFamily), with its hidden slots as members of
-            // their own.
-            for (int s = 0; s < udt.numslots;) {
-                int k = -1;
-                for (auto [i, sfield] : enumerate(udt.sfields)) {
-                    if (sfield.slot == s && (k < 0 || sfield.bitoff < udt.sfields[k].bitoff)) {
-                        k = (int)i;
-                    }
-                }
-                if (k < 0) {
-                    // A hidden slot.
-                    ms.push_back({ UniqueName(StructSlotName(udt, s), names_used),
-                                   SlotCType(&udt.thistype, s), s, 1 });
-                    s++;
-                } else if (udt.sfields[k].bits) {
-                    // A slot several fields share, named for the lowest of them, which in the
-                    // type slot sits above the family index.
-                    ms.push_back({ UniqueName(string(udt.g.fields[k].id->name), names_used),
-                                   CType(VK_INT), s, 1 });
-                    s++;
-                } else {
-                    s += field((size_t)k);
-                }
+            for (auto &sf : udt.hidden_sfields) {
+                ms.push_back({ UniqueName(StructSlotName(udt, sf.slot), names_used),
+                               RtTypeOf(sf.type), sf.slot, 1 });
             }
-        } else {
-            for (size_t k = 0; k < udt.sfields.size(); k++) field(k);
+            std::sort(ms.begin(), ms.end(), [](auto &a, auto &b) { return a.slot < b.slot; });
         }
         return ms;
     }
@@ -1199,24 +1224,60 @@ struct CodeGenBase {
     // size of a Value whatever they hold, which is what an object is; Entry() checks the size of
     // both of those, so nothing here needs a check of its own.
     void DeclareUDTStructs(string &sd) {
-        for (auto &[idx, um] : udts_used) {
-            auto &[udt, members] = um;
+        set<int> declared;
+        auto declare = [&](const UDT *udt, auto &self) -> void {
+            if (!declared.insert(udt->idx).second) return;
+            if (FamilyArrayStorage(*udt)) {
+                append(sd, "typedef Value ", UDTName(*udt), "[", udt->numslots, "];  // ", udt->name, "\n");
+                return;
+            }
+            if (udt->g.array_len) {
+                auto elem = ArrayElement(&udt->thistype);
+                auto ct = IsStruct(elem->t) ? UDTName(*elem->udt) : StorageCType(KindOf(elem));
+                if (IsStruct(elem->t)) self(elem->udt, self);
+                append(sd, "typedef ", ct, ct.back() == '*' ? "" : " ", UDTName(*udt),
+                       "[", udt->g.array_len, "];  // ", udt->name, "\n");
+                return;
+            }
+            auto &members = MembersOf(*udt);
+            for (auto &m : members) if (m.aggregate) self(m.aggregate, self);
             sd += "typedef struct {\n";
             if (!udt->g.is_struct) sd += "    int typeinfo;\n    int refc;\n";
             for (auto &m : members) {
-                append(sd, "    ", m.ctype, m.ctype.back() == '*' ? "" : " ", m.name);
-                if (m.count > 1) append(sd, "[", m.count, "]");
+                auto ct = m.aggregate ? UDTName(*m.aggregate) : StorageCType(Kind(m.rtt));
+                append(sd, "    ", ct, ct.back() == '*' ? "" : " ", m.name);
+                if (!m.aggregate && m.count > 1) append(sd, "[", m.count, "]");
                 sd += ";\n";
             }
             append(sd, "} ", UDTName(*udt), ";  // ", udt->name, "\n");
-        }
+        };
+        for (auto &[idx, um] : udts_used) declare(um.first, declare);
     }
 
-    // The member slot `slot` lives in, and where in it when that member is an array.
-    string MemberAt(const UDT &udt, int slot) {
+    // The subobject at a slot, down to the scalar member unless the array being indexed
+    // is requested. An array and its first element can start at the same slot.
+    string StorageAt(string base, const UDT &udt, int slot, const UDT *array = nullptr,
+                     bool pointer = false, bool *value_slots = nullptr) {
+        if (array == &udt && !slot) return base;
+        if (FamilyArrayStorage(udt)) {
+            if (value_slots) *value_slots = true;
+            return cat(base, "[", slot, "]");
+        }
+        if (udt.g.array_len) {
+            auto elem = ArrayElement(&udt.thistype);
+            auto width = ValWidth(elem);
+            append(base, "[", slot / width, "]");
+            if (IsStruct(elem->t))
+                return StorageAt(std::move(base), *elem->udt, slot % width, array, false, value_slots);
+            return base;
+        }
         for (auto &m : MembersOf(udt)) {
             if (slot >= m.slot && slot < m.slot + m.count) {
-                return m.count > 1 ? cat(m.name, "[", slot - m.slot, "]") : m.name;
+                append(base, pointer ? "->" : ".", m.name);
+                if (m.aggregate)
+                    return StorageAt(std::move(base), *m.aggregate, slot - m.slot, array, false, value_slots);
+                if (m.count > 1) append(base, "[", slot - m.slot, "]");
+                return base;
             }
         }
         // A slot no field claims, which only a malformed type would have.
@@ -1224,9 +1285,18 @@ struct CodeGenBase {
         return cat("slot", slot);
     }
 
+    Place StorageSlot(string base, TypeRef type, int slot) {
+        bool value_slots = false;
+        if (IsStruct(type->t))
+            base = StorageAt(std::move(base), *type->udt, slot, nullptr, false, &value_slots);
+        auto rtt = RtTypeOf(SlotType(type, slot));
+        return value_slots ? Mem(std::move(base), rtt) : Stored(std::move(base), rtt);
+    }
+
     // A member at the object `obj`, as a C expression.
-    string FieldName(string_view obj, const UDT &udt, int slot) {
-        return cat("((", UDTName(udt), " *)", obj, ")->", MemberAt(udt, slot));
+    string FieldName(string_view obj, const UDT &udt, int slot, const UDT *array = nullptr,
+                     bool *value_slots = nullptr) {
+        return StorageAt(cat("((", UDTName(udt), " *)", obj, ")"), udt, slot, array, true, value_slots);
     }
 
     // One of those members as a place. It holds the type the slot is (see SlotTypeOf, which
@@ -1234,15 +1304,20 @@ struct CodeGenBase {
     // LoadSlot. Whatever reads or writes it as a field of a more specific type does so thru a
     // cast, see CopyValue.
     Place Field(string_view obj, const UDT &udt, int slot) {
-        return Direct(FieldName(obj, udt, slot), RtTypeOf(SlotTypeOf(udt, slot)));
+        bool value_slots = false;
+        auto name = FieldName(obj, udt, slot, nullptr, &value_slots);
+        auto rtt = RtTypeOf(SlotTypeOf(udt, slot));
+        return value_slots ? Mem(std::move(name), rtt) : Stored(std::move(name), rtt);
     }
 
     // Pointer arithmetic is only valid within one actual C member (including a scalar as an
     // array of length one). Consecutive Lobster slots can instead be separate C members.
     bool MemberContainsRange(const UDT &udt, int slot, int numslots) {
+        if (FamilyArrayStorage(udt)) return true;
+        if (udt.g.array_len) return !IsStruct(ArrayElement(&udt.thistype)->t);
         for (auto &m : MembersOf(udt)) {
             if (slot >= m.slot && slot < m.slot + m.count)
-                return slot + numslots <= m.slot + m.count;
+                return !m.aggregate && slot + numslots <= m.slot + m.count;
         }
         assert(false);
         return false;

@@ -46,7 +46,7 @@ struct CodeGenLval : virtual CodeGenBase {
     // object it belongs to sits in "lo" for. LVK_NUMPTR is a pointer to slots that hold the one
     // numeric type they are rather than Values, which is what indexing such a field gives.
     enum LvalKind { LVK_NONE, LVK_LOCAL, LVK_GLOBAL, LVK_PTR, LVK_FIELD, LVK_NUMPTR,
-                    LVK_ELEM };
+                    LVK_ELEM, LVK_ARRAY_ELEM };
     LvalKind f_lval_kind = LVK_NONE;
     int f_lval_idx = 0;
     const UDT *f_lval_udt = nullptr;
@@ -94,11 +94,18 @@ struct CodeGenLval : virtual CodeGenBase {
             case LVK_GLOBAL: return Global(f_lval_idx + i);
             case LVK_FIELD: return Field("lo", *f_lval_udt, f_lval_idx + i);
             case LVK_ELEM: return Elem(f_lval_elems, f_lval_elem, f_lval_index, f_lval_idx + i);
+            case LVK_ARRAY_ELEM: return StorageSlot(ArrayElementLval(), f_lval_elem, f_lval_idx + i);
             case LVK_NUMPTR:
                 return Direct(cat("((", SlotCType(type, i), " *)lv)[", i, "]"),
                               RtTypeOf(SlotType(type, i)));
             default: return Mem(cat("((Value *)lv)[", i, "]"), SlotType(type, i));
         }
+    }
+
+    // lv addresses one whole element of a typed array; its fields are named through that type.
+    string ArrayElementLval() {
+        auto ct = IsStruct(f_lval_elem->t) ? UDTName(*f_lval_elem->udt) : StorageCType(KindOf(f_lval_elem));
+        return cat("(*(", ct, " *)lv)");
     }
 
     // The same as an address, for the helpers that take one, which a local never has since it
@@ -247,7 +254,7 @@ struct CodeGenLval : virtual CodeGenBase {
         for (int j = levels - 1; j >= 0; j--) {
             append(cb, "    _i = ", Read(Slot(levels - j, VK_INT)), ";\n");
             GenRangeCheck("_o", "_i", "_o->len");
-            if (j) append(cb, "    _o = ((LVector **)", Elems(), ")[_i];\n");
+            if (j) append(cb, "    _o = ", Read(VectorSlot(Elems(), "_i", RTT_VECTOR)), ";\n");
         }
     }
 
@@ -443,17 +450,17 @@ struct CodeGenLval : virtual CodeGenBase {
         TakeTemp(2, true);
         TrackUseDef(width + 1, subwidth);
         auto base = regso - width - 1;
-        append(cb, "    {\n    Value _s[", width, "];\n");
+        append(cb, "    {\n    ", UDTName(*type->udt), " _s;\n");
         for (int i = 0; i < width; i++) {
             auto stype = SlotType(type, i);
-            CopyValue(cb, Mem(cat("_s[", i, "]"), stype), SlotVar(base + i, RtTypeOf(stype)));
+            CopyValue(cb, StorageSlot("_s", type, i), SlotVar(base + i, RtTypeOf(stype)));
         }
         append(cb, "    long long _i = ", Read(SlotVar(base + width, RTT_INT)), ";\n");
         GenArrayRangeCheck(ArrayLen(type));
         for (int i = 0; i < subwidth; i++) {
             auto stype = SlotType(subtype, i);
             CopyValue(cb, SlotVar(base + i, RtTypeOf(stype)),
-                      Mem(cat("_s[", ArrayElemOffset(elem_width, suboffset + i), "]"), stype));
+                      StorageSlot("_s[_i]", ArrayElement(type), suboffset + i));
         }
         cb += "    }\n";
         if (!retval) TrackUseDef(subwidth, 0);
@@ -531,7 +538,7 @@ struct CodeGenLval : virtual CodeGenBase {
         if (f_lval_kind == LVK_ELEM)
             cb += "    { void *_lvec = lvec; long long _lidx = lidx;\n";
         // An element of a fixed-size array, which is itself one.
-        auto in_array = f_lval_kind == LVK_PTR || f_lval_kind == LVK_NUMPTR;
+        auto in_array = f_lval_kind == LVK_PTR || f_lval_kind == LVK_ARRAY_ELEM;
         auto lval_array = f_lval_array;
         if (in_array) cb += "    { void *_lv = lv;\n";
         Gen(index, 1);
@@ -550,7 +557,7 @@ struct CodeGenLval : virtual CodeGenBase {
         f_lval_packed = nullptr;
         string base;
         auto separate_members = false;
-        auto typed = f_lval_kind == LVK_FIELD || f_lval_kind == LVK_NUMPTR ||
+        auto typed = f_lval_kind == LVK_FIELD || f_lval_kind == LVK_ARRAY_ELEM ||
                      f_lval_kind == LVK_ELEM || f_lval_kind == LVK_LOCAL;
         auto kind = typed ? LVK_NUMPTR : LVK_PTR;
         if (f_lval_kind == LVK_FIELD) {
@@ -558,15 +565,19 @@ struct CodeGenLval : virtual CodeGenBase {
             // A numeric struct nested in a mixed field can span separate members instead.
             f_lval_idx += offset;
             offset = 0;
-            base = cat("&", FieldName("lo", *f_lval_udt, f_lval_idx));
-            separate_members = !MemberContainsRange(*f_lval_udt, f_lval_idx, numslots);
+            auto field = Lval(0, type_int);
+            base = cat("&", field.s);
+            if (!field.typed) kind = LVK_PTR;
+            else separate_members = !MemberContainsRange(*f_lval_udt, f_lval_idx, numslots);
         } else if (f_lval_kind == LVK_ELEM) {
             // The same for an element, which a vector of one type holds in a flat run of them.
             f_lval_idx += offset;
             offset = 0;
-            base = cat("&", Elem(f_lval_elems, f_lval_elem, f_lval_index, f_lval_idx).s);
-            separate_members = !UniformSlots(f_lval_elem, ValWidth(f_lval_elem)) &&
-                               !MemberContainsRange(*f_lval_elem->udt, f_lval_idx, numslots);
+            auto elem = Lval(0, type_int);
+            base = cat("&", elem.s);
+            if (!elem.typed) kind = LVK_PTR;
+            else separate_members = !FlatVectorElement(f_lval_elem) &&
+                                    !MemberContainsRange(*f_lval_elem->udt, f_lval_idx, numslots);
         } else if (f_lval_kind == LVK_LOCAL) {
             // A struct in variables has to be in memory to be indexed at runtime, so it goes
             // thru an array of the one numeric type all of its fields are, and comes back out
@@ -579,8 +590,15 @@ struct CodeGenLval : virtual CodeGenBase {
                 append(cb, "    ", StageArray(k), "[", j, "] = ", Read(l), ";\n");
             }
             base = StageArray(k);
-        } else if (f_lval_kind == LVK_NUMPTR) {
-            base = cat("(", IType(), " *)lv");
+        } else if (f_lval_kind == LVK_ARRAY_ELEM) {
+            f_lval_idx += offset;
+            offset = 0;
+            auto elem = Lval(0, type_int);
+            if (elem.typed) separate_members = true;
+            else {
+                kind = LVK_PTR;
+                base = cat("&", elem.s);
+            }
         } else {
             base = LvalPtr();
         }
@@ -597,9 +615,7 @@ struct CodeGenLval : virtual CodeGenBase {
             // members, even when their types and physical layout happen to match.
             append(cb, "    switch (_i) {\n");
             for (int i = 0; i < numslots; i++) {
-                auto member = f_lval_kind == LVK_FIELD
-                    ? FieldName("lo", *f_lval_udt, f_lval_idx + i)
-                    : Elem(f_lval_elems, f_lval_elem, f_lval_index, f_lval_idx + i).s;
+                auto member = Lval(i, type_int).s;
                 append(cb, "        case ", i, ": lv = &", member, "; break;\n");
             }
             append(cb, "    }\n");
@@ -610,51 +626,60 @@ struct CodeGenLval : virtual CodeGenBase {
         f_lval_kind = kind;
     }
 
-    // Steps the lvalue, a fixed-size array, to the slot at `offset` in the element at the index
-    // on the stack. Whatever the array is in, a local included (see local_arrays), its slots
-    // are next to each other in memory, so where that is follows from the start of the
-    // local, object or vector the array is in rather than from any member of it.
+    // A global uses the VM's Value slots. In typed storage lv takes the address of one
+    // element; later accesses name the member at `offset` in that element.
     void EmitLvalArrayIndex(int offset, TypeRef type) {
-        auto elem_width = ValWidth(ArrayElement(type));
         TrackUseDef(1, 0);
         f_uses_lval = true;
         f_lval_packed = nullptr;
         string base;
-        auto kind = LVK_NUMPTR;
-        auto slots = cat("(", IType(), " *)");
+        auto value_slots = f_lval_kind == LVK_GLOBAL || f_lval_kind == LVK_PTR;
+        bool family_slots = false;
         switch (f_lval_kind) {
             case LVK_LOCAL: {
                 auto width = ValWidth(type);
-                base = LocalPtr(f_lval_idx, width);
+                for (auto &la : local_arrays) {
+                    if (f_lval_idx < la.first || f_lval_idx >= la.first + la.width) continue;
+                    base = StorageAt(la.name, *la.type->udt, f_lval_idx - la.first,
+                                     type->udt, false, &family_slots);
+                    for (int i = 0; i < width; i++) Local(f_lval_idx + i);
+                    break;
+                }
+                assert(!base.empty());
                 f_lval_array = { f_lval_idx, width };
-                kind = LVK_PTR;
                 break;
             }
             case LVK_GLOBAL:
             case LVK_PTR:
                 base = LvalPtr();
-                kind = LVK_PTR;
                 break;
             case LVK_FIELD:
-                base = cat(slots, "(lo + 1)");
-                offset += f_lval_idx;
+                base = FieldName("lo", *f_lval_udt, f_lval_idx, type->udt, &family_slots);
                 break;
             case LVK_ELEM: {
-                auto width = ValWidth(f_lval_elem);
-                base = cat(slots, f_lval_elems, " + ", f_lval_index,
-                           width > 1 ? cat(" * ", width) : string());
-                offset += f_lval_idx;
+                base = StorageAt(VectorElement(f_lval_elems, f_lval_elem, f_lval_index),
+                                 *f_lval_elem->udt, f_lval_idx, type->udt, false, &family_slots);
                 break;
             }
             default:
-                assert(f_lval_kind == LVK_NUMPTR);
-                base = cat(slots, "lv");
+                assert(f_lval_kind == LVK_ARRAY_ELEM);
+                base = StorageAt(ArrayElementLval(), *f_lval_elem->udt, f_lval_idx,
+                                 type->udt, false, &family_slots);
                 break;
         }
         append(cb, "    {\n    long long _i = ", Read(Slot(1, VK_INT)), ";\n");
         GenArrayRangeCheck(ArrayLen(type));
-        append(cb, "    lv = ", base, " + ", ArrayElemOffset(elem_width, offset), ";\n    }\n");
-        f_lval_kind = kind;
+        f_lval_elem = ArrayElement(type);
+        if (value_slots || family_slots) {
+            append(cb, "    lv = ", family_slots ? "&" : "", base, " + ",
+                   ArrayElemOffset(ValWidth(f_lval_elem), offset), ";\n");
+            f_lval_kind = LVK_PTR;
+        } else {
+            append(cb, "    lv = &", base, "[_i];\n");
+            f_lval_kind = LVK_ARRAY_ELEM;
+            f_lval_idx = offset;
+        }
+        cb += "    }\n";
     }
 
     // What a modifier wrote thru the lvalue lands where it belongs: a staged struct back in
@@ -817,7 +842,7 @@ struct CodeGenLval : virtual CodeGenBase {
                 if (!self.empty()) self += " || ";
                 append(self, ReadAs(Slot(start[i], ao.type), VK_STRING), " == _s");
             }
-            if (f_lval_kind == LVK_FIELD || f_lval_kind == LVK_ELEM || f_lval_kind == LVK_NUMPTR) {
+            if (f_lval_kind != LVK_LOCAL && f_lval_kind != LVK_GLOBAL) {
                 for (auto &ao : f_sappend) {
                     auto vt = ao.type->ElementIfNil()->t;
                     if (ao.kind == AppendOp::AK_VALUE && (vt == V_VECTOR || vt == V_CLASS)) {
@@ -840,8 +865,7 @@ struct CodeGenLval : virtual CodeGenBase {
                 GenDecRef(cb, Var("_sa", RTT_STRING));
                 rc_tag.clear();
             };
-            if (f_lval_kind == LVK_LOCAL || f_lval_kind == LVK_FIELD ||
-                f_lval_kind == LVK_ELEM || f_lval_kind == LVK_NUMPTR) {
+            if (f_lval_kind != LVK_GLOBAL && f_lval_kind != LVK_PTR) {
                 // The place may hold the string as another kind of reference (a field of a
                 // struct in an abstract struct family, see SlotTypeOf), which is a cast
                 // both ways.

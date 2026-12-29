@@ -501,6 +501,7 @@ const int MAX_RETURN_SLOTS = 64;
     template<typename T> class ExpandedPtr {
         uint64_t c;
       public:
+        ExpandedPtr() = default;
         ExpandedPtr(const T p) : c((uint64_t)p) {}
         T get() const { return (T)c; }
         operator T () const { return (T)c; }

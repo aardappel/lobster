@@ -344,10 +344,10 @@ struct CodeGenFunctions : virtual CodeGenBase {
         for (auto &la : local_arrays) {
             if (std::find(local_used.begin() + la.first, local_used.begin() + la.first + la.width,
                           true) != local_used.begin() + la.first + la.width)
-                append(sd, "    Value ", la.name, "[", la.width, "];\n");
+                append(sd, "    ", UDTName(*la.type->udt), " ", la.name, ";\n");
         }
-        for (auto [i, width] : enumerate(f_loop_arrays))
-            append(sd, "    Value ", LoopArray((int)i), "[", width, "];\n");
+        for (auto [i, type] : enumerate(f_loop_arrays))
+            append(sd, "    ", UDTName(*type->udt), " ", LoopArray((int)i), ";\n");
         if (ShadowLocals() && !local_places.empty())
             append(sd, "    Value locals[", local_places.size(), "];\n");
         if (f_uses_lval) append(sd, "    void *lv = 0;\n");
@@ -443,13 +443,13 @@ struct CodeGenFunctions : virtual CodeGenBase {
                 }
                 auto n = ValWidth(arg.sid->type);
                 auto in_memory = false;
-                if (HasArray(arg.sid->type) && !sids[arg.sid->Idx()].used_as_freevar) {
+                if (AggregateStorage(arg.sid->type) && !sids[arg.sid->Idx()].used_as_freevar) {
                     if (!arrays_indexed) arrays_indexed = ArraysIndexed(*sf.sbody);
                     in_memory = arrays_indexed->count(arg.sid) != 0;
                 }
                 if (in_memory) {
                     local_arrays.push_back({ (int)local_places.size(), n,
-                                             UniqueName(arg.sid->id->name) });
+                                             UniqueName(arg.sid->id->name), arg.sid->type });
                 }
                 for (int i = 0; i < n; i++) {
                     auto varidx = arg.sid->Idx() + i;
@@ -464,7 +464,7 @@ struct CodeGenFunctions : virtual CodeGenBase {
                     if (!sids[varidx].used_as_freevar) {
                         var_to_local[varidx] = (int)local_places.size();
                         local_places.push_back(in_memory
-                            ? Mem(cat(local_arrays.back().name, "[", i, "]"), vtype)
+                            ? StorageSlot(local_arrays.back().name, arg.sid->type, i)
                             : Var(LocalName(*arg.sid, i), RtTypeOf(vtype)));
                         local_used.push_back(false);
                         if (&f_ad == &f_args) {

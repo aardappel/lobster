@@ -234,11 +234,11 @@ struct CodeGenFlow : virtual CodeGenBase {
     int GenLoopArray(TypeRef type) {
         auto width = ValWidth(type);
         auto array = (int)f_loop_arrays.size();
-        f_loop_arrays.push_back(width);
+        f_loop_arrays.push_back(type);
         TrackUseDef(width, width);
         for (int i = 0; i < width; i++) {
             auto s = Slot(width - i, type, i);
-            CopyValue(cb, Mem(cat(LoopArray(array), "[", i, "]"), SlotType(type, i)), s);
+            CopyValue(cb, StorageSlot(LoopArray(array), type, i), s);
             // Only the references are used again, to give them up at the end.
             if (type->t != V_STRUCT_R && HasPending(s.slot)) pending[s.slot].expr.clear();
         }
@@ -252,12 +252,10 @@ struct CodeGenFlow : virtual CodeGenBase {
         auto array_width = ValWidth(type);
         TrackUseDef(array_width + 1, array_width + 1 + width);
         auto idx = Read(Slot(array_width + 1, VK_INT));
-        if (width > 1) idx = cat(idx, " * ", width);
+        auto elem = cat(LoopArray(loops.back().array), "[", idx, "]");
         for (int i = 0; i < width; i++) {
             auto d = Slot(-i, elemtype, i);
-            CopyValue(cb, d, Mem(cat(LoopArray(loops.back().array), "[", idx,
-                                     i ? cat(" + ", i) : string(), "]"),
-                                 SlotType(elemtype, i)));
+            CopyValue(cb, d, StorageSlot(elem, elemtype, i));
             rc_tag = "forelem";
             if (IsRefNil(SlotType(elemtype, i)->t)) GenIncRef(cb, d);
             rc_tag.clear();

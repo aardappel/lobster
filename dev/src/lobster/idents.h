@@ -636,15 +636,6 @@ inline TypeRef SlotTypeOf(const UDT &udt, int i, bool in_family = false) {
 inline int ArrayLen(TypeRef type) { return IsStruct(type->t) ? type->udt->g.array_len : 0; }
 inline TypeRef ArrayElement(TypeRef type) { return type->udt->bound_generics[0]; }
 
-// Whether a value of this type is or has in it such an array, whose elements the program can
-// index at runtime.
-inline bool HasArray(TypeRef type) {
-    if (type.Null() || !IsStruct(type->t)) return false;
-    if (ArrayLen(type)) return true;
-    for (auto &sfield : type->udt->sfields) if (HasArray(sfield.type)) return true;
-    return false;
-}
-
 // Such an array is named by its element type with its size behind it.
 inline string ArrayName(UnTypeRef elem, int n, int depth = 0) {
     return cat(TypeName(elem, true, depth), "[", n, "]");
