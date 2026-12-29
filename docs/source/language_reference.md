@@ -301,6 +301,11 @@ type, or a single number), comparisons, and being passed to builtins that take 1
 The type of the elements can be anything though, including other arrays: `float[4][3]` is an
 array of 3 `float[4]`, whose elements are `m[row][column]`.
 
+Each dimension can have 1 to 256 elements, and one array can occupy at most 4,096
+eight-byte slots. Nested arrays and struct elements count at their full inline size.
+For example, `float[64][64]` fits exactly. A class or vector element uses one slot
+for its reference.
+
 Since it is copied by value, an array is best kept small when passed to functions (each element
 is an argument), and a function that is to modify one needs to return it, or be given the
 object it is in.

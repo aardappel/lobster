@@ -650,6 +650,8 @@ struct TypeCheckConstructors : virtual TypeCheckBase {
             // typechecked before they can be cloned in below, regardless of where
             // its declaration statement sits relative to this constructor.
             EnsureUDTChecked(*udt, node);
+            // Default array initializers expand recursively as their elements are checked.
+            if (udt->contains_oversized_array) return ErrorNode(node);
             SymbolTable::BoundTypeVars btv(st);
             btv.PushSupers(udt);
             // Fill in default args.. already done in the parser normally, but can happen if

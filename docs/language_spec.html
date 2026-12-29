@@ -772,16 +772,18 @@ the builtin function <code>any</code>).</p>
 <code>T</code> (see Fixed-size arrays). <code>N</code> is a compile-time
 integer constant expression, as for an enum value, that may also name
 <code>let</code> variables declared at file scope and initialized with
-such an expression, and must be from 1 to 256. The flattened slot count
-and the indices of the resulting runtime type table must fit in signed
-32-bit integers. The suffixes apply left to right: <code>T?[N]</code> is
-an array of nilable values, and <code>T[N][M]</code> an array of
-<code>M</code> values of type <code>T[N]</code>. A <code>const</code> in
-front applies before them: <code>const T[N]</code> is an array of
-<code>const T</code> values, a type that <code>T[N]</code> does not
-convert to. A <code>[</code> directly behind a type is always a size, so
-indexing a typed vector literal takes parentheses:
-<code>([ a, b ]::int)[i]</code>.</p>
+such an expression, and must be from 1 to 256. The complete array may
+occupy at most 4,096 eight-byte slots. Its width is <code>N</code> times
+the slot width of <code>T</code>, including the full layout of a struct
+or another array. Reference types occupy one slot. The indices of the
+runtime type table must fit in signed 32-bit integers. The suffixes
+apply left to right: <code>T?[N]</code> is an array of nilable values,
+and <code>T[N][M]</code> an array of <code>M</code> values of type
+<code>T[N]</code>. A <code>const</code> in front applies before them:
+<code>const T[N]</code> is an array of <code>const T</code> values, a
+type that <code>T[N]</code> does not convert to. A <code>[</code>
+directly behind a type is always a size, so indexing a typed vector
+literal takes parentheses: <code>([ a, b ]::int)[i]</code>.</p>
 <h3 id="kinds-of-types">Kinds of types</h3>
 <ul>
 <li><code>int</code>: 64-bit two's complement integer. Enum types are

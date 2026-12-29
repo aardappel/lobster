@@ -357,6 +357,7 @@ enum class UDTState {
 // This is a fully specialized instance of a GUDT.
 struct UDT : Named {
     GUDT &g;
+    Line definition;  // For a synthetic array type, the first use of this specialization.
     UDT *next = nullptr;  // Other specializations of this GUDT.
     vector<TypeRef> bound_generics;
     vector<SField> sfields;
@@ -391,6 +392,7 @@ struct UDT : Named {
     Type thistype;  // convenient place to store the type corresponding to this.
     TypeRef sametype = type_undefined;  // If all fields are int/float, this allows vector ops.
     int numslots = -1;
+    bool contains_oversized_array = false;
     int vtable_start = -1;
     int serializable_id = -1;
     // Pre-order index over the inheritance forest (assigned in CodeGen), such
@@ -407,7 +409,7 @@ struct UDT : Named {
     // in here.
     vector<unique_ptr<DispatchEntry>> dispatch_table;
 
-    UDT(string_view _name, int _idx, GUDT &g) : Named(_name, _idx), g(g) {
+    UDT(string_view _name, int _idx, GUDT &g) : Named(_name, _idx), g(g), definition(g.line) {
         thistype = g.is_struct ? Type { V_STRUCT_R, this } : Type { V_CLASS, this };
     }
 
@@ -2092,6 +2094,7 @@ struct SymbolTable {
                                               n ? ArrayName(types[0], n)
                                                 : type->spec_udt->gudt->name,
                                               false, true);
+                if (n) udt->definition = errl;
                 if (udt->g.generics.size() != types.size()) {
                     // FIXME: this can happen for class foo<T> : bar<T, .. > where generics
                     // are inherited from bar.
@@ -2337,6 +2340,7 @@ struct SymbolTable {
                     lastbits = capacity = 64;
                     auto &fudt = *sfield.type->udt;
                     if (fudt.ComputeSizes(*this, depth + 1)) {
+                        udt->contains_oversized_array |= fudt.contains_oversized_array;
                         for (int j = 0; j < fudt.numslots; j++) {
                             block += SlotKind(SlotTypeOf(fudt, j));
                         }
@@ -2500,6 +2504,7 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
             lastbits = 64;
         } else if (IsStruct(sfield.type->t)) {
             if (!sfield.type->udt->ComputeSizes(st, depth + 1)) return false;
+            contains_oversized_array |= sfield.type->udt->contains_oversized_array;
             size += sfield.type->udt->numslots;
             lastbits = 64;
         } else if (sfield.bits) {
@@ -2518,9 +2523,18 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
             size++;
             lastbits = 64;
         }
+        constexpr int max_array_slots = 4096;
+        if (g.array_len && size > max_array_slots) {
+            if (!contains_oversized_array)
+                st.lex.Report(cat("fixed-size array ", Q(name), " exceeds ", max_array_slots,
+                                  " inline slots"), &definition);
+            contains_oversized_array = true;
+            numslots = 1;
+            return true;
+        }
         if (size > INT_MAX) {
             st.lex.Report(cat("inline layout of ", Q(name), " exceeds ", INT_MAX, " slots"),
-                          &g.line);
+                          &definition);
             // A width for typechecking to continue with. No code is generated after the error.
             numslots = 1;
             return true;
@@ -2528,7 +2542,7 @@ bool UDT::ComputeSizes(SymbolTable &st, int depth) {
     }
     if (UDTTypeTableEntries(size) > INT_MAX) {
         st.lex.Report(cat("runtime type table exceeds ", INT_MAX, " entries at ", Q(name)),
-                      &g.line);
+                      &definition);
         numslots = 1;
         return true;
     }

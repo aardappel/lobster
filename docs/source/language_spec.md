@@ -724,8 +724,10 @@ function `any`).
 `T[N]` is an array of `N` values of any type `T` (see Fixed-size arrays). `N`
 is a compile-time integer constant expression, as for an enum value, that may
 also name `let` variables declared at file scope and initialized with such an
-expression, and must be from 1 to 256. The flattened slot count and the indices
-of the resulting runtime type table must fit in signed 32-bit integers.
+expression, and must be from 1 to 256. The complete array may occupy at most
+4,096 eight-byte slots. Its width is `N` times the slot width of `T`, including
+the full layout of a struct or another array. Reference types occupy one slot.
+The indices of the runtime type table must fit in signed 32-bit integers.
 The suffixes apply left to right:
 `T?[N]` is an array of nilable values, and `T[N][M]` an array of `M` values of
 type `T[N]`. A `const` in front applies before them: `const T[N]` is an array

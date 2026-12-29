@@ -356,10 +356,13 @@ def fixed_arrays_tests():
     guard not vm_compiled_mode()
 
     // The size.
-    expect_errors("struct Wide:\n    x:int[256][256][256][256]\nreturn 0",
-                  [ "exceeds 2147483647 slots" ])
-    expect_errors("struct Wide:\n    x:int[256][256][256][32]\nreturn 0",
-                  [ "runtime type table exceeds 2147483647 entries" ])
+    expect_errors("struct Fits:\n    x:float[64][64]\nreturn 0", [])
+    expect_errors("struct Wide:\n    small:int[241]\n    x:int[17][241]\nreturn 0",
+                  [ "string(3): error: fixed-size array `int[17][241]` exceeds 4096 inline slots" ])
+    expect_errors("struct Pair:\n    x:int\n    y:float\nstruct Wide:\n    x:Pair[128][17]\nreturn 0",
+                  [ "exceeds 4096 inline slots" ])
+    expect_errors("def make<T>(x:T): return T[256][256][256][256] \{\}\nreturn make(0)",
+                  [ "exceeds 4096 inline slots" ])
     expect_errors("let n:float = 2\nreturn int[n] \{\}", [ "array size must be an integer constant" ])
     expect_errors("let a = int[0] \{\}\nreturn a.length", [ "array size must be from 1 to 256, not 0" ])
     expect_errors("let a = int[257] \{\}\nreturn a.length", [ "array size must be from 1 to 256, not 257" ])
