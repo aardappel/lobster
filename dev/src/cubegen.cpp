@@ -1097,6 +1097,8 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
                 if (node_rots.find(node_id) != node_rots.end()) {
                     auto& rot = node_rots[node_id];
                     v.grid.Rotate(rot);
+                    // This also turns the offset from the nodes below this one.
+                    v.offset = v.offset * rot;
                     // Adjust pivot point due to rotation.
                     v.offset -= sign(int3_1 * rot).equal(-1) * (v.grid.dim & 1);
                 }
@@ -1120,7 +1122,8 @@ BUILTIN(load_vox, "name,material_palette,file_contents,remap_palettes", "SB?S?B?
             }
         }
         if (!voxels) return errf(".vox file missing SIZE chunk");
-        voxels->chunks_skipped = chunks_skipped;  // FIXME: only on last model.
+        // FIXME: only on last block.
+        GetVoxels(voxvec->AtS(voxvec->SLen() - 1)).chunks_skipped = chunks_skipped;
     } else {
         // It may be a voxlap file which uses the same extension, exported e.g. from Qubicle.
         // Sadly these don't have a header, so rely on verifying the size.
