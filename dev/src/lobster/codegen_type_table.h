@@ -448,7 +448,12 @@ struct CodeGenTypeTable : virtual CodeGenBase {
             if (node.runtime_test == IsType::NIL_ONLY) {
                 // Distinct static types, including resources, can share a runtime type index.
                 TrackUseDef(1, 1);
-                WriteExpr(Slot(1, VK_INT), Unary("!", Slot(1, node.child->exptype)));
+                // A comparison, as `not` gives (see EmitBoolTest): C++ compilers warn about a
+                // `!` whose result a `not` then compares with 0.
+                auto e = Operand(Slot(1, node.child->exptype), 7);
+                e.text += " == 0";
+                e.prec = 7;
+                WriteExpr(Slot(1, VK_INT), e);
                 return;
             }
             // Whether a nil value matches is resolved at compile time, so both ops
