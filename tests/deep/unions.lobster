@@ -211,6 +211,32 @@ def multi_type_case_tests():
                 case UME: -t.e
         return 0
     test_seq(map(ums): narrowed(_), [ 0, 0, -5, -5 ])
+    // A case that this leaves nothing for can be anywhere, also when it is the only one to give
+    // the switch a value.
+    def narrowed_middle(t:UMA):
+        if t is UMC:
+            return switch t:
+                case UMD: 1
+                case UMB: 2
+                case UME: 3
+        return 0
+    test_seq(map(ums): narrowed_middle(_), [ 0, 1, 3, 3 ])
+    def narrowed_last(t:UMA):
+        if t is UMC:
+            return switch t:
+                case UMD: 1
+                case UME: 3
+                case UMB: 2
+        return 0
+    test_seq(map(ums): narrowed_last(_), [ 0, 1, 3, 3 ])
+    def narrowed_value(t:UMA) -> string:
+        if t is UMC:
+            let s = switch t:
+                case UMB: "b" + t.a
+                case UMC: return "c"
+            return s + "!"
+        return "none"
+    test_seq(map(ums): narrowed_value(_), [ "none", "c", "c", "c" ])
     // In a specialization for a type that no type in the list applies to, the body still
     // typechecks.
     def generic(t):

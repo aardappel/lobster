@@ -553,12 +553,23 @@ struct CodeGenFlow : virtual CodeGenBase {
             append(cb, "    { ", on_types ? "int" : "long long", " top = ", on,
                    "; switch (top) {\n");
         }
+        // Nothing reaches a case that others take all values of, or whose types the value is known
+        // not to have. It gets no code, since that would have no label in front of it.
+        auto reachable = [&](size_t i) {
+            return !case_values[i].empty() ||
+                   AssertIs<Case>(node.cases->children[i])->pattern->children.empty();
+        };
+        auto last = node.cases->children.size() - 1;
+        while (last && !reachable(last)) last--;
         vector<int> exitswitch;
         BlockStack bs(tstack_size);
+        // The case that produces the value may be one without code.
+        bs.max += ValWidthMulti(node.exptype, retval);
         for (auto [i, n] : enumerate(node.cases->children)) {
+            auto is_last = i == last;
+            if (!is_last && !reachable(i)) continue;
             bs.Start();
             auto cas = AssertIs<Case>(n);
-            auto is_last = n == node.cases->children.back();
             TrackUseDef(0, 0);
             Flush();
             append(cb, "    ");
