@@ -37,15 +37,17 @@ jobs:
     - name: build
       working-directory: dev
       run: make -j4
+    - name: build extern ABI fixture
+      run: ${{ matrix.cc }} -std=c11 -O2 -shared -fPIC tests/extern_abi.c -o bin/liblobster_abi_fixture.so
     - name: test
-      run: bin/lobster tests/unittest.lobster
+      run: bin/lobster tests/ci_native.lobster
     - name: upload build artifacts
       uses: actions/upload-artifact@v4
       with:
         name: Linux Lobster binary ${{ matrix.cxx }}
         path: bin/lobster
     - name: test cpp generation
-      run: bin/lobster --cpp tests/unittest.lobster
+      run: bin/lobster --cpp tests/ci_native.lobster
     - name: cmake cpp output
       working-directory: dev
       # In addition to C++ out, build this one in Debug and without the engine for extra coverage.
@@ -69,8 +71,10 @@ jobs:
     - name: build
       working-directory: dev/lobster
       run: msbuild.exe lobster.sln /p:Configuration=Release /p:Platform=x64
+    - name: build extern ABI fixture
+      run: clang -std=c11 -O2 -shared tests/extern_abi.c -o bin/lobster_abi_fixture.dll
     - name: test
-      run: bin/lobster.exe tests/unittest.lobster
+      run: bin/lobster.exe tests/ci_native.lobster
     - name: test lsp
       run: cd dev/lsp && npm install && npm test
     - name: upload build artifacts
@@ -99,11 +103,13 @@ jobs:
     - name: build
       working-directory: dev/xcode-cmake
       run: xcodebuild -toolchain clang -configuration Release -target lobster
+    - name: build extern ABI fixture
+      run: cc -std=c11 -O2 -dynamiclib -arch x86_64 -arch arm64 tests/extern_abi.c -o bin/liblobster_abi_fixture.dylib
     - name: test
-      run: bin/lobster tests/unittest.lobster
+      run: bin/lobster tests/ci_native.lobster
     - name: test under --mir
       if: matrix.use-x86 == 'OFF'
-      run: bin/lobster --mir tests/unittest.lobster
+      run: bin/lobster --mir tests/ci_native.lobster
     - name: test lsp
       run: |
         cd dev/lsp

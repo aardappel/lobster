@@ -839,10 +839,14 @@ struct CodeGenBuiltin : virtual CodeGenBase {
     // of its own type, which BindExterns fills in, so that the C compiler converts between
     // what the slots hold and what the function takes and returns.
 
-    static string ExternCType(const ExternType &et) {
+    string ExternCType(const ExternType &et) const {
         auto type = et.type->ElementIfNil();
         switch (type->t) {
             case V_INT: {
+                if (type->e && type->e == st.default_bool_type) {
+                    if (et.bits == 8) return cpp ? "bool" : "_Bool";
+                    if (et.bits == 32) return "int";
+                }
                 auto name = et.bits == 8    ? "char"
                             : et.bits == 16 ? "short"
                             : et.bits == 32 ? "int"

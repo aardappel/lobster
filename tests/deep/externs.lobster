@@ -18,21 +18,20 @@ namespace
 let extern_libc = """
     extern "ucrtbase", "libc.so.6", "libSystem.B.dylib":
         resource block
-        def c_strlen(s:string) -> int<64> = "strlen"
+        def c_strlen(s:string) -> uint<64> = "strlen"
         def c_abs(x:int<32>) -> int<32> = "abs"
         def llabs(x:int<64>) -> int<64>
         def atoi(s:string) -> int<32>
-        def atoi_unsigned(s:string) -> uint<32> = "atoi"
         def toupper(c:int<32>) -> int<32>
         def getenv(name:string) -> string?
         def getenv_non_nil(name:string) -> string = "getenv"
         def strstr(s:string, find:string) -> string?
         def srand(seed:uint<32>)
-        def malloc(size:int<64>) -> resource<block>?
+        def malloc(size:uint<64>) -> resource<block>?
         def free(p:resource<block>?)
         def strcpy(dest:resource<block>, s:string) -> resource<block>
         def strcat(dest:resource<block>, s:string) -> string
-        def strlen(p:resource<block>) -> int<64>
+        def strlen(p:resource<block>) -> uint<64>
     """
 
 let extern_libm = """
@@ -55,27 +54,26 @@ let extern_kernel32 = """
         resource heap
         resource heap_block
         resource module
-        def GetTickCount64() -> int<64>
-        def wait(ms:int<32>) = "Sleep"
+        resource process_handle
+        def GetTickCount64() -> uint<64>
+        def wait(ms:uint<32>) = "Sleep"
         def lstrlenA(s:string?) -> int<32>
         def MulDiv(a:int<32>, b:int<32>, c:int<32>) -> int<32>
         def GetProcessHeap() -> resource<heap>
-        def HeapAlloc(h:resource<heap>, flags:uint<32>, size:int<64>) -> resource<heap_block>?
+        def HeapAlloc(h:resource<heap>, flags:uint<32>, size:uint<64>) -> resource<heap_block>?
         def HeapFree(h:resource<heap>, flags:uint<32>, p:resource<heap_block>?) -> bool<32>
         def GetModuleHandleA(name:string?) -> resource<module>?
         def GetProcAddress(m:resource<module>, name:string) -> resource<module>?
-        def GetCurrentProcess() -> int<64>
-        def GetPriorityClass(process:int<64>) -> priority
+        def GetCurrentProcess() -> resource<process_handle>
+        def GetPriorityClass(process:resource<process_handle>) -> priority
         def IsValidCodePage(page:uint<32>) -> bool<32>
         def SetLastError(e:uint<32>)
         def GetLastError() -> uint<32>
-        def GetLastErrorSigned() -> int<32> = "GetLastError"
     """
 
 let extern_ws2_32 = """
     extern "ws2_32", "libc.so.6":
         def htons(x:uint<16>) -> uint<16>
-        def htons_signed(x:int<16>) -> int<16> = "htons"
         def htonl(x:uint<32>) -> uint<32>
     """
 
@@ -91,25 +89,8 @@ def extern_run_tests():
     // Each parameter and result type, and a function under a name of its own.
     extern_test(extern_libc, """
         return [ c_strlen(""), c_strlen("four"), c_strlen("four" + 5), c_abs(-5),
-                 llabs(-0x123456789A), atoi("42"), atoi("-42"), atoi_unsigned("-42"),
-                 toupper('a') ]""",
-        "[0, 4, 5, 5, 78187493530, 42, -42, 4294967254, 65]")
-    // Only the bits of the type C returns count, whatever else is in the register.
-    extern_test("""
-        extern "ucrtbase", "libc.so.6", "libSystem.B.dylib":
-            def ret_s8(x:int<64>) -> int<8> = "llabs"
-            def ret_u8(x:int<64>) -> uint<8> = "llabs"
-            def ret_s16(x:int<64>) -> int<16> = "llabs"
-            def ret_u16(x:int<64>) -> uint<16> = "llabs"
-            def ret_s32(x:int<64>) -> int<32> = "llabs"
-            def ret_u32(x:int<64>) -> uint<32> = "llabs"
-            def ret_bool(x:int<64>) -> bool = "llabs"
-            def ret_bool32(x:int<64>) -> bool<32> = "llabs"
-        """, """
-        let x = 0x1234567898FCF8F0
-        return "{ret_s8(x)} {ret_u8(x)} {ret_s16(x)} {ret_u16(x)} {ret_s32(x)} {ret_u32(x)} " +
-               "{ret_bool(0x100)} {ret_bool(0x101)} {ret_bool32(1 << 32)} {ret_bool32(256)}" """,
-        "-16 240 -1808 63728 -1728251664 2566715632 false true false true")
+                 llabs(-0x123456789A), atoi("42"), atoi("-42"), toupper('a') ]""",
+        "[0, 4, 5, 5, 78187493530, 42, -42, 65]")
     // Strings that come back are copies, and a null pointer is nil.
     extern_test(extern_libc, """
         let found = strstr("a needle here" + 1, "needle")
@@ -174,7 +155,7 @@ def extern_run_tests():
         namespace libc
         extern "ucrtbase", "libc.so.6", "libSystem.B.dylib":
             def abs(x:int<32>) -> int<32>
-            def length(s:string = "four") -> int<64> = "strlen"
+            def length(s:string = "four") -> uint<64> = "strlen"
         extern "ucrtbase", "libm.so.6", "libSystem.B.dylib":
             def abs(x:float<64>) -> float<64> = "fabs"
         def twice(x): return abs(x) * 2
@@ -184,9 +165,9 @@ def extern_run_tests():
         "4 2 2.5 8 1.0 3 1")
     // Numbers are cut to the width of the C type going in, and widened by its sign coming out.
     extern_test(extern_ws2_32, """
-        return [ htons(0x1234), htons(0x80), htons_signed(0x80), htons(0x51234),
+        return [ htons(0x1234), htons(0x80), htons(0x51234),
                  htonl(0x12345678), htonl(0xFF), htonl(-2) ]""",
-        "[13330, 32768, -32768, 13330, 2018915346, 4278190080, 4278190079]")
+        "[13330, 32768, 13330, 2018915346, 4278190080, 4278190079]")
     extern_test(extern_kernel32, """
         let start = GetTickCount64()
         wait(20)
@@ -207,9 +188,9 @@ def extern_run_tests():
     extern_test(extern_kernel32, """
         SetLastError(0xFFFFFFFE)
         let e = GetLastError()
-        SetLastError(-2)
-        return [ e, GetLastErrorSigned() ]""",
-        "[4294967294, -2]")
+        SetLastError(0)
+        return [ e, GetLastError() ]""",
+        "[4294967294, 0]")
 
 def extern_runtime_error_tests():
     // Looked up before the program starts, but only what it can call.
