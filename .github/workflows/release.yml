@@ -69,11 +69,11 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: macos-14
+          - os: macos-latest
             artifact_name: lobster_osx_x64_release.zip
             asset_name: Release ${{ github.ref_name }} for macOS (X64 Intel)
             use-x86: ON
-          - os: macos-14
+          - os: macos-latest
             artifact_name: lobster_osx_arm_release.zip
             asset_name: Release ${{ github.ref_name }} for macOS (Apple ARM Silicon)
             use-x86: OFF
