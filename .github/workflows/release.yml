@@ -30,7 +30,7 @@ jobs:
           lobster_windows_release.zip
   build-linux:
     name: Release Linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         cxx: [clang++-18]
