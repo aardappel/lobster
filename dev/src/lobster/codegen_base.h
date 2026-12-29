@@ -281,7 +281,9 @@ struct CodeGenBase {
     }
 
     // Leaves the blocks entered since there were `level` defers, by running the bodies of those
-    // that came after, latest first. Every way out of a block gets a copy of them.
+    // that came after, latest first. Every way out of a block gets a copy of them. Exits
+    // inside a deferred body can multiply those copies with each level of nesting. Shared
+    // cleanup paths could reduce code size if they preserve live locals and the pending exit.
     void GenDefers(size_t level) {
         if (defers.size() == level) return;
         // The code after this exit is reached some other way, so still has all of them.

@@ -290,6 +290,17 @@ automatically substitute the compiled lobster main program. Build with
 <code>make -j8</code> or similar.</p>
 <p>For Emscripten, there's a <code>cpp</code> make target (which is the
 default).</p>
+<h3 id="code-generation-for-defer">Code generation for
+<code>defer</code></h3>
+<p><code>CodeGenBase::GenDefers</code> emits the active cleanup bodies
+in reverse order at each exit from their block. If a cleanup body itself
+contains a loop with a <code>defer</code> and a conditional
+<code>break</code>, both the break and the normal loop exit get a copy
+of the inner cleanup. Repeating that pattern at five levels can emit the
+innermost call 32 times. A future code-size optimization could share
+cleanup paths for larger bodies. Each path must preserve the locals
+visible to the cleanup and resume the original exit with its computed
+return values.</p>
 <h2 id="extending-lobster">Extending Lobster</h2>
 <p>Besides using Lobster as a stand-alone programming language as-is,
 there are 2 ways of extending Lobster, by adding your code to Lobster,

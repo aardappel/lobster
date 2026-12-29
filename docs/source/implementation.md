@@ -213,6 +213,16 @@ substitute the compiled lobster main program. Build with `make -j8` or similar.
 
 For Emscripten, there's a `cpp` make target (which is the default).
 
+### Code generation for `defer`
+
+`CodeGenBase::GenDefers` emits the active cleanup bodies in reverse order at
+each exit from their block. If a cleanup body itself contains a loop with a
+`defer` and a conditional `break`, both the break and the normal loop exit
+get a copy of the inner cleanup. Repeating that pattern at five levels can
+emit the innermost call 32 times. A future code-size optimization could share
+cleanup paths for larger bodies. Each path must preserve the locals visible
+to the cleanup and resume the original exit with its computed return values.
+
 Extending Lobster
 -----------------
 
