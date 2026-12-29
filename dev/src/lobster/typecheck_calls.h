@@ -354,7 +354,9 @@ struct TypeCheckCalls : virtual TypeCheckLocations {
                 return LT_KEEP;
             if (single_spec)
                 return LT_BORROW;
-            // No exceptions hold, it can be whatever lifetime it wants, including borrows.
+            // A nil literal has no ownership of its own, but an owning temporary can reuse
+            // the same non-borrowing specialization. Its parameter must release the value.
+            if (c->lt == LT_ANY && IsRefNil(param_types[i]->t)) return LT_KEEP;
             return c->lt;
         };
         // Check if any existing specializations match.

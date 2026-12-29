@@ -176,6 +176,16 @@ def lifetime_tests():
     test_eq(measure([ 1, 2, 3 ]), 3)
     test_eq(measure(borrowed), 2)
 
+    // A specialization first called with nil must release a later owned argument.
+    // Recursion gives the inlined calls a frame that ends before the count is read.
+    def present(owner:DLDispatchOwner?): return not not owner
+    def read_pair(depth:int, entry:DLDispatchEntry) -> [bool]:
+        if depth: return read_pair(depth - 1, entry)
+        return [ present(nil), present(DLDispatchOwner { entry }) ]
+    let entry = DLDispatchEntry { "lifetime probe" }
+    test_seq(read_pair(1, entry), [false, true])
+    test_eq(reference_count(entry), 0)
+
     // Arguments that are assigned to become owned by the function: the
     // caller's value is unaffected.
     def reassign_arg(y):
